@@ -1,6 +1,8 @@
 class_name ReportCurtainView
 extends RefCounted
 
+const Review := preload("res://core/operating_review.gd")
+
 # 非打断「月报幕」英雄卡 + 零分配自定义 _draw() 收入→成本→净利比例瀑布条
 # 供 ReportPanel（完整版）与 NewspaperPanel（紧凑版）共享复用，严格遵循零裸 Hex 与静态类型契约。
 
@@ -24,7 +26,7 @@ class ProfitWaterfallChart extends Control:
 
 	func _init(compact: bool = false) -> void:
 		_compact = compact
-		custom_minimum_size = Vector2(0.0, 96.0 if compact else 132.0)
+		custom_minimum_size = Vector2(0.0, 68.0 if compact else 78.0)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_step_starts.resize(STEP_COUNT)
@@ -47,7 +49,7 @@ class ProfitWaterfallChart extends Control:
 		var gp: int = int(sum.get("gross_profit", sales_rev - int(sum.get("sales_cogs", 0))))
 		var cogs: int = maxi(0, int(sum.get("sales_cogs", sales_rev - gp)))
 		var fixed_cost: int = maxi(0, int(sum.get("fixed_cost", 0)))
-		var op_exp: int = maxi(0, int(sum.get("operating_expense", 0)))
+		var op_exp: int = int(sum.get("operating_expense", 0))
 
 		var after_cogs: int = total_rev - cogs
 		var after_fixed: int = after_cogs - fixed_cost
@@ -86,8 +88,8 @@ class ProfitWaterfallChart extends Control:
 		# 4. 运营支出
 		_step_starts[3] = float(after_fixed)
 		_step_ends[3] = float(net_op)
-		_step_labels[3] = "运营支出"
-		_step_val_texts[3] = ("-" + ThemeFactory.fmt_compact_money(op_exp)) if op_exp > 0 else "¥0"
+		_step_labels[3] = "试产转出净额" if op_exp < 0 else "运营支出"
+		_step_val_texts[3] = ("+" if op_exp < 0 else ("-" if op_exp > 0 else "")) + ThemeFactory.fmt_compact_money(absi(op_exp))
 		_step_sub_texts[3] = ""
 		_step_colors[3] = ThemeFactory.COL_AGENCY
 
@@ -123,8 +125,8 @@ class ProfitWaterfallChart extends Control:
 			return
 
 		var pad_x: float = 16.0
-		var pad_top: float = 20.0 if _compact else 24.0
-		var pad_bot: float = 24.0 if _compact else 34.0
+		var pad_top: float = 17.0
+		var pad_bot: float = 20.0 if _compact else 29.0
 		var plot_w: float = maxf(80.0, w - pad_x * 2.0)
 		var plot_h: float = maxf(28.0, h - pad_top - pad_bot)
 		var span: float = maxf(1.0, _v_max - _v_min)
@@ -184,14 +186,72 @@ class ProfitWaterfallChart extends Control:
 			# 底部步骤标签
 			var lbl_s: String = _step_labels[i]
 			var ls_sz: Vector2 = font.get_string_size(lbl_s, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_fs)
-			var lbl_y: float = h - (8.0 if _compact else 18.0)
+			var lbl_y: float = h - (6.0 if _compact else 17.0)
 			draw_string(font, Vector2(cx - ls_sz.x * 0.5, lbl_y), lbl_s, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl_fs, ThemeFactory.COL_TEXT)
 
 			if not _compact:
 				var sub_s: String = _step_sub_texts[i]
 				if not sub_s.is_empty():
-					var ss_sz: Vector2 = font.get_string_size(sub_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-					draw_string(font, Vector2(cx - ss_sz.x * 0.5, h - 5.0), sub_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
+					var ss_sz: Vector2 = font.get_string_size(sub_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+					draw_string(font, Vector2(cx - ss_sz.x * 0.5, h - 4.0), sub_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT_SUB)
+
+
+static func render_replacement(body: VBoxContainer, state: GameState, data: DataLoader, open_panel: Callable) -> void:
+	if state.challenge_mode == "pure_rd" or state.agencies.is_empty() or state.agencies.size() >= EstateSim.max_agency_slots(state):
+		return
+	var expiring: Dictionary = {}
+	var left := 7
+	for agency in state.agencies:
+		var item: Dictionary = data.catalog_by_pid.get(int(agency.get("pid", -1)), {})
+		var end := int(item.get("retire_month", 9999))
+		var months := end - state.turn_index
+		if months > 0 and months < left and not (state.endless_mode and end >= 516):
+			expiring = agency
+			left = months
+	if expiring.is_empty():
+		return
+	var card := UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_SURFACE_RAISED)
+	body.add_child(card)
+	var box := VBoxContainer.new()
+	card.add_child(box)
+	var fixed := maxi(1, TurnEngine.estimate_monthly_fixed_cost(state, data))
+	box.add_child(UiWidgets.make_label("「%s」距退市 %d 个月 · 上月售出 %d 件 · 月固定支出 %s" % [expiring.get("name", "代理品"), left, int(expiring.get("last_month_sold", 0)), ThemeFactory.fmt_money(fixed)], ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT, true))
+	var candidate: Dictionary = {}
+	var lowest := 9223372036854775807
+	var qty := int(MarketSim.restock_batch_profile(state).ag_init)
+	for item in MarketSim.available_catalog(state, data):
+		if item.is_signed or int(item.months_to_retire) <= 6:
+			continue
+		var entry := MarketSim.effective_sign_fee(state, item) + int(item.cost_price) * qty
+		if entry < lowest:
+			lowest = entry
+			candidate = item
+	if not candidate.is_empty():
+		var eco := MarketSim.estimate_catalog_economics(state, data, candidate)
+		var buy := Button.new()
+		buy.text = "看替代品「%s」· 当月到货 %s · 首月毛利扣授权后可抵 %.1f 个月固定支出" % [candidate.name, ThemeFactory.fmt_money(eco.need_cash), float(maxi(0, eco.first_after_fee)) / fixed]
+		buy.custom_minimum_size.y = ThemeFactory.eff_btn_height(32)
+		ThemeFactory.style_ghost_button(buy, ThemeFactory.COL_PRIMARY, 6)
+		buy.pressed.connect(func() -> void:
+			MarketSourcingView.reset_filters()
+			MarketSourcingView.selected_catalog_pid = int(candidate.pid)
+			MarketSourcingView.narrow_detail_open = true
+			open_panel.call("market", 2)
+		)
+		box.add_child(buy)
+	var research := Button.new()
+	var unlocked := ProgressionSim.is_unlocked(state, "research")
+	research.text = "研发下一代 · 核对预算和首销时间" if unlocked else "招研发员 · 准备自研替代品"
+	var cat: Dictionary = data.categories_by_id.get(int(expiring.get("category_id", -1)), {})
+	if unlocked and not cat.is_empty() and OperationsSim.category_lifecycle(state, cat).phase != "sunset":
+		var cost := OperationsSim.estimate_project_cost(state, data, int(cat.id))
+		var estimate := OperationsSim.estimate_project_monthly_step(state, data, {"kind": cat.kind, "category_id": cat.id, "total_months": OperationsSim.effective_base_dev_months(cat)}, 1)
+		var eta := "约 %d 个月" % int(estimate.months_left) if estimate.months_left < 99 else "需研发员"
+		research.text = "看研发方案 · 同类标准预算 %s · %s · 立项后现金可撑 %.1f 个月" % [ThemeFactory.fmt_money(cost), eta, float(maxi(0, state.cash - cost)) / fixed]
+	research.custom_minimum_size.y = ThemeFactory.eff_btn_height(32)
+	ThemeFactory.style_ghost_button(research, ThemeFactory.COL_PRIMARY, 6)
+	research.pressed.connect(func() -> void: open_panel.call("research" if unlocked else "talent", 0 if unlocked else 1))
+	box.add_child(research)
 
 
 static func build_curtain_card(
@@ -209,21 +269,26 @@ static func build_curtain_card(
 	var gp: int = int(sum.get("gross_profit", sales_rev - int(sum.get("sales_cogs", 0)))) if has_sum else 0
 	var fixed_cost: int = int(sum.get("fixed_cost", 0)) if has_sum else 0
 	var op_exp: int = int(sum.get("operating_expense", 0)) if has_sum else 0
-	var net_op: int = gp + other_rev - fixed_cost - op_exp
+	var net_op := Review.profit(sum)
 
 	var acc_col: Color = ThemeFactory.COL_PRIMARY if not has_sum else (ThemeFactory.COL_GREEN if net_op >= 0 else ThemeFactory.COL_RED)
-	var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(acc_col, ThemeFactory.COL_SURFACE_RAISED, false, 14 if not compact else 12, 10 if not compact else 8)
+	var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(acc_col, ThemeFactory.COL_SURFACE_RAISED, false, 12, 4)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6 if compact else 8)
+	vb.add_theme_constant_override("separation", 3)
 	card.add_child(vb)
 
 	# 1. 英雄卡顶栏：上月营业净利 28-30px 大字 + 状态胶囊 + 双轨成本/关键摘要
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 12)
 	vb.add_child(top_hb)
+	var war: Dictionary = sum.get("price_war", {})
+	if int(war.get("months_left", 0)) > 0:
+		var note := UiWidgets.make_label("价格战 · %s 针对「%s」补贴，所属品类需求降低 14%%。可到商战法务应对。" % [war.get("rival_name", "友商"), war.get("product_name", "主力产品")], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(note)
 
 	var left_v: VBoxContainer = VBoxContainer.new()
-	left_v.add_theme_constant_override("separation", 2)
+	left_v.add_theme_constant_override("separation", 0)
 	top_hb.add_child(left_v)
 
 	var kicker_h: HBoxContainer = HBoxContainer.new()
@@ -233,7 +298,7 @@ static func build_curtain_card(
 
 	if not has_sum:
 		kicker_h.add_child(UiWidgets.make_badge("首月开业", ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
-		var prep_lbl: Label = UiWidgets.make_label("首月开业筹备中", 28 if compact else 29, ThemeFactory.COL_PRIMARY, true)
+		var prep_lbl: Label = UiWidgets.make_label("首月开业筹备中", 24 if compact else 25, ThemeFactory.COL_PRIMARY, true)
 		left_v.add_child(prep_lbl)
 	else:
 		var st_txt: String = "净利盈余 ✓" if net_op > 0 else ("盈亏平衡" if net_op == 0 else "经营亏损 ⚠")
@@ -247,7 +312,7 @@ static func build_curtain_card(
 
 		var hero_txt: String = "%s%s" % ["+" if net_op > 0 else "", ThemeFactory.fmt_compact_money(net_op)]
 		var hero_col: Color = ThemeFactory.COL_GREEN_DARK if net_op >= 0 else ThemeFactory.COL_RED_DARK
-		var hero_lbl: Label = UiWidgets.make_label(hero_txt, 28 if compact else 29, hero_col, true)
+		var hero_lbl: Label = UiWidgets.make_label(hero_txt, 22 if compact else 22, hero_col, true)
 		left_v.add_child(hero_lbl)
 
 	# 右侧：双轨成本与关键摘要（保持 E2E 对固定/运营成本桶的精确文案）
@@ -274,7 +339,7 @@ static func build_curtain_card(
 		if compact and state != null and data != null:
 			var rk_c: Dictionary = RivalAiSim.company_rankings(state, data)
 			var prk: int = int(rk_c.get("player_rank", 1))
-			chips_flow.add_child(_make_stat_chip("期末现金", ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_TEXT))
+			chips_flow.add_child(_make_stat_chip("期末现金", ThemeFactory.fmt_compact_money(int(sum.get("cash_end", state.cash))), ThemeFactory.COL_TEXT))
 			chips_flow.add_child(_make_stat_chip("全村排名", "#%d / %d" % [prk, int(rk_c.get("total", 1))], ThemeFactory.COL_AMBER_HOVER if prk <= 3 else ThemeFactory.COL_TEXT))
 
 		var cost_row: HFlowContainer = HFlowContainer.new()
@@ -284,6 +349,12 @@ static func build_curtain_card(
 		right_v.add_child(cost_row)
 		cost_row.add_child(UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fixed_cost), 12, ThemeFactory.COL_TEXT_SUB, true))
 		cost_row.add_child(UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_exp), 12, ThemeFactory.COL_AGENCY, true))
+
+	var note := Review.cash_note(sum)
+	if not note.is_empty():
+		var line := UiWidgets.make_label(note, 13, ThemeFactory.COL_PRIMARY, true)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(line)
 
 	# 2. 自定义 _draw() 比例瀑布条
 	var wf: ProfitWaterfallChart = ProfitWaterfallChart.new(compact)
@@ -323,8 +394,9 @@ static func _mom_badge_info(state: GameState, net_op: int) -> Dictionary:
 	if state == null or state.history.size() < 2:
 		return {}
 	var prev_sum: Dictionary = state.history[state.history.size() - 2] as Dictionary
-	var prev_gp: int = int(prev_sum.get("gross_profit", int(prev_sum.get("sales_revenue", 0)) - int(prev_sum.get("sales_cogs", 0))))
-	var prev_net: int = prev_gp + int(prev_sum.get("other_operating_rev", 0)) - int(prev_sum.get("fixed_cost", 0)) - int(prev_sum.get("operating_expense", 0))
+	if not Review.has_profit(prev_sum):
+		return {}
+	var prev_net := Review.profit(prev_sum)
 	if prev_net <= 0 and net_op > 0:
 		return {"text": "环比扭亏为盈", "bg": ThemeFactory.COL_GREEN_SOFT, "fg": ThemeFactory.COL_GREEN_DARK}
 	if prev_net == 0:
@@ -361,7 +433,8 @@ static func _collect_signal_pills(
 	pills.append({
 		"text": "%s现金安全垫：%s · 月耗%s" % [rw_pre, rw_lbl, ThemeFactory.fmt_compact_money(rw_fc)],
 		"tone": rw_tone,
-		"panel": "stocks" if rw_status != "safe" else "estate",
+		"panel": "report",
+		"tab": 5,
 	})
 
 	# 2. 盈利主力（复用 MarketSim.product_last_month_net 单一口径）
@@ -404,6 +477,14 @@ static func _collect_signal_pills(
 			"tone": "info",
 			"panel": "research",
 		})
+	elif state.challenge_mode == "pure_rd":
+		var rd_ready := ProgressionSim.is_unlocked(state, "research")
+		pills.append({
+			"text": "纯自研 · 立项首款产品" if rd_ready else "纯自研 · 先招一名研发员",
+			"tone": "info",
+			"panel": "research" if rd_ready else "talent",
+			"tab": 0 if rd_ready else 1,
+		})
 	else:
 		pills.append({
 			"text": "→ 盈利待启动：前往市场或研发上线首款主力品",
@@ -413,7 +494,7 @@ static func _collect_signal_pills(
 
 	# 3. 成本 / 溢出 / 负债预警
 	if state.debt > 0:
-		var m_int: int = int(round(float(state.debt) * state.debt_monthly_rate))
+		var m_int: int = state.debt_interest()
 		pills.append({
 			"text": "⚠ 负债预警：余债 %s（月息 %s）" % [ThemeFactory.fmt_compact_money(state.debt), ThemeFactory.fmt_compact_money(m_int)],
 			"tone": "bad",
@@ -434,7 +515,8 @@ static func _collect_signal_pills(
 			{"l": "团队工资", "v": int(bd.get("payroll", sum.get("payroll", 0))), "p": "talent"},
 			{"l": "地标房租", "v": int(bd.get("rent", sum.get("rent", 0))), "p": "estate"},
 			{"l": "广宣投放", "v": int(bd.get("ad_spend", 0)), "p": "market"},
-			{"l": "运营支出", "v": int(sum.get("operating_expense", 0)), "p": "research"},
+			{"l": "运营支出", "v": int(sum.get("operating_expense", 0)) + int(sum.get("pilot_stock_transfer", 0)) - int(sum.get("service_cost", 0)), "p": "research"},
+			{"l": "售后支持", "v": int(sum.get("service_cost", 0)), "p": "report"},
 		]
 		for b_raw in buckets:
 			var b_d: Dictionary = b_raw as Dictionary
@@ -538,11 +620,11 @@ static func _build_signal_pill(sig: Dictionary, on_open_panel: Callable, on_tab:
 	var btn: Button = Button.new()
 	btn.text = txt + " →"
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(28.0))
+	btn.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(24.0))
 	btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-	var sb_norm: StyleBoxFlat = ThemeFactory.make_box(bg, bd, 12, 1, 10, 4)
-	var sb_hov: StyleBoxFlat = ThemeFactory.make_box(bg.darkened(0.04), bd.darkened(0.16), 12, 1, 10, 4)
+	var sb_norm: StyleBoxFlat = ThemeFactory.make_box(bg, bd, 11, 1, 9, 2)
+	var sb_hov: StyleBoxFlat = ThemeFactory.make_box(bg.darkened(0.04), bd.darkened(0.16), 11, 1, 9, 2)
 	btn.add_theme_stylebox_override("normal", sb_norm)
 	btn.add_theme_stylebox_override("hover", sb_hov)
 	btn.add_theme_stylebox_override("pressed", sb_hov)
@@ -552,9 +634,9 @@ static func _build_signal_pill(sig: Dictionary, on_open_panel: Callable, on_tab:
 	UiWidgets.attach_button_juice(btn)
 	var tab_idx: int = int(sig.get("tab", -1))
 	btn.pressed.connect(func() -> void:
-		if tab_idx >= 0 and on_tab.is_valid():
+		if target_panel == "report" and tab_idx >= 0 and on_tab.is_valid():
 			on_tab.call(tab_idx)
 		elif on_open_panel.is_valid():
-			on_open_panel.call(target_panel)
+			on_open_panel.call(target_panel, tab_idx)
 	)
 	return btn

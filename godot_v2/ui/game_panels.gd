@@ -18,6 +18,7 @@ signal product_launched_in_ui(product_dict: Dictionary, early_ship: bool)
 signal ipo_completed_in_ui(raised_cash: int)
 
 var data: DataLoader = null
+var _layout_columns := 0
 var state: GameState = null
 var audio: AudioSynth = null
 
@@ -28,6 +29,10 @@ var _guide_pulsed_key: String = ""
 var _guide_step_idx: int = 0
 var _guide_step_total: int = 4
 var _guide_goal_hint: String = ""
+var _guide_goal_why: String = ""
+var _guide_goal_goto: String = "panel"
+var _guide_goal_arg: int = -1
+var _guide_panel_entered_step: int = 0
 
 var _backdrop: ColorRect = null
 var _backdrop_shader_mat: ShaderMaterial = null
@@ -80,83 +85,65 @@ var _notice_payload: Dictionary = {}
 var _notice_remaining: int = 0
 
 
-func set_guide_goal(label: String, panel_id: String, target_key: String, step_idx: int = 0, step_total: int = 4, hint: String = "") -> void:
+func set_guide_goal(label: String, panel_id: String, target_key: String, step_idx: int = 0, step_total: int = 4, hint: String = "", why: String = "", panel_arg: int = -1, goto_mode: String = "panel") -> void:
 	# 目标未变则原地不动：避免每次状态变更都拆掉重建细条节点（节点身份丢失会打断其上挂着的动画）
-	if label == _guide_goal_label and panel_id == _guide_goal_panel and target_key == _guide_target_key and step_idx == _guide_step_idx and hint == _guide_goal_hint:
+	if label == _guide_goal_label and panel_id == _guide_goal_panel and target_key == _guide_target_key and step_idx == _guide_step_idx and hint == _guide_goal_hint and why == _guide_goal_why and panel_arg == _guide_goal_arg and goto_mode == _guide_goal_goto:
 		return
-	_guide_goal_label = label
-	_guide_goal_panel = panel_id
-	_guide_target_key = target_key
-	_guide_step_idx = step_idx
-	_guide_step_total = maxi(1, step_total)
-	_guide_goal_hint = hint
+	_guide_goal_label = label; _guide_goal_panel = panel_id; _guide_target_key = target_key
+	_guide_step_idx = step_idx; _guide_step_total = maxi(1, step_total)
+	_guide_goal_hint = hint; _guide_goal_why = why; _guide_goal_arg = panel_arg; _guide_goal_goto = goto_mode
 	_sync_guide_goal_strip()
 
 func request_map_for_role(role: String, lease_only: bool = false) -> void:
-	# 公开入口：供新手引导第 4 步直接走地图跳转（复用 _goto_map_for_role 的候选选取链路）
 	_goto_map_for_role(role, lease_only)
 
+func _guide_handoff_active() -> bool:
+	if state == null or state.guide_paused or _guide_panel_entered_step <= 0:
+		return false
+	return _guide_goal_panel != _current_panel and (_guide_step_idx == 0 or _guide_step_idx > _guide_panel_entered_step)
 
-# 面板顶部「当前目标」细条：显示当前这一步要做什么 + 步骤进度 + 行动指引（仅当所在面板就是该步目标面板时渲染）
+func _should_show_guide_strip() -> bool:
+	if _current_panel == "market" and _market_tab in [2, 3] and MarketSourcingView.compact_layout(_modal_body) and not _guide_handoff_active():
+		return false
+	if _current_panel == "market" and _guide_target_key == "check_stock" and _market_tab != 0:
+		return false
+	return (not _guide_goal_label.is_empty() and _guide_goal_panel == _current_panel) or _guide_handoff_active()
+
 func _build_guide_goal_strip() -> Control:
-	var box: PanelContainer = PanelContainer.new()
-	box.set_meta("guide_goal_strip", true)
-	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 9, 1, 12, 6)
-	sb.border_width_left = 3
-	box.add_theme_stylebox_override("panel", sb)
-	var is_narrow_drawer: bool = (_current_panel == "landmark")
-	var vb_s: VBoxContainer = VBoxContainer.new()
-	vb_s.add_theme_constant_override("separation", 3)
-	box.add_child(vb_s)
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	vb_s.add_child(hb)
-	var badge_txt: String = ("当前目标 %d/%d" % [_guide_step_idx, _guide_step_total]) if _guide_step_idx > 0 else "当前目标"
-	hb.add_child(UiWidgets.make_badge(badge_txt, ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
-	var lbl: Label = UiWidgets.make_label(_guide_goal_label, 12, ThemeFactory.COL_TEXT, true)
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_child(lbl)
-	if not _guide_goal_hint.is_empty():
-		var hint_l: Label = UiWidgets.make_label("▸ " + _guide_goal_hint, 11, ThemeFactory.COL_AMBER_HOVER, true)
-		hint_l.tooltip_text = _guide_goal_hint
-		if is_narrow_drawer:
-			hint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			vb_s.add_child(hint_l)
+	var is_ho: bool = _guide_handoff_active()
+	var btn_lbl: String = ""
+	if is_ho:
+		if _guide_goal_label.is_empty(): btn_lbl = "返回推进首月 →"
+		elif _guide_goal_goto == "map": btn_lbl = "去地图扩店 →"
 		else:
-			hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			hb.add_child(hint_l)
-	return box
-
+			var pmap: Dictionary = {"market": "前往卖场 →", "research": "前往研发 →", "talent": "前往人才 →"}
+			btn_lbl = String(pmap.get(_guide_goal_panel, "前往下一步 →"))
+	return UiWidgets.make_guide_goal_strip({
+		"is_handoff": is_ho, "is_narrow": _current_panel == "landmark",
+		"label": ("起步完成！关闭窗口点「推进1月」结算首月" if (is_ho and _guide_goal_label.is_empty()) else (("下一步：" + _guide_goal_label) if is_ho else _guide_goal_label)),
+		"why": _guide_goal_why, "hint": _guide_goal_hint,
+		"step_idx": _guide_step_idx, "step_total": _guide_step_total, "action_label": btn_lbl,
+	}, func() -> void:
+		if _guide_goal_label.is_empty(): close_panel()
+		elif _guide_goal_goto == "map": request_map_for_role("store", true)
+		else: open_panel(_guide_goal_panel, _guide_goal_arg)
+	)
 
 func _guide_pulse(b: Button, key: String) -> void:
-	# 只在 key 与当前引导目标一致、且本次打开面板尚未脉冲过时触发
-	if key.is_empty() or key != _guide_target_key or _guide_pulsed_key == key:
+	var alternate := _guide_target_key == "hire_lab" and key == "sign_agency" and state != null and state.challenge_mode != "pure_rd" and state.agencies.is_empty()
+	if key.is_empty() or (key != _guide_target_key and not alternate) or _guide_pulsed_key == key:
 		return
 	_guide_pulsed_key = key
 	UiWidgets.pulse_highlight(b)
 
-
-# 目标在面板打开期间也可能变化（做完一步后下一步立刻接上），这里原地重画细条避免残留旧目标
 func _sync_guide_goal_strip() -> void:
-	if not visible:
-		return
-	var host: VBoxContainer = null
-	if _current_panel == "landmark":
-		host = _drawer_body
-	else:
-		host = _modal_body
-	if host == null:
-		return
+	if not visible: return
+	var host: VBoxContainer = _drawer_body if _current_panel == "landmark" else _modal_body
+	if host == null: return
 	for ch in host.get_children():
 		if ch.has_meta("guide_goal_strip"):
-			# 先 remove_child 让它当帧离树（不与新内容重复渲染），再延迟释放：避免在按钮自己的 pressed 回调里 free 掉它
-			host.remove_child(ch)
-			ch.call_deferred("queue_free")
-	if _guide_goal_label.is_empty() or _guide_goal_panel != _current_panel:
-		return
+			host.remove_child(ch); ch.call_deferred("queue_free")
+	if not _should_show_guide_strip(): return
 	var strip: Control = _build_guide_goal_strip()
 	host.add_child(strip)
 	host.move_child(strip, 0)
@@ -179,13 +166,11 @@ func _ready() -> void:
 		_backdrop.material = bd_mat
 	add_child(_backdrop)
 
-	# 居中大模态窗口
 	_modal_center = CenterContainer.new()
 	_modal_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_modal_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_modal_center)
 
-	# Design System V2.8 标志性古铜包角铆钉暖麻大画框（对照设计图 #01/#02/#04/#05/#06/#11/#19）
 	_modal_card = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 6, 6)
 	_modal_card.custom_minimum_size = Vector2(880, 560)
 	_modal_center.add_child(_modal_card)
@@ -194,7 +179,6 @@ func _ready() -> void:
 	rv.add_theme_constant_override("separation", 0)
 	_modal_card.add_child(rv)
 
-	# V2.8 暖沙亚麻高对比行政抬头栏（深墨绿标题 + 右侧内凹经营状态舱 + 哑光黄铜方角 [✕] 关闭键）
 	_modal_hdr_panel = PanelContainer.new()
 	rv.add_child(_modal_hdr_panel)
 
@@ -218,6 +202,8 @@ func _ready() -> void:
 	hdr.add_child(title_box)
 
 	_modal_title = UiWidgets.make_label("", 20, ThemeFactory.COL_TEXT, true)
+	_modal_title.clip_text = true
+	_modal_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_box.add_child(_modal_title)
 	_modal_sub = UiWidgets.make_label("", 12, ThemeFactory.COL_TEXT_SUB)
 	_modal_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -236,7 +222,7 @@ func _ready() -> void:
 	_close_btn = Button.new()
 	_close_btn.text = "✕"
 	_close_btn.tooltip_text = "关闭当前窗口 (Esc)"
-	_close_btn.custom_minimum_size = Vector2(36, 36)
+	_close_btn.custom_minimum_size = Vector2.ONE * ThemeFactory.eff_btn_height(36)
 	_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_close_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	_close_btn.add_theme_font_size_override("font_size", 16)
@@ -273,10 +259,9 @@ func _ready() -> void:
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiWidgets.configure_scroll(scroll)
 	scroll_wrap.add_child(scroll)
 	_modal_scroll = scroll
-	# 页脚分页器被停靠到滚动区外后，祖先链上不再有 ScrollContainer；
 	# 显式登记唯一正确的滚动容器，供卖场/人才分页器复位使用。
 	UiWidgets.register_modal_scroll(scroll)
 
@@ -285,18 +270,16 @@ func _ready() -> void:
 	_modal_body.add_theme_constant_override("separation", 11)
 	scroll.add_child(_modal_body)
 
-	# 列表底缘极轻渐隐遮罩（高度收窄至 14px，绝不压淡最底一行文字）
 	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 14.0)
 	scroll_wrap.add_child(_modal_fade_overlay)
 
-	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 炭绿暖金顶帽，与全屏 PC 浮岛 HUD 同一视觉体系）
 	_drawer_card = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 14, 12)
 	_drawer_card.visible = false
 	add_child(_drawer_card)
 
 	var d_scroll: ScrollContainer = ScrollContainer.new()
 	d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiWidgets.configure_scroll(d_scroll)
 	_drawer_card.add_child(d_scroll)
 	_drawer_scroll = d_scroll
 
@@ -310,10 +293,20 @@ func _ready() -> void:
 	_drawer_body.add_theme_constant_override("separation", 6)
 	d_pad.add_child(_drawer_body)
 
-	get_viewport().size_changed.connect(func() -> void:
-		if visible:
-			_sync_overlay_geometry()
-	)
+	get_viewport().size_changed.connect(_on_vp_size_changed)
+
+
+func _on_vp_size_changed() -> void:
+	if visible:
+		_sync_overlay_geometry()
+		if ThemeFactory.touch_mode_active and _current_panel in ["settings", "report", "stocks", "ending", "rivalry", "hall_of_fame"]:
+			_refit_columns.call_deferred()
+
+
+func _refit_columns() -> void:
+	# 折叠时尺寸和 UI 缩放可能分开发出通知。只用最终宽度重排按列构建的页面。
+	if visible and _layout_columns != ThemeFactory.responsive_grid_columns(get_viewport_rect().size.x):
+		refresh()
 
 
 func _input(event: InputEvent) -> void:
@@ -332,52 +325,37 @@ func _input(event: InputEvent) -> void:
 		vp.set_input_as_handled()
 
 
-func _find_master_detail_split(node: Node) -> Control:
-	if node == null:
-		return null
-	if node is Control and node.has_meta("master_detail_split"):
-		return node as Control
-	for ch in node.get_children():
-		var hit: Control = _find_master_detail_split(ch)
-		if hit != null:
-			return hit
-	return null
-
-
+func _is_drawer_panel(pid: String) -> bool: return pid == "landmark" or V37PanelRegistry.is_v37_drawer(pid)
 func _fit_master_detail_layout() -> void:
-	if _modal_body == null or _current_panel == "landmark":
-		return
-	var md_split: Control = _find_master_detail_split(_modal_body)
-	if md_split == null:
-		_modal_body.size_flags_vertical = Control.SIZE_FILL
-		return
-	_modal_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var act_h: float = 48.0 if (_modal_action_margin != null and _modal_action_margin.visible) else 0.0
-	var scroll_h: float = maxf(300.0, _modal_card.custom_minimum_size.y - 112.0 - act_h)
-	var sib_h: float = 0.0
-	for ch in _modal_body.get_children():
-		if not (ch is Control) or not (ch as Control).visible:
-			continue
-		if ch == md_split or ch.is_ancestor_of(md_split):
-			continue
-		sib_h += (ch as Control).get_combined_minimum_size().y + 11.0
-	var base_h: float = float(md_split.get_meta("md_base_min_h", md_split.custom_minimum_size.y))
-	md_split.custom_minimum_size.y = minf(base_h, maxf(260.0, scroll_h - sib_h))
-	if _modal_fade_overlay != null:
-		_modal_fade_overlay.visible = false
+	if _modal_body == null or _is_drawer_panel(_current_panel): return
+	var has_action := _modal_action_margin != null and _modal_action_margin.visible
+	if not UiWidgets.fit_master_detail_layout(_modal_body, _modal_card.custom_minimum_size.y, has_action): return
+	if _modal_fade_overlay != null: _modal_fade_overlay.visible = false
+var _safe_insets := Vector4.ZERO
+func set_safe_insets(insets: Vector4) -> void:
+	_safe_insets = insets; set_meta(&"popup_safe_insets", insets)
+	if visible and _modal_center != null: _sync_overlay_geometry()
 
 
 func _sync_overlay_geometry() -> void:
+	# 折叠时停止旧尺寸的位移动画，避免下一帧把窗口拉回旧坐标。
+	UiWidgets.cancel_slide_in(_modal_center)
+	_cancel_drawer_entry()
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x < 100.0:
 		vp = Vector2(1366.0, 820.0)
-	var is_drawer_geom: bool = (_current_panel == "landmark")
-	var keep_dock_open: bool = (not is_drawer_geom) and (not is_mandatory_panel()) and not (_current_panel in ["product_launch", "important_notice", "monthly_gazette", "poach_negotiate"])
+	var is_drawer_geom: bool = _is_drawer_panel(_current_panel)
+	var keep_dock_open: bool = (not is_drawer_geom) and (not is_mandatory_panel()) and not (_current_panel in ["product_launch", "important_notice", "monthly_gazette", "exec_brief", "poach_negotiate"])
 	var dock_reserve: float = (74.0 if ThemeFactory.touch_mode_active else 66.0) if keep_dock_open else 0.0
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for ctrl_r in [_backdrop, _modal_center]:
-		(ctrl_r as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		(ctrl_r as Control).offset_bottom = -dock_reserve
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.offset_bottom = -(dock_reserve + _safe_insets.w) if keep_dock_open else 0.0
+	_modal_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal_center.offset_left = _safe_insets.x
+	_modal_center.offset_top = _safe_insets.y
+	_modal_center.offset_right = -_safe_insets.z
+	_modal_center.offset_bottom = -dock_reserve - _safe_insets.w
+	vp -= Vector2(_safe_insets.x + _safe_insets.z, _safe_insets.y + _safe_insets.w)
 	if _current_panel == "era_event":
 		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
 		var era_h: float = 650.0 if era_ch_n >= 3 else 500.0
@@ -387,11 +365,13 @@ func _sync_overlay_geometry() -> void:
 		var npc_h: float = 532.0 if npc_ch_n >= 3 else 438.0
 		_modal_card.custom_minimum_size = Vector2(minf(860.0, vp.x - 100.0), minf(npc_h, vp.y - 76.0))
 	elif _current_panel == "staff_chat" or _current_panel == "rival_interact":
-		_modal_card.custom_minimum_size = Vector2(minf(820.0, vp.x - 100.0), minf(520.0, vp.y - 110.0))
+		_modal_card.custom_minimum_size = Vector2(minf(ThemeFactory.touch_span(820.0, 960.0), vp.x - ThemeFactory.touch_span(100.0, 24.0)), minf(576.0, vp.y - 96.0))
 	elif _current_panel == "product_launch":
-		_modal_card.custom_minimum_size = Vector2(minf(920.0, vp.x - 100.0), minf(600.0, vp.y - 88.0))
+		_modal_card.custom_minimum_size = Vector2(minf(ThemeFactory.touch_span(920.0, 1000.0), vp.x - ThemeFactory.touch_span(100.0, 24.0)), minf(600.0, vp.y - 88.0))
 	elif _current_panel == "monthly_gazette":
 		_modal_card.custom_minimum_size = Vector2(minf(964.0, vp.x - 100.0), minf(564.0, vp.y - 88.0))
+	elif _current_panel == "exec_brief":
+		_modal_card.custom_minimum_size = ExecBriefPanel.modal_size(vp, state)
 	elif _current_panel == "poach_negotiate":
 		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 960.0, 80.0), minf(680.0, vp.y - 84.0))
 	elif _current_panel == "important_notice":
@@ -403,12 +383,13 @@ func _sync_overlay_geometry() -> void:
 		var pref_w: float = 1120.0 if (is_md_panel and vp.x >= 1200.0) else 1080.0
 		var pref_h: float = 708.0 if (is_md_panel or (_current_panel in ["stocks", "research", "newspaper", "rivalry"])) else 668.0
 		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, pref_w), minf(pref_h, max_work_h))
+	_modal_card.custom_minimum_size.y = minf(_modal_card.custom_minimum_size.y, vp.y - dock_reserve - 12.0)
 	_modal_card.size = _modal_card.custom_minimum_size
 	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
 	var dw: float = minf(440.0 if ThemeFactory.touch_mode_active else 420.0, vp.x * (0.44 if ThemeFactory.touch_mode_active else 0.36))
-	var dh: float = clampf(vp.y - 148.0, 360.0, vp.y - 96.0)
+	var dh: float = clampf(vp.y - 168.0, 340.0, vp.y - 168.0)
 	_drawer_card.size = Vector2(dw, dh)
-	_drawer_card.position = Vector2(vp.x - dw - 20.0, 74.0)
+	_drawer_card.position = Vector2(_safe_insets.x + vp.x - dw - 20.0, _safe_insets.y + 72.0)
 	_fit_master_detail_layout()
 
 
@@ -430,7 +411,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	ReportPanel.reset_view_state()
 	RivalryPanel.reset_view_state()
 	ResearchSetupView.reset_view_state()
-	EstatePanel.reset_view_state(); V2Panels.reset_inbox_view_state()
+	EstatePanel.reset_view_state(); V2Panels.reset_inbox_view_state(); V37PanelRegistry.reset_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0
@@ -471,9 +452,12 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_close_tw.kill()
 	_close_tw = null; UiWidgets.cancel_slide_in(_modal_center)
 	UiWidgets.clear_master_nav()
+	if visible and _current_panel == "inbox" and panel_id != "inbox" and state != null:
+		state.mark_all_inbox_read()
 	_current_panel = panel_id
 	_current_arg = arg
 	_guide_pulsed_key = ""
+	_guide_panel_entered_step = _guide_step_idx if _guide_goal_panel == panel_id else 0
 	_opened_msec = Time.get_ticks_msec()
 	if panel_id == "newspaper" or panel_id == "monthly_gazette":
 		_newspaper_idx = 0
@@ -505,20 +489,22 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		if arg >= 0 and arg <= 3:
 			_estate_tab = arg
 	elif panel_id == "report":
-		if arg >= 0 and arg <= 3:
+		if arg >= 0 and arg <= 5:
 			_report_tab = arg
+	elif panel_id == "global_trade" and arg >= 0:
+		V37PanelRegistry.set_trade_tab(arg)
 	visible = true
 	if _close_btn != null:
 		_close_btn.visible = not is_mandatory_panel()
 	_sync_overlay_geometry()
-	var is_drawer: bool = (panel_id == "landmark")
+	var is_drawer: bool = _is_drawer_panel(panel_id)
 	# L1 非模态情景抽屉：关闭全局遮罩让玩家可边旋转缩放 3D 活城边操作地标；Android 触屏关闭整屏模糊保 60fps
 	_backdrop.visible = not is_drawer
 	_backdrop.color = Color(ThemeFactory.COL_SCRIM.r, ThemeFactory.COL_SCRIM.g, ThemeFactory.COL_SCRIM.b, 0.52 if not ThemeFactory.touch_mode_active else 0.62)
 	_backdrop.modulate.a = 1.0; _modal_card.modulate.a = 1.0; _drawer_card.modulate.a = 1.0
 	if _backdrop_shader_mat == null and _backdrop.material is ShaderMaterial:
 		_backdrop_shader_mat = _backdrop.material as ShaderMaterial
-	if is_drawer or ThemeFactory.touch_mode_active:
+	if is_drawer or ThemeFactory.touch_mode_active or (audio != null and (audio.frame_limit == 30 or audio.effective_graphics_quality() == "low")):
 		_backdrop.material = null
 	elif _backdrop_shader_mat != null:
 		_backdrop.material = _backdrop_shader_mat
@@ -534,16 +520,13 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	_reset_md_scroll_next = true
 	refresh()
 	if is_drawer:
-		if _drawer_card.has_meta("_drawer_tw"):
-			var prev_dtw: Variant = _drawer_card.get_meta("_drawer_tw")
-			if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
-				(prev_dtw as Tween).kill()
 		var target_x: float = _drawer_card.position.x
-		_drawer_card.position.x = target_x + 18.0
 		_drawer_card.modulate.a = 0.0
 		var tw: Tween = _drawer_card.create_tween().set_parallel(true)
 		_drawer_card.set_meta("_drawer_tw", tw)
-		tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		if not ThemeFactory.touch_mode_active:
+			_drawer_card.position.x = target_x + 18.0
+			tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_drawer_card, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	else:
 		UiWidgets.animate_fade_in(_modal_card, _modal_center)
@@ -552,17 +535,32 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		sfx_requested.emit("paper")
 
 
+func _exit_tree() -> void:
+	# 直接退出游戏不会经过 close_panel，先释放捕获当前货架节点的静态回调。
+	UiWidgets.clear_master_nav()
+
+
+func _cancel_drawer_entry() -> void:
+	if _drawer_card != null and _drawer_card.has_meta("_drawer_tw"):
+		var prev_dtw: Variant = _drawer_card.get_meta("_drawer_tw")
+		if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
+			(prev_dtw as Tween).kill()
+		_drawer_card.remove_meta("_drawer_tw")
+		_drawer_card.modulate.a = 1.0
+
+
 func close_panel(force: bool = false) -> void:
 	if not force and is_mandatory_panel():
 		return
 	if _close_tw != null and _close_tw.is_valid():
 		_close_tw.kill()
+	_cancel_drawer_entry()
 	_close_tw = null; UiWidgets.cancel_slide_in(_modal_center)
 	UiWidgets.clear_master_nav()
 	var was_open: bool = visible and not _current_panel.is_empty()
 	if was_open and _current_panel == "inbox" and state != null:
 		state.mark_all_inbox_read()
-	var was_drawer: bool = (_current_panel == "landmark")
+	var was_drawer: bool = _is_drawer_panel(_current_panel)
 	_current_panel = ""
 	if was_open and not force:
 		sfx_requested.emit("click")
@@ -620,8 +618,9 @@ func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 			var is_early_ui: bool = not bool(res.get("acquired_product", false))
 			product_launched_in_ui.emit(res["product"] as Dictionary, is_early_ui)
 			return
-		if res.has("raised") and int(res.get("raised", 0)) > 0 and _current_panel == "stocks":
-			ipo_completed_in_ui.emit(int(res.get("raised", 0)))
+		var ipo_r_ui: int = int(res.get("raised", res.get("net_raise", 0)))
+		if ipo_r_ui > 0 and (_current_panel == "stocks" or _current_panel == "global_trade"):
+			ipo_completed_in_ui.emit(ipo_r_ui)
 			return
 	refresh()
 func _reset_modal_action() -> void:
@@ -643,6 +642,7 @@ func _dock_modal_action(action_name: String) -> void:
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_modal_action_margin.visible = true
 func refresh() -> void:
+	_layout_columns = ThemeFactory.responsive_grid_columns(get_viewport_rect().size.x)
 	var md_ctx: String = "%s:%d:%d:%d" % [_current_panel, _market_tab, _talent_tab, _estate_tab]
 	var md_snap: Dictionary = {} if _reset_md_scroll_next else UiWidgets.capture_master_detail_scroll(_modal_body, md_ctx)
 	_reset_md_scroll_next = false
@@ -652,10 +652,11 @@ func refresh() -> void:
 	_refresh_panel_content()
 	_fit_master_detail_layout()
 	UiWidgets.restore_master_detail_scroll(_modal_body, md_snap, md_ctx)
-	var active_root: Node = _drawer_body if _current_panel == "landmark" else _modal_body
+	var active_root: Node = _drawer_body if _is_drawer_panel(_current_panel) else _modal_body
 	if active_root != null:
 		UiWidgets.strip_button_focus(active_root)
 		if ThemeFactory.touch_mode_active:
+			UiWidgets.allow_touch_scroll(active_root)
 			UiWidgets.enforce_touch_targets(active_root)
 	if _modal_action_host != null and _modal_action_host.visible:
 		UiWidgets.strip_button_focus(_modal_action_host)
@@ -682,8 +683,8 @@ func _refresh_panel_content() -> void:
 		return
 	if _current_panel == "hall_of_fame":
 		UiWidgets.clear_children_safe(_modal_body)
-		_set_modal_header("中关村创业名人堂 · 商业成就与历代荣耀榜", "跨存档永久记录 16 项商业成就与历代 Top 10 企业家荣耀战绩", "report")
-		HallOfFamePanel.render_hall_of_fame(_modal_body, _hof_tab, func(idx: int) -> void: _hof_tab = idx; _switch_tab_and_refresh())
+		_set_modal_header("中关村创业名人堂 · 商业成就与历代荣耀榜", "跨存档永久记录 23 项商业成就与历代 Top 10 企业家荣耀战绩", "report")
+		HallOfFamePanel.render_hall_of_fame(_modal_body, _hof_tab, func(idx: int) -> void: _hof_tab = idx; _switch_tab_and_refresh(), "", state, data, func() -> void: refresh())
 		return
 	if _current_panel == "credits":
 		UiWidgets.clear_children_safe(_modal_body)
@@ -697,17 +698,18 @@ func _refresh_panel_content() -> void:
 		return
 	if data == null or state == null:
 		return
-	if _current_panel == "landmark":
+	if _is_drawer_panel(_current_panel):
 		UiWidgets.clear_children_safe(_drawer_body)
-		if not _guide_goal_label.is_empty() and _guide_goal_panel == "landmark":
-			_drawer_body.add_child(_build_guide_goal_strip())
-		_render_landmark_drawer(_current_arg)
+		if _should_show_guide_strip(): _drawer_body.add_child(_build_guide_goal_strip())
+		if V37PanelRegistry.is_v37_drawer(_current_panel): V37PanelRegistry.render_drawer(_current_panel, _drawer_body, state, data, _notify, close_panel)
+		else: _render_landmark_drawer(_current_arg)
 		return
-
 	UiWidgets.clear_children_safe(_modal_body)
-
-	if not _guide_goal_label.is_empty() and _guide_goal_panel == _current_panel:
-		_modal_body.add_child(_build_guide_goal_strip())
+	if _should_show_guide_strip(): _modal_body.add_child(_build_guide_goal_strip())
+	if V37PanelRegistry.is_v37_modal(_current_panel):
+		var v37_h: Dictionary = V37PanelRegistry.header_info(_current_panel, state)
+		_set_modal_header(String(v37_h.get("title", "全球贸易")), String(v37_h.get("sub", "")), String(v37_h.get("icon", "projects")))
+		V37PanelRegistry.render_modal(_current_panel, _modal_body, state, data, _notify, refresh, open_panel); return
 
 	match _current_panel:
 		"estate":
@@ -716,32 +718,32 @@ func _refresh_panel_content() -> void:
 				if EstateSim.is_vacant_plot(lm_h):
 					vac_hdr_n += 1
 			var built_hdr_n: int = maxi(0, data.landmarks.size() - vac_hdr_n)
-			_set_modal_header("中关村多岛地产与储备空地总览（%d 地标 + %d 空地）" % [built_hdr_n, vac_hdr_n], "租入/买断成熟写字楼，或在中关村主岛与五道口/上地/永丰三大跨桥副岛拍下储备空地囤地升值、自建总部/卖场/研发中心/工厂", "estate")
+			_set_modal_header("地产与选址", "%d 处地标可查看，%d 块空地可规划。租买现房或拿地自建。" % [built_hdr_n, vac_hdr_n], "estate")
 			_render_estate_overview()
 		"market":
 			var market_sub: String = ["我的在售货架 · 代理产品管理", "大客户订单与招标采购", "时代代理选品大厅", "时代代理选品大厅", "自研下游分销网络"][clampi(_market_tab, 0, 4)]
 			_set_modal_header("中关村卖场与渠道中心", market_sub, "market")
 			_render_market_panel()
 		"research":
-			_set_modal_header("研发中心 · 20 品类三维权重立项工坊", "自研产品依托研发中心并行槽位与团队实力 · 租建独立研发中心可扩充至 4 条并行研发线", "research")
+			_set_modal_header("研发中心", "选定产品方向，分配研发预算。租建研发中心后最多可同时开发 4 款产品。", "research")
 			_render_research_panel()
 			_dock_modal_action("RDLaunchAction")
 		"factory":
-			_set_modal_header("生产工厂 · 外部代工与自有制造中心", "前期可委托外部合作代工厂生产自研硬件，后期在地图自建工厂直降 15%~36% 成本并承接 OEM 订单创收", "factory")
+			_set_modal_header("生产工厂", "可委托外厂生产硬件。自建工厂能降低生产成本，还能接代工订单。", "factory")
 			V2Panels.render_factory(
 				_modal_body, state, data, func(res: Dictionary, sk: String) -> void: _notify(res, sk),
 				func() -> void: _goto_map_for_role("factory"), func() -> void: open_panel("research"), _selected_foundry_id,
 				func(fid: String) -> void: _selected_foundry_id = fid; sfx_requested.emit("click"); refresh()
 			)
 		"talent":
-			_set_modal_header("中关村人才招聘与友商名将录", "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自中关村公司，须在【友商名将录】高薪挖角", "talent")
+			_set_modal_header("人才中心", "在人才市场直接招聘，或从友商挖角名将。任命高管后可在总裁办公室授权。", "talent")
 			_render_talent_panel()
 			_dock_modal_action("TalentPagerAction")
 		"stocks":
 			if StockSim.is_market_open(state):
-				_set_modal_header("中关村科创股市、银行信贷与 IPO 上市", "科技股按年代陆续 IPO 挂牌 · 1992年南巡后达成门槛可敲钟上市并挂牌本公司股票", "finance")
+				_set_modal_header("银行与股市", "办理贷款或交易科技股。1992 年南巡后，满足条件即可申请上市。", "finance")
 			else:
-				_set_modal_header("中关村银行信贷中心（沪深股市筹建中）", "当前开放低息科技发展贷与提前还贷 · 1990年12月 沪深交易所开市后升级为科创股市", "finance")
+				_set_modal_header("银行信贷", "可申请科技发展贷或提前还款。股市将于 1990 年 12 月开放。", "finance")
 			V2Panels.render_stocks(
 				_modal_body, state, data, _selected_stock_id,
 				func(sid: int) -> void: _selected_stock_id = sid; sfx_requested.emit("click"); refresh(),
@@ -749,9 +751,9 @@ func _refresh_panel_content() -> void:
 			)
 		"rivalry":
 			if ProgressionSim.is_unlocked(state, "espionage_law"):
-				_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访活跃友商掌门谈合作", "projects")
+				_set_modal_header("商战与合作", "调查市场、提起诉讼，或拜访友商洽谈合作。", "projects")
 			else:
-				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气，把握中关村竞合先机", "projects")
+				_set_modal_header("商战与合作", "查看市场行情，拜访友商或商谈联合促销。", "projects")
 			RivalryPanel.render(
 				_modal_body, state, data, func(res: Dictionary, sk: String) -> void: _notify(res, sk),
 				func(rvid: int) -> void: open_panel("rival_interact", rvid), _rivalry_tab,
@@ -825,13 +827,14 @@ func _refresh_panel_content() -> void:
 			)
 			_dock_modal_action("EndingActions")
 		"report":
-			var rk_rep: Dictionary = RivalAiSim.company_rankings(state, data)
-			var tot_rep: int = int(rk_rep.get("total", 9))
-			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、时代主线、年度峰会奖杯与 %d 项里程碑" % [tot_rep, data.milestones.size()], "report")
+			if _report_tab == 5:
+				_set_modal_header("经营复盘", "展开月度明细，核对利润和现金的差额。", "report")
+			else:
+				_set_modal_header("总裁看板", "查看现金流、排名与阶段目标。召开会议或授权高管，请进总裁办公室。", "report")
 			_render_report_panel()
 		"newspaper":
 			var act_rv_n: int = RivalAiSim.active_rivals(state).size()
-			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 %d 家活跃友商新品研发、品类市占风云、地标争夺与科创股市龙虎榜（快捷键 N）" % act_rv_n, "news")
+			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 %d 家活跃友商新品研发、品类市占风云、地标争夺与证券股市龙虎榜（快捷键 N）" % act_rv_n, "news")
 			V2Panels.render_newspaper(
 				_modal_body, state, data, _newspaper_idx,
 				func(next_idx: int) -> void:
@@ -867,12 +870,17 @@ func _refresh_panel_content() -> void:
 			_set_modal_header("《中关村商报》月度要闻速递", "第 %03d 期 · %s · 头版头条、同业动态、热销风云榜与本月结算一屏速览" % [mg_no, mg_dt], "news")
 			V2Panels.render_monthly_gazette(
 				_modal_body, state, data, _notice_payload,
-				func(pid: String, parg: int) -> void: open_panel(pid, parg),
+				open_panel,
 				func() -> void: close_panel(),
 				_notice_remaining
 			)
 		"inbox":
-			_set_modal_header("重要消息中心 · 挖角、跳槽与时代大事件", "集中留存挖角、员工跳槽、时代大事件与重大经营快报，支持按类筛选与随时删除", "news"); V2Panels.render_inbox(_modal_body, state, func() -> void: refresh(), func() -> void: state_changed.emit(""), open_panel)
+			_set_modal_header("消息中心", "查看商业来信、故事回音、团队动态和经营快报。", "mail")
+			V2Panels.render_inbox(_modal_body, state, func() -> void: refresh(), func() -> void: state_changed.emit(""), open_panel)
+		"exec_brief":
+			_set_modal_header("总裁办公室", state.date_string() + "  ·  " + state.company_name, "company")
+			ExecBriefPanel.render(_modal_body, state, data, _notify, open_panel, close_panel)
+			_dock_modal_action("ExecBriefFooter")
 		_:
 			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)
 			close_panel(true)
@@ -898,21 +906,8 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 			for sb_k in ["scroll", "grabber", "grabber_highlight", "grabber_pressed"]:
 				vsb.remove_theme_stylebox_override(sb_k)
 
-	# Design System V2.8 暖沙亚麻一体式抬头栏 + 底边细分割线（消除旧版厚黑顶条割裂感）
-	var hsb: StyleBoxFlat = StyleBoxFlat.new()
-	hsb.bg_color = ThemeFactory.COL_NEWSPRINT_CARD if is_news else ThemeFactory.COL_SURFACE
-	hsb.border_color = ThemeFactory.COL_NEWSPRINT_CRIMSON if is_news else ThemeFactory.COL_CARD_BORDER
-	hsb.border_width_bottom = 2 if is_news else 1
-	hsb.corner_radius_top_left = 9
-	hsb.corner_radius_top_right = 9
-	hsb.content_margin_left = 18
-	hsb.content_margin_right = 18
-	hsb.content_margin_top = 12
-	hsb.content_margin_bottom = 10
-	_modal_hdr_panel.add_theme_stylebox_override("panel", hsb)
-	_modal_title.add_theme_color_override("font_color", ThemeFactory.COL_NEWSPRINT_CRIMSON if is_news else ThemeFactory.COL_TEXT)
-	_modal_sub.add_theme_font_size_override("font_size", 12)
-	_modal_sub.add_theme_color_override("font_color", ThemeFactory.COL_NEWSPRINT_SUB if is_news else ThemeFactory.COL_TEXT_SUB)
+	_close_btn.custom_minimum_size = Vector2.ONE * ThemeFactory.eff_btn_height(36)
+	ThemeFactory.style_modal_heading(_modal_hdr_panel, _modal_title, _modal_sub, is_news, _current_panel == "exec_brief")
 	var ic_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 9, 1, 5, 5, 0)
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ic_sb)
 	_modal_icon.modulate = Color.WHITE
@@ -923,7 +918,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 		_modal_ctx_lbl.text = ctx_s
 
 	if _modal_fade_overlay != null:
-		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "poach_negotiate", "npc_event", "era_event"])
+		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "exec_brief", "poach_negotiate", "npc_event", "era_event"])
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
 		if gtex_f != null and gtex_f.gradient != null:
 			gtex_f.gradient.colors = PackedColorArray([
@@ -933,9 +928,6 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 			])
 
 
-# ==============================================================================
-# 1. 右侧滑出式写字楼商业抽屉
-# ==============================================================================
 func _render_landmark_drawer(lm_id: int) -> void:
 	LandmarkDrawerPanel.render(_drawer_body, state, data, lm_id, _build_rush_mode, {
 		"close": close_panel,
@@ -976,19 +968,21 @@ func _start_upgrade_for_product(op: Dictionary) -> void:
 	if op.is_empty():
 		return
 	var cid: int = int(op.get("category_id", 0))
-	var next_ver: int = int(op.get("version", 1)) + 1
+	var active := OperationsSim.active_project_for_category(state, cid)
+	if not active.is_empty():
+		_notify({"ok": false, "msg": OperationsSim.project_lock_message(active)})
+		return
 	var cat_d: Dictionary = data.categories_by_id.get(cid, {})
-	# 品类已退市时研发台会静默回退到首个在售赛道，却仍沿用旧品名草稿与“迭代换代”语义——这里直接拦下并说明
 	if String(OperationsSim.category_lifecycle(state, cat_d).get("phase", "alive")) == "sunset":
 		_notify({"ok": false, "msg": "【%s】所属赛道「%s」已进入退市期，无法再迭代下一代；请到研发台改选在售赛道立项新品。" % [String(op.get("name", "")), String(cat_d.get("name", "该品类"))]})
 		return
 	_rd_selected_cat = cid
-	var fb_up: int = int(OperationsSim.predecessor_preview(state, cid).get("focus_budget", 10))
-	_rd_focus = OperationsSim.recommended_focus_for_category(cat_d, fb_up)
-	_rd_name_draft = OperationsSim.suggest_upgrade_name(String(op.get("name", "")), next_ver)
+	var pred := OperationsSim.predecessor_preview(state, cid)
+	_rd_focus = OperationsSim.recommended_focus_for_category(cat_d, int(pred["focus_budget"]), int(pred["next_version"]))
+	_rd_name_draft = OperationsSim.suggest_upgrade_name(String(op.get("name", "")), int(pred["next_version"]))
 	_rd_lead_id = int(op.get("lead_talent_id", -1))
 	_rd_retire_prev = true
-	_rd_tab = 0; ResearchSetupView.setup_mode = "new"
+	ResearchSetupView.setup_mode = "new"
 	sfx_requested.emit("click")
 	open_panel("research", 0)
 
@@ -998,9 +992,10 @@ func _render_research_panel() -> void:
 		_modal_body, state, data, _rd_selected_cat, _rd_focus, _rd_name_draft, _rd_lead_id, _rd_retire_prev,
 		func(cid: int) -> void:
 			_rd_selected_cat = cid; _rd_lead_id = -1; _rd_retire_prev = false
-			var fb_sel: int = int(OperationsSim.predecessor_preview(state, cid).get("focus_budget", 10))
-			_rd_focus = OperationsSim.recommended_focus_for_category(data.categories_by_id.get(cid, {}), fb_sel)
-			ResearchSetupView.reset_view_state(); refresh(),
+			var pred := OperationsSim.predecessor_preview(state, cid)
+			_rd_focus = OperationsSim.recommended_focus_for_category(data.categories_by_id.get(cid, {}), int(pred["focus_budget"]), int(pred["next_version"]))
+			ResearchSetupView.lead_page_index = 0
+			refresh(),
 		_adjust_focus, func(nt: String) -> void: _rd_name_draft = nt,
 		func(lid: int) -> void:
 			_rd_lead_id = lid; sfx_requested.emit("click"); refresh(),
@@ -1010,14 +1005,14 @@ func _render_research_panel() -> void:
 			_rd_focus = new_f.duplicate(); sfx_requested.emit("click"); refresh(),
 		_rd_tab, _rd_budget_tier,
 		func(tidx: int) -> void:
-			_rd_tab = tidx; _switch_tab_and_refresh(),
+			if tidx == _rd_tab: refresh()
+			else: _rd_tab = tidx; _switch_tab_and_refresh(),
 		func(btier: int) -> void:
 			_rd_budget_tier = btier; sfx_requested.emit("click"); refresh(),
 		_start_upgrade_for_product, _rd_route,
 		func(ridx: int) -> void:
 			_rd_route = ridx; sfx_requested.emit("click"); refresh(),
-		func() -> void: open_panel("talent", 1),
-		func(role: String) -> void: request_map_for_role(role)
+		open_panel.bind("talent", 1), request_map_for_role
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:
@@ -1035,7 +1030,8 @@ func _render_talent_panel() -> void:
 			if tidx == _talent_tab: refresh()
 			else: _talent_tab = tidx; _switch_tab_and_refresh(),
 		_notify, func(tid: int) -> void: open_panel("staff_chat", tid),
-		_guide_pulse, func(tid: int) -> void: open_panel("poach_negotiate", tid)
+		_guide_pulse, func(tid: int) -> void: open_panel("poach_negotiate", tid),
+		open_panel
 	)
 
 

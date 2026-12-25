@@ -1,13 +1,222 @@
 class_name RivalAiSim
 extends RefCounted
 
-# 30 家中关村 AI 竞争对手自主演化（研发新品 + 动态争地 + 共享品类市占竞争）+ 《中关村商报》月刊编排
+# 中关村竞争对手自主经营、研发、全国批发与《中关村商报》月刊编排
 
 # 按真实历史年代分池的产品版本后缀（杜绝 1980s-2010s 提前出现“智算版/AI Pro”等穿越词汇）
 const EDITION_TAGS_80S_90S: Array = ["标准版", "加强版", "专业版", "汉化版", "普及版", "豪华版"]
 const EDITION_TAGS_00S: Array = ["标准版", "专业版", "企业版", "旗舰版", "网络版", "黄金版"]
 const EDITION_TAGS_10S: Array = ["专业版", "旗舰版", "企业版", "云端版", "移动版", "生态版"]
 const EDITION_TAGS_20S: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
+
+# P0 动态核心宿敌三类经营性格（由友商 id / tech_focus 确定性映射，驱动差异化商战与地图徽标）
+const NEMESIS_ARCHETYPES: Array = [
+	{
+		"key": "price_butcher",
+		"label": "价格屠夫",
+		"short": "屠价",
+		"desc": "善打同品类补贴价格战，专盯我方高市占爆款狙击毛利",
+	},
+	{
+		"key": "patent_sniper",
+		"label": "专利狙击",
+		"short": "专利",
+		"desc": "频频挑起版权与专利维权摩擦，同时研发对标紧逼",
+	},
+	{
+		"key": "capital_hunter",
+		"label": "资本猎手",
+		"short": "资本",
+		"desc": "热衷抢滩中关村黄金地标、渗透挖角与资本扩张",
+	},
+]
+const NEMESIS_MAX_COUNT: int = 3
+const CASH_LIMIT := 100000000000
+# 分公司与本地企业使用不同的固定编号，读档之后仍是同一批经营者。
+const REGIONAL_BRANCHES := [
+	{"id": 9001, "name": "江帆电子分公司", "style": "研发型", "share": 1.0},
+	{"id": 9002, "name": "南岭科技分公司", "style": "价格战型", "share": 0.76},
+	{"id": 9003, "name": "滨城实业分公司", "style": "扩张型", "share": 0.58},
+]
+const CHANNEL_ROUNDS := [
+	{"name": "技术选型", "key": "prod_idx", "hint": "上市未满 6 个月 +2 分，满 18 个月起每 3 个月减 1 分，最多减 8 分"},
+	{"name": "采购比价", "key": "value_idx", "hint": "重赏冲量 +9 分，严格控价 -5 分"},
+	{"name": "品牌招标", "key": "brand_idx", "hint": "单品累计售出 500 件 +2 分，广告与铺货渠道也影响品牌分"},
+]
+
+
+static func nemesis_archetype(rv: Dictionary) -> Dictionary:
+	var rid: int = int(rv.get("id", 0))
+	var tf: int = int(rv.get("tech_focus", 0))
+	var idx: int = absi(rid * 3 + tf) % NEMESIS_ARCHETYPES.size()
+	return (NEMESIS_ARCHETYPES[idx] as Dictionary).duplicate()
+
+
+static func is_nemesis(state: GameState, rival_id: int) -> bool:
+	if state == null or rival_id < 0:
+		return false
+	for nid in state.nemesis_ids:
+		if int(nid) == rival_id:
+			return true
+	return false
+
+
+static func get_nemeses(state: GameState, data: DataLoader = null) -> Array:
+	if state == null:
+		return []
+	if state.nemesis_ids.is_empty() and data != null:
+		refresh_nemeses(state, data, [])
+	var out: Array = []
+	var by_id: Dictionary = {}
+	for rv in active_rivals(state):
+		by_id[int((rv as Dictionary).get("id", -1))] = rv
+	for nid_v in state.nemesis_ids:
+		var nid: int = int(nid_v)
+		if by_id.has(nid):
+			var rv_copy: Dictionary = (by_id[nid] as Dictionary).duplicate()
+			rv_copy["archetype"] = nemesis_archetype(rv_copy)
+			out.append(rv_copy)
+	return out
+
+
+static func _player_focus_categories(state: GameState) -> Dictionary:
+	var cats: Dictionary = {}
+	if state == null:
+		return cats
+	for pr in state.active_projects:
+		cats[int((pr as Dictionary).get("category_id", -1))] = true
+	for op in state.own_products:
+		if not bool((op as Dictionary).get("obsolete", false)):
+			cats[int((op as Dictionary).get("category_id", -1))] = true
+	for ag in state.agencies:
+		cats[int((ag as Dictionary).get("category_id", -1))] = true
+	return cats
+
+
+static func _rival_matches_cats(state: GameState, rv: Dictionary, focus_cats: Dictionary) -> bool:
+	if focus_cats.is_empty():
+		return false
+	var rid: int = int(rv.get("id", -1))
+	for rp in state.rival_products:
+		var rpd: Dictionary = rp as Dictionary
+		if int(rpd.get("rival_id", -1)) == rid and focus_cats.has(int(rpd.get("category_id", -1))):
+			return true
+	var tf: int = int(rv.get("tech_focus", -1))
+	return focus_cats.has(tf) or focus_cats.has(tf % 10)
+
+
+static func refresh_nemeses(state: GameState, data: DataLoader, events: Array) -> void:
+	if state == null:
+		return
+	var act_rvs: Array = active_rivals(state)
+	var act_by_id: Dictionary = {}
+	for rv_a in act_rvs:
+		act_by_id[int((rv_a as Dictionary).get("id", -1))] = rv_a
+	var player_nw: int = state.net_worth(data) if data != null else maxi(0, state.cash - state.debt)
+	var had_existing: bool = not state.nemesis_ids.is_empty()
+	var kept_ids: Array = []
+	var overtaken_names: Array[String] = []
+	for raw_nid in state.nemesis_ids:
+		var nid: int = int(raw_nid)
+		var nid_k: String = str(nid)
+		if state.acquired_rival_ids.has(nid_k) or not act_by_id.has(nid):
+			if state.acquired_rival_ids.has(nid_k) and not state.defeated_nemesis_ids.has(nid_k):
+				state.defeated_nemesis_ids[nid_k] = state.date_string()
+			continue
+		var rv_cur: Dictionary = act_by_id[nid] as Dictionary
+		var rv_cash: int = maxi(1, int(rv_cur.get("cash", 0)))
+		# 进京时就落后两倍的分公司，必须先追近，再被玩家甩开才算赢下一场对决。
+		var outpaced := player_nw >= maxi(800000, rv_cash * 2)
+		if not outpaced:
+			rv_cur.erase("behind_at_entry")
+		elif bool(rv_cur.get("behind_at_entry", false)):
+			if state.turn_index % 3 != 0:
+				kept_ids.append(nid)
+			continue
+		# 当玩家净资产反超并拉开 2× 差距且自身规模达到 ¥80万+ 时，判定彻底击败该阶段宿敌并晋升更强对手
+		if state.turn_index >= 12 and outpaced and not state.defeated_nemesis_ids.has(nid_k):
+			state.defeated_nemesis_ids[nid_k] = state.date_string()
+			state.add_reputation(4)
+			var r_nm: String = String(rv_cur.get("name", "宿敌"))
+			overtaken_names.append(r_nm)
+			state.add_chronicle("宿敌落幕", "公司净资产以 2 倍优势彻底甩开核心宿敌【%s】，中关村江湖座次洗牌！" % r_nm)
+			continue
+		# 落幕后临时递补的企业每季重新参选，不得长期挤掉新崛起的同行。
+		if state.turn_index % 3 == 0 and state.defeated_nemesis_ids.has(nid_k):
+			continue
+		if not kept_ids.has(nid):
+			kept_ids.append(nid)
+
+	var target_n: int = mini(NEMESIS_MAX_COUNT, act_rvs.size())
+	if kept_ids.size() < target_n:
+		var focus_cats: Dictionary = _player_focus_categories(state)
+		var site_rids: Dictionary = {}
+		for rs_v in state.rival_sites.values():
+			site_rids[int((rs_v as Dictionary).get("rival_id", -1))] = true
+		var cands: Array = []
+		for rv_c in act_rvs:
+			var rvd: Dictionary = rv_c as Dictionary
+			var cid: int = int(rvd.get("id", -1))
+			if kept_ids.has(cid) or state.defeated_nemesis_ids.has(str(cid)):
+				continue
+			if state.turn_index >= 12 and player_nw >= maxi(800000, int(rvd.get("cash", 0)) * 2):
+				continue
+			var sc: float = 0.0
+			if _rival_matches_cats(state, rvd, focus_cats):
+				sc += 45.0
+			var c_val: float = float(maxi(10000, int(rvd.get("cash", 10000))))
+			var p_ref: float = float(maxi(100000, player_nw))
+			var ratio_log: float = absf(log(c_val / p_ref))
+			sc += maxf(0.0, 32.0 - ratio_log * 12.0)
+			if c_val >= p_ref * 0.75:
+				sc += 10.0
+			if site_rids.has(cid):
+				sc += 10.0
+			var rel_v: int = int(rvd.get("relation", 0))
+			if rel_v < 0:
+				sc += minf(18.0, float(-rel_v) * 0.4)
+			sc += float(int(rvd.get("reputation", 20))) * 0.12
+			cands.append({"id": cid, "score": sc, "name": String(rvd.get("name", "")), "rv": rvd})
+		cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a.score) > float(b.score)
+		)
+		# 已被甩开的企业只填空缺，现金与候选评分不可跨池比较。
+		if cands.size() + kept_ids.size() < target_n:
+			var fallback := []
+			for rv_c2 in act_rvs:
+				var rvd2: Dictionary = rv_c2 as Dictionary
+				var cid2: int = int(rvd2.get("id", -1))
+				if kept_ids.has(cid2):
+					continue
+				var dup_c: bool = false
+				for ex_c in cands:
+					if int((ex_c as Dictionary)["id"]) == cid2:
+						dup_c = true
+						break
+				if not dup_c:
+					fallback.append({"id": cid2, "name": String(rvd2.get("name", "")), "rv": rvd2})
+			fallback.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				return int(a.rv.cash) > int(b.rv.cash)
+			)
+			cands.append_array(fallback)
+		var added_names: Array[String] = []
+		for ci_n in cands:
+			if kept_ids.size() >= target_n:
+				break
+			var new_id: int = int((ci_n as Dictionary)["id"])
+			kept_ids.append(new_id)
+			var arch_d: Dictionary = nemesis_archetype((ci_n as Dictionary)["rv"] as Dictionary)
+			if not state.nemesis_ids.has(new_id):
+				added_names.append("【%s（%s）】" % [String((ci_n as Dictionary)["name"]), String(arch_d["label"])])
+		if had_existing and not overtaken_names.is_empty():
+			var next_txt: String = ("新晋宿敌 %s 已锁定贵司为核心对手！" % "、".join(added_names)) if not added_names.is_empty() else ""
+			events.append({
+				"type": "nemesis_shift",
+				"room": "mgmt",
+				"title": "宿敌落幕 · 新劲敌浮现",
+				"text": "我方以绝对实力甩开核心宿敌【%s】（声望 +4）！%s" % ["、".join(overtaken_names), next_txt],
+			})
+	state.nemesis_ids = kept_ids
 
 
 static func active_rivals(state: GameState) -> Array:
@@ -32,13 +241,13 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + 198401
 
-	# 1. 1984 开局 3 家初代领军友商入驻早期写字楼（为玩家保留起步楼 id=1、首座卖场 id=0 与首座工厂 id=2）
+	# 1. 1984 开局 5 家初代领军友商入驻早期写字楼（为玩家保留起步楼 id=1、首座卖场 id=0 与首座工厂 id=2）
 	var candidate_lms: Array = []
 	for lm in data.landmarks:
 		var lid: int = int(lm.get("id", -1))
 		if lid not in [0, 1, 2] and not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year):
 			candidate_lms.append(lm)
-	for i in range(mini(3, mini(active_rvs.size(), candidate_lms.size()))):
+	for i in range(mini(5, mini(active_rvs.size(), candidate_lms.size()))):
 		var rv: Dictionary = active_rvs[i]
 		var lm: Dictionary = candidate_lms[i % candidate_lms.size()]
 		var lid_s: String = str(int(lm["id"]))
@@ -50,16 +259,20 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 				"landmark_name": String(lm["name"]),
 				"since_date": state.date_string(),
 				"level": 1,
+				"co_tenants": [],
 			}
 
-	# 2. 开局 4 款 1984 在售竞品构成初代中关村创业格局（随年代再逐步扩张）
+	# 2. 开局 6 款 1984 在售竞品构成初代中关村创业格局（随年代再逐步扩张）
 	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
-	for i in range(mini(4, active_rvs.size())):
+	for i in range(mini(6, active_rvs.size())):
 		var rv2: Dictionary = active_rvs[i]
 		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng, state.turn_index)
 		if not cat.is_empty():
 			var prod: Dictionary = _create_rival_product(state, rv2, cat, rng, true)
 			state.rival_products.append(prod)
+
+	# 2.5 初始化 1984 首批 3 家动态核心宿敌（不发弹窗，供商战面板与地图即时展示）
+	refresh_nemeses(state, data, [])
 
 	# 3. 发行创刊号《中关村商报 · 第 1 期》
 	var init_events: Array = [
@@ -77,13 +290,17 @@ static var _rankings_cache_val: Dictionary = {}
 
 
 static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
-	var rk_sig: String = "%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%d" % [
+	var rv_sum_sig: int = 0
+	for rv_s in active_rivals(state):
+		var rvd_s: Dictionary = rv_s as Dictionary
+		rv_sum_sig += int(rvd_s.get("cash", 0)) + int(rvd_s.get("reputation", 0)) * 97
+	var rk_sig: String = "%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%d:%d" % [
 		state.get_instance_id(), state.year, state.turn_index, state.cash, state.debt, state.reputation,
-		state.owned_sites.size(), state.rivals.size(), 1 if state.ipo_completed else 0,
-		state.company_name, state.stock_portfolio_value()
+		state.owned_sites.size(), state.rivals.size(), state.acquired_rival_ids.size(), state.own_products.size(), state.agencies.size(), state.active_projects.size(),
+		1 if state.ipo_completed else 0, state.total_inventory_cost(), state.company_name, state.stock_portfolio_value(), rv_sum_sig
 	]
 	if rk_sig == _rankings_cache_sig and not _rankings_cache_val.is_empty():
-		return _rankings_cache_val
+		return _rankings_cache_val.duplicate(true)
 	var list: Array = []
 	var player_nw: int = state.net_worth(data)
 	list.append({
@@ -131,11 +348,49 @@ static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
 	}
 	_rankings_cache_sig = rk_sig
 	_rankings_cache_val = out_rk
-	return out_rk
+	return out_rk.duplicate(true)
 
 
 static func get_rival_site(state: GameState, landmark_id: int) -> Dictionary:
 	return state.rival_sites.get(str(landmark_id), {})
+
+
+static func rival_site_occupants(state: GameState, landmark_id: int) -> Array:
+	var out: Array = []
+	var rs: Dictionary = get_rival_site(state, landmark_id)
+	if rs.is_empty():
+		return out
+	var seen: Dictionary = {}
+	var anchor_id: int = int(rs.get("rival_id", -1))
+	if anchor_id >= 0 and not state.acquired_rival_ids.has(str(anchor_id)):
+		seen[anchor_id] = true
+		out.append({
+			"rival_id": anchor_id,
+			"rival_name": String(rs.get("rival_name", "友商")),
+			"since_date": String(rs.get("since_date", "")),
+			"is_anchor": true,
+		})
+	var cos: Array = rs.get("co_tenants", []) as Array if (rs.get("co_tenants", []) is Array) else []
+	for co_raw in cos:
+		var cd: Dictionary = co_raw as Dictionary
+		var cid: int = int(cd.get("rival_id", -1))
+		if cid < 0 or seen.has(cid) or state.acquired_rival_ids.has(str(cid)):
+			continue
+		seen[cid] = true
+		out.append({
+			"rival_id": cid,
+			"rival_name": String(cd.get("rival_name", "友商")),
+			"since_date": String(cd.get("since_date", "")),
+			"is_anchor": false,
+		})
+	return out
+
+
+static func has_rival_in_landmark(state: GameState, landmark_id: int, rival_id: int) -> bool:
+	for occ in rival_site_occupants(state, landmark_id):
+		if int((occ as Dictionary).get("rival_id", -1)) == rival_id:
+			return true
+	return false
 
 
 static func category_competition_info(
@@ -175,20 +430,20 @@ static func category_competition_info(
 			top_rival_price = rp_price_i
 
 	var p_price_f: float = maxf(100.0, float(player_price))
-	# 早期保留 1.12 创业护航；2000 年后随市场成熟收窄至 1.09 -> 1.06，增强后期友商新品真实竞争压力
-	var player_edge: float = 1.12 if state.year < 2000 else (1.09 if state.year < 2010 else 1.06)
+	# 真实市场演进：早期仅保留微弱先发优势 1.05，2000 年后收窄至 1.02，2010 年后完全同台公平竞争 1.00
+	var player_edge: float = 1.05 if state.year < 2000 else (1.02 if state.year < 2010 else 1.00)
 	var player_power: float = (float(maxi(35, player_quality)) / sqrt(p_price_f / 600.0)) * player_edge
 	var total_power: float = player_power + rival_power_sum
 	var share_pct: int = clampi(int(round((player_power / maxf(1.0, total_power)) * 100.0)), 8, 96)
 
-	# 温和平衡的竞争系数（0.82 ~ 1.22）：奖励高分自研与合理定价，绝不破坏新玩家开局存活率
+	# 常规竞争系数介于 0.82 和 1.12 之间，价格战另计。
 	var comp_factor: float = 1.0
 	if count == 0:
 		comp_factor = 1.12
 	else:
-		var avg_rival: float = rival_power_sum / float(count)
-		var rel: float = player_power / maxf(1.0, avg_rival)
-		comp_factor = clampf(0.84 + (rel - 0.72) * 0.34, 0.82, 1.22)
+		var pressure := top_rival_power + 0.15 * (rival_power_sum - top_rival_power)
+		var rel := player_power / maxf(1.0, pressure)
+		comp_factor = clampf(0.82 + (rel - 0.80) * 0.38, 0.82, 1.12)
 
 	var price_war_hit: bool = (
 		not state.rival_price_war.is_empty()
@@ -212,12 +467,324 @@ static func category_competition_info(
 	}
 
 
+static func channel_bid(ci: Dictionary, focus: int, policy: int, op: Dictionary = {}) -> int:
+	var specialty := int(ci[CHANNEL_ROUNDS[focus].key])
+	var bonus := 0
+	var age := int(op.get("age_months", 12))
+	if focus == 0:
+		bonus = 2 if age < 6 else -clampi((age - 15) / 3, 0, 8)
+	elif focus == 1:
+		bonus = 9 if policy == 1 else (-5 if policy == 2 else 0)
+	elif int(op.get("total_sold", 0)) >= 500:
+		bonus = 2
+	return clampi(roundi(0.5 * (int(ci.index) + specialty)) + bonus, 0, 100)
+
+
+static func channel_volume_factor(state: GameState) -> float:
+	var race := state.channel_race
+	if race.is_empty() or state.acquired_rival_ids.has(str(race.rival_id)):
+		return 1.0
+	return float(race.factor)
+
+
+# 以营运资金选两家全国供货商。各自报出可覆盖整季的在售产品，无自有现货时只能代理供货。
+static func _channel_bidders(state: GameState, active: Array, focus: int) -> Array:
+	var firms := active.duplicate()
+	firms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.cash) > int(b.cash) if int(a.cash) != int(b.cash) else int(a.id) < int(b.id)
+	)
+	var bids := []
+	for rv in firms.slice(0, 2):
+		var style := String(rv.get("style", ""))
+		var fit := 3 if style == ["研发型", "价格战型", "扩张型"][focus] else 0
+		var best := {"id": int(rv.id), "name": String(rv.name), "product": "联合代理", "pid": -1, "quality": 65, "edge": fit - 2}
+		for p in state.rival_products:
+			if int(p.rival_id) != int(rv.id) or int(p.get("age_months", 0)) > 29:
+				continue
+			var q := int(p.get("quality", 60))
+			var edge := fit + clampi(roundi((q - 76) / 6.0), -2, 3)
+			if focus == 0:
+				edge += 2 if int(p.get("age_months", 0)) < 9 else 0
+			elif focus == 1:
+				edge += clampi(roundi((1.0 - float(p.get("price_ratio", 1.0))) * 12.0), -2, 3)
+			else:
+				edge += mini(3, int(p.get("total_sold", 0)) / 500)
+			if int(best.pid) < 0 or edge > int(best.edge):
+				best.merge({"product": String(p.name), "pid": int(p.id), "quality": q, "edge": edge}, true)
+		bids.append(best)
+	if bids.size() == 2 and (int(bids[1].edge) > int(bids[0].edge) or (bids[1].edge == bids[0].edge and int(state.channel_race.get("rival_id", -1)) == int(bids[0].id))):
+		bids.reverse()
+	return bids
+
+
+static func _open_channel_round(state: GameState, active: Array, events: Array) -> void:
+	var race := state.channel_race
+	if active.is_empty():
+		race.clear()
+		return
+	var rounds := int(race.get("completed", 0))
+	var focus := rounds % CHANNEL_ROUNDS.size()
+	var bids := _channel_bidders(state, active, focus)
+	var leader: Dictionary = bids[0]
+	# 连冠后渠道商加严验收，失冠即回到常规要求。每季开标后门槛锁定。
+	var defense := mini(10, 2 * int(race.get("streak", 0)))
+	var age := state.turn_index - (state.start_year - 1984) * 12 + 1
+	var maturity := clampi((age - 18) / 3, 0, 10)
+	var target := mini(98, 69 + maturity + clampi(int(leader.edge), -2, 6) + defense + (6 if state.hardcore_mode else 0))
+	var capacity := 0
+	for dist in state.distributors:
+		capacity += int(dist.get("base_units", 0))
+	var minimum := maxi(1, roundi(clampf(capacity * 0.18, 12.0, 44.0) * EstateSim.era_market_scale(state.year)))
+	race.merge({"rival_id": int(leader.id), "rival_name": String(leader.name), "focus": focus,
+		"bids": bids,
+		"minimum": minimum, "defense": defense, "maturity": maturity,
+		"target": target, "played": 0, "wins": 0, "factor": race.get("factor", 1.0),
+		"completed": rounds, "titles": race.get("titles", 0)}, true)
+	var topic: Dictionary = CHANNEL_ROUNDS[focus]
+	events.append({"type": "channel_round", "title": "渠道争夺 · " + String(topic.name), "room": "sales",
+		"text": "%s%s以【%s】参与%s，每月交付至少 %d 件且达到 %d 分即胜。三个月赢两次可获下季优先供货。%s。详见卖场 → 下游分销。" % [
+			race.get("result", ""), leader.name, leader.product, topic.name, minimum, target, topic.hint]})
+
+
+# 连锁扩张期，建成区域仓的批发商可承接更多大宗采购。线上采购普及后回归常规吞吐。
+static func warehouse_bonus(year: int, level: int) -> float:
+	var expansion := clampf((year - 1994) / 6.0, 0.0, 1.0) * clampf((2013 - year) / 8.0, 0.0, 1.0)
+	return (0.07 + 0.17 * expansion) * clampi(level, 0, 3)
+
+
+static func _wholesale_order(state: GameState, rival: Dictionary, bid: Dictionary, demand: float) -> Dictionary:
+	# 各企业独立备货，最多投入现金的四分之一。退市、被买断或无可用产品时改走低毛利代理。
+	var own := false
+	if int(bid.get("pid", -1)) >= 0:
+		for rp in state.rival_products:
+			if int(rp.id) == int(bid.pid) and int(rp.rival_id) == int(rival.id):
+				own = true
+				break
+	var premium := clampf((int(bid.get("quality", 65)) - 75) * 0.006, -0.10, 0.12) if own else 0.0
+	var price := roundi(1800.0 * EstateSim.era_ops_mult(state.year) * (1.0 + premium))
+	var cost := roundi(price * (0.60 if own else 0.70))
+	var level := clampi(int(rival.get("warehouse_level", 0)), 0, 3)
+	var capacity := demand * (1.0 + warehouse_bonus(state.year, level))
+	var volume := mini(roundi(capacity), maxi(0, int(rival.cash) / 4 / cost))
+	# 全国仓网成熟后，批发商承担跨区履约及售后。只按实际交货收取。
+	var reach := clampf((EstateSim.era_market_scale(state.year) - 2.0) / 4.0, 0.0, 1.0)
+	var service := roundi(volume * price * 0.10 * reach)
+	# v3.7 对称运营成本与税负摩擦（基层人力、S&M/G&A 与所得税），避免头部两家批发友商零成本膨胀锁死排名第 1-2 位
+	var ws_diff_g: float = float(TurnEngine.difficulty_profile(state.npc_difficulty).get("npc_growth", 1.0))
+	var ws_damp: float = 1.0 / (1.0 + float(maxi(0, int(rival.cash))) / maxf(1.0, _damp_base(state) * 0.5))
+	var raw_net := maxi(0, volume * (price - cost) - service)
+	var profit := mini(roundi(float(raw_net) * 0.04 * ws_diff_g * ws_damp), maxi(0, CASH_LIMIT - int(rival.cash)))
+	rival["cash"] = int(rival.cash) + profit
+	# 只有自有产品的实际出货可以支持新仓。先支付扩建成本，下月才有额外吞吐。
+	var spent := 0
+	if own and volume > 0:
+		rival["wholesale_units"] = int(rival.get("wholesale_units", 0)) + volume
+		if level < 3 and int(rival.wholesale_units) >= [4000, 16000, 48000][level]:
+			var budget := roundi(60000.0 * (level + 1) * EstateSim.era_ops_mult(state.year))
+			if int(rival.cash) >= budget * 5:
+				spent = budget
+				rival["cash"] = int(rival.cash) - spent
+				rival["warehouse_level"] = level + 1
+	return {"volume": volume, "profit": profit, "spent": spent, "warehouse_level": level}
+
+
+# 全国批发先看市场规模和仓配能力，再用实际周转金限制出货。未参赛时不记录输赢。
+static func _settle_national_orders(state: GameState, by_id: Dictionary, bids: Array, age: int, race: Dictionary = {}) -> void:
+	var market := EstateSim.era_market_scale(state.year)
+	var reach := lerpf(0.14, 1.10, clampf(float(age - 18) / 42.0, 0.0, 1.0))
+	# 早期铺设全国网点能迅速拓宽销路，市场成熟后新增需求受到仓网吞吐约束。
+	var cycle := float(EstateSim.macro_cycle_info(state.year, state.month).demand_mult)
+	var demand := minf(1550.0 * market, 3150.0 + 65.0 * market) * reach * cycle
+	var share := 0.80
+	if not race.is_empty():
+		share = 0.70 if race.last_won else 1.0
+		race["last_secondary"] = {}
+	for i in mini(2, bids.size()):
+		var bid: Dictionary = bids[i]
+		var rv: Dictionary = by_id.get(int(bid.id), {})
+		if rv.is_empty() or int(rv.get("wholesale_turn", -1)) == state.turn_index:
+			continue
+		rv["wholesale_turn"] = state.turn_index
+		var order := _wholesale_order(state, rv, bid, demand * (share if i == 0 else 0.70))
+		if race.is_empty():
+			continue
+		if i == 0:
+			race["last_profit"] = order.profit
+			race["last_spent"] = order.spent
+			race["last_warehouse"] = order.warehouse_level
+			race["last_rival"] = String(rv.name)
+			race["last_volume"] = order.volume
+		else:
+			order["name"] = String(rv.name)
+			race["last_secondary"] = order
+
+
+static func _settle_channel_race(state: GameState, data: DataLoader, active: Array, by_id: Dictionary, events: Array) -> void:
+	var race := state.channel_race
+	var age := state.turn_index - (state.start_year - 1984) * 12 + 1
+	if active.is_empty() or age < 18 or int(race.get("settled_turn", -1)) == state.turn_index:
+		return
+	var participating := not state.distributors.is_empty() and not state.own_products.is_empty()
+	# 玩家未签约、尚未入围或上季对手被并购时，市场照常下单，不向玩家发出比赛通知。
+	if not participating or race.is_empty() or not by_id.has(int(race.rival_id)):
+		var focus := ((age - 18) / 3) % CHANNEL_ROUNDS.size()
+		_settle_national_orders(state, by_id, _channel_bidders(state, active, focus), age)
+	if not participating:
+		return
+	var lifetime := 0
+	var delivered := 0
+	var points := 0
+	for dist in state.distributors:
+		lifetime += int(dist.get("total_sold", 0))
+		if int(dist.get("last_trade_turn", -1)) == state.turn_index:
+			var units := int(dist.last_month_sold)
+			delivered += units
+			points += units * int(dist.get("bid_score", 0))
+	# 首轮只发预告。老存档也从下一次真实提货开始，绝不追溯计费。
+	if race.is_empty():
+		if lifetime < 350 or delivered == 0:
+			return
+		_rankings_cache_sig = ""
+		if int(company_rankings(state, data).player_rank) > 3:
+			return
+		_open_channel_round(state, active, events)
+		race["settled_turn"] = state.turn_index
+		return
+	race["settled_turn"] = state.turn_index
+	var rival: Dictionary = by_id.get(int(race.rival_id), {})
+	if rival.is_empty():
+		race["result"] = "原对手退出，本轮作废。"
+		race["factor"] = 1.0
+		race["streak"] = 0
+		_open_channel_round(state, active, events)
+		return
+	# 按真实提货量加权。零提货不得分，不能拿一件高分样品代表低分货盘。
+	var score := roundi(float(points) / maxi(1, delivered))
+	var won := delivered >= int(race.minimum) and score >= int(race.target)
+	race["last_won"] = won
+	race["last_target"] = race.target
+	race["last_minimum"] = race.minimum
+	race["last_score"] = score
+	race["last_units"] = delivered
+	race["played"] = int(race.played) + 1
+	race["wins"] = int(race.wins) + int(won)
+	_settle_national_orders(state, by_id, race.get("bids", [{"id": int(rival.id)}]), age, race)
+	if int(race.played) == 3:
+		var secured := int(race.wins) >= 2
+		race["completed"] = int(race.completed) + 1
+		race["titles"] = int(race.titles) + int(secured)
+		race["streak"] = int(race.get("streak", 0)) + 1 if secured else 0
+		if int(race.streak) > int(race.get("record", 0)):
+			race["record"] = race.streak
+			if int(race.streak) in [3, 6]:
+				var honor := "渠道大满贯" if int(race.streak) == 3 else "渠道双冠王"
+				state.add_chronicle(honor, "连续 %d 季拿下渠道优先供货权，横扫技术选型、采购比价和品牌招标。" % race.streak)
+				events.append({"type": "channel_honor", "room": "sales", "title": honor, "text": "连续 %d 季获得优先供货权，已载入公司大事记。" % race.streak})
+		race["factor"] = 1.10 if secured else 0.78
+		race["result"] = "上季 %d 胜 %d 负，%s。" % [race.wins, 3 - int(race.wins), "优先供货，提货量 +10%" if secured else "失去部分份额，提货量 -22%"]
+		_open_channel_round(state, active, events)
+
+
+# 挑战者优先进入有实际销量、尚未拥挤的品类。只使用本月公开销量，不读取玩家现金。
+static func _contested_category(state: GameState, available: Array, counts: Dictionary) -> Dictionary:
+	var sales := {}
+	for op in state.own_products:
+		if not bool(op.get("obsolete", false)):
+			var cid := int(op.get("category_id", -1))
+			sales[cid] = int(sales.get(cid, 0)) + int(op.get("last_month_sold", 0))
+	var best := {}
+	var highest := 0.0
+	for cat in available:
+		var cid := int(cat.id)
+		var rivals := int(counts.get(cid, 0))
+		var potential := float(sales.get(cid, 0)) / (1.0 + rivals)
+		if rivals < 2 and potential > highest:
+			highest = potential
+			best = cat
+	return best
+
+
+# 外埠厂商随本地市场集中逐步入驻。旧存档清场时优先恢复至少三家对手。
+static func _regional_openings(state: GameState, active: Array) -> int:
+	if state.acquired_rival_ids.is_empty():
+		return 0
+	var openings := maxi(0, NEMESIS_MAX_COUNT - active.size())
+	var acquired := state.ma_deals_done
+	if acquired < 12 or state.turn_index - (state.start_year - 1984) * 12 < 60:
+		return openings
+	var branches := 0
+	for rv in active:
+		branches += int(rv.get("regional_branch", false))
+	var remaining := active.size() - branches
+	# 本地并购占比达到 2/3、3/4、4/5 时，各有一家外埠厂商愿意进场。
+	var target := clampi(acquired / maxi(1, remaining) - 1, 0, REGIONAL_BRANCHES.size())
+	return maxi(openings, target - branches)
+
+
+static func _enter_regional_branches(state: GameState, data: DataLoader, active: Array, categories: Array, rng: RandomNumberGenerator, events: Array, openings: int) -> void:
+	var occupied := {}
+	var peer_cash := 0
+	for rv in state.rivals:
+		occupied[int(rv.get("id", -1))] = true
+		if int(rv.get("found_year", 1984)) <= state.year and not bool(rv.get("regional_branch", false)):
+			peer_cash = maxi(peer_cash, int(rv.get("cash", 0)))
+	# 总部只在开业时拨款一次，历史并购对象也可作参照，但不计未来企业和其他分公司。
+	var scale := EstateSim.era_economy_mult(state.year)
+	var entry_worth := state.net_worth(data)
+	var budget := clampf(peer_cash * 0.80, 6000000.0 * scale, 36000000.0 * scale)
+	var counts := {}
+	for prod in state.rival_products:
+		if not state.acquired_rival_ids.has(str(int(prod.get("rival_id", -1)))):
+			var cid := int(prod.get("category_id", -1))
+			counts[cid] = int(counts.get(cid, 0)) + 1
+	# 首家优先跟进玩家热销产品，其他厂商选择不同赛道，避免同时挤压同一品类。
+	var choices := categories.duplicate()
+	var focus := _contested_category(state, choices, counts)
+	if focus.is_empty():
+		var own := {}
+		for op in state.own_products:
+			if not bool(op.get("obsolete", false)):
+				own[int(op.get("category_id", -1))] = true
+		for cat in choices:
+			if own.has(int(cat.id)) and int(counts.get(int(cat.id), 0)) < 2:
+				focus = cat
+				break
+	var arrivals := PackedStringArray()
+	for spec in REGIONAL_BRANCHES:
+		if arrivals.size() >= openings or choices.is_empty():
+			break
+		var rid := int(spec.id)
+		if occupied.has(rid) or state.acquired_rival_ids.has(str(rid)):
+			continue
+		var category := focus if rid == REGIONAL_BRANCHES[0].id else {}
+		if category.is_empty():
+			var open := choices.filter(func(c: Dictionary) -> bool: return not counts.has(int(c.id)))
+			category = _pick_rival_category(spec, open if not open.is_empty() else choices, rng, state.turn_index, counts)
+		choices.erase(category)
+		var funding := roundi(budget * float(spec.share))
+		var branch := {"id": rid, "name": spec.name, "style": spec.style, "regional_branch": true,
+			"found_year": state.year, "cash": funding, "behind_at_entry": entry_worth >= 2 * funding, "reputation": 68,
+			"tech_focus": int(category.id), "relation": 0}
+		state.rivals.append(branch)
+		active.append(branch)
+		state.rival_products.append(_create_rival_product(state, branch, category, rng, true))
+		arrivals.append(spec.name)
+	if not arrivals.is_empty():
+		events.append({"type": "rival_news", "room": "mgmt", "title": "外埠厂商进京",
+			"text": "%s带着自有产品进驻中关村，参与渠道争夺。分公司由外地总部控股，不单独出售。" % "、".join(arrivals)})
+
+
 static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
 	var active_rvs: Array = active_rivals(state)
-	if active_rvs.is_empty():
+	if active_rvs.is_empty() and state.acquired_rival_ids.is_empty():
 		return
 
 	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
+	var openings := _regional_openings(state, active_rvs)
+	if openings > 0:
+		_enter_regional_branches(state, data, active_rvs, avail_cats, rng, events, openings)
+	if active_rvs.is_empty():
+		return
 	var rival_by_id: Dictionary = {}
 	for rv in active_rvs:
 		rival_by_id[int(rv["id"])] = rv
@@ -232,6 +799,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		if String(ci_ld.get("tier", "")) == "leader":
 			player_leader_cats[int(op_ld.get("category_id", -1))] = true
 
+	var cycle_demand := float(EstateSim.macro_cycle_info(state.year, state.month).demand_mult)
 	var kept_prods: Array = []
 	for rp in state.rival_products:
 		if state.acquired_rival_ids.has(str(int(rp.get("rival_id", -1)))):
@@ -243,39 +811,43 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		var age_decay: float = clampf(1.12 - float(age) * 0.022, 0.25, 1.12)
 		var player_press: float = 0.76 if player_leader_cats.has(int(rp.get("category_id", -1))) else 1.0
 		var hc_rival_press: float = 1.12 if state.hardcore_mode else 1.0
-		var m_sales: int = maxi(5, int(round(base_u * age_decay * player_press * hc_rival_press * rng.randf_range(0.82, 1.24))))
+		var m_sales: int = maxi(5, int(round(base_u * age_decay * player_press * hc_rival_press * cycle_demand * rng.randf_range(0.82, 1.24))))
 		rp["monthly_sales"] = m_sales
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
 		if not rv_owner.is_empty():
 			var era_s_mult: float = EstateSim.era_market_scale(state.year)
-			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.42 * era_s_mult))
-			rv_owner["cash"] = mini(3000000000, int(rv_owner.get("cash", 200000)) + margin_rev)
-		if age <= 36:
+			var rv_diff_g: float = float(TurnEngine.difficulty_profile(state.npc_difficulty).get("npc_growth", 1.0))
+			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.13 * era_s_mult * rv_diff_g))
+			rv_owner["cash"] = mini(CASH_LIMIT, int(rv_owner.get("cash", 200000)) + margin_rev)
+		if age <= 32:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
-	# 2. 已成立活跃公司随年代复利成长（随年代经济规模扩容，后期头部巨头可达 10–25 亿级，与玩家实业同步博弈）
+	# 2. 已成立活跃公司随年代复利成长（v3.7 A2：声望异质化权重 + OPS 口径增长 + 单旋钮 RIVAL_FLAT_K 标定）
 	var era_m: float = EstateSim.era_economy_mult(state.year)
-	# 阻尼基准 damp_base：数值优化 B 文档 §3 方案 B1 / §4 数值表的唯一变量；
-	# 口径统一由 _damp_base() 提供，仿真与界面提示共用同一实现，避免两份公式漂移。
-	var damp_base: float = _damp_base(state, data)
+	var era_ops_m: float = EstateSim.era_ops_mult(state.year)
+	var diff_p: Dictionary = TurnEngine.difficulty_profile(state.npc_difficulty)
+	var diff_growth: float = float(diff_p.get("npc_growth", 1.0))
+	var damp_base := _damp_base(state)
 	for rv in active_rvs:
 		var cur_c: int = int(rv.get("cash", 200000))
 		var style: String = String(rv.get("style", "稳健型"))
-		var growth_rate: float = 0.0112 if style == "扩张型" else (0.0098 if style == "研发型" else (0.0072 if style == "价格战型" else 0.0085))
-		var size_damp: float = 1.0 / (1.0 + float(cur_c) / damp_base)
-		var eff_rate: float = growth_rate * size_damp * (1.12 if state.hardcore_mode else 1.0)
+		var growth_rate: float = 0.0132 if style == "扩张型" else (0.0116 if style == "研发型" else (0.0086 if style == "价格战型" else 0.0100))
+		var style_damp_m: float = 1.18 if style == "扩张型" else (1.10 if style == "研发型" else (0.84 if style == "价格战型" else 0.96))
+		var size_damp: float = 1.0 / (1.0 + float(cur_c) / (damp_base * style_damp_m))
+		var eff_rate: float = growth_rate * size_damp * diff_growth
 		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.0025, eff_rate * 2.0)))
-		var flat_delta: int = int(round(float(rng.randi_range(-6000, 34000)) * era_m))
+		var w_i: float = float(rv.get("scale_w", clampf(pow(float(int(rv.get("reputation", 25))) / 50.0, 1.5), 0.16, 1.60)))
+		var flat_delta: int = int(round(float(rng.randi_range(-6000, 34000)) * era_ops_m * RIVAL_FLAT_K * w_i * diff_growth))
 		var delta: int = compound_gain + flat_delta
-		rv["cash"] = clampi(cur_c + delta, 80000, 3000000000)
+		rv["cash"] = clampi(cur_c + delta, 80000, CASH_LIMIT)
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
-	# 3. 自主新品研发与发布（前期克制 6–10 款防泛滥，2000 年后赛道扩容同步提至 9–12 款减少空赛道）
-	var target_min: int = mini(9 if state.year >= 2000 else 7, 4 + active_rvs.size() / (8 if state.year >= 2000 else 10))
-	var target_max: int = mini(12 if state.year >= 2000 else 10, 6 + active_rvs.size() / (6 if state.year >= 2000 else 8))
+	# 3. 自主新品研发与发布（随 72 家友商池同步适度抬高在售区间，前期 6–11 款、2000+ 扩容至 12–15 款，仍严格节流防泛滥）
+	var target_min: int = mini(12 if state.year >= 2000 else 8, 6 + active_rvs.size() / (8 if state.year >= 2000 else 10))
+	var target_max: int = mini(15 if state.year >= 2000 else 11, 8 + active_rvs.size() / (6 if state.year >= 2000 else 8))
 	var last_rel_turn: int = -99
 	var rv_last_launch: Dictionary = {}
 	var rv_prod_cnt: Dictionary = {}
@@ -294,13 +866,18 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			cat_prod_cnt[cid_ck] = int(cat_prod_cnt.get(cid_ck, 0)) + 1
 	var turns_since_launch: int = state.turn_index - last_rel_turn
 	var launches_this_month: int = 0
-	if state.rival_products.size() < target_min:
-		if turns_since_launch >= 5 or (turns_since_launch >= 4 and rng.randf() < 0.45):
+	var mature := state.turn_index - (state.start_year - 1984) * 12 >= 30
+	var diff_pace: float = float(TurnEngine.difficulty_profile(state.npc_difficulty).get("rival_pace_mult", 1.0))
+	var pace_min_m: int = maxi(1, roundi(float(2 if state.year >= 2000 else 3) * diff_pace))
+	if mature and state.rival_products.size() < target_min:
+		launches_this_month = int(turns_since_launch >= pace_min_m)
+	elif state.rival_products.size() < target_min:
+		if turns_since_launch >= maxi(2, roundi(4.0 * diff_pace)) or (turns_since_launch >= pace_min_m and rng.randf() < 0.50):
 			launches_this_month = 1
 	elif state.rival_products.size() < target_max:
-		if turns_since_launch >= 8 and rng.randf() < 0.60:
+		if turns_since_launch >= maxi(3, roundi(6.0 * diff_pace)) and rng.randf() < 0.65:
 			launches_this_month = 1
-		elif turns_since_launch >= 6 and rng.randf() < 0.35:
+		elif turns_since_launch >= maxi(3, roundi(5.0 * diff_pace)) and rng.randf() < 0.38:
 			launches_this_month = 1
 	if launches_this_month > 0 and not avail_cats.is_empty():
 		var elig_rvs: Array = []
@@ -313,9 +890,34 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			elig_rvs.append(rv_c)
 		if not elig_rvs.is_empty():
 			var rv_pick: Dictionary = elig_rvs[rng.randi_range(0, elig_rvs.size() - 1)]
-			var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index, cat_prod_cnt)
+			var cat := {}
+			var investment := 0
+			# 两家全国供货商也受行业上新总量、单企冷却与持有量约束。
+			if mature:
+				var target := _contested_category(state, avail_cats, cat_prod_cnt)
+				# 没有可追击的畅销品时，供货商也会为自己的销售网络投资新品。
+				if target.is_empty():
+					target = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index, cat_prod_cnt)
+				if not target.is_empty():
+					var cost := roundi(float(target.get("dev_cost", 20000)) * EstateSim.era_rd_cost_mult(state.year))
+					var oldest := state.turn_index - 19
+					for bid in _channel_bidders(state, active_rvs, 0):
+						var rid := int(bid.id)
+						var candidate: Dictionary = rival_by_id.get(rid, {})
+						var last := int(rv_last_launch.get(rid, -999))
+						if last < oldest and not candidate.is_empty() and int(candidate.cash) >= cost * 4 and int(rv_prod_cnt.get(rid, 0)) < 2:
+							rv_pick = candidate
+							oldest = last
+							cat = target
+							investment = cost
+			if cat.is_empty():
+				cat = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index, cat_prod_cnt)
 			if not cat.is_empty():
 				var new_p: Dictionary = _create_rival_product(state, rv_pick, cat, rng, false)
+				if investment > 0:
+					rv_pick["cash"] = int(rv_pick.cash) - investment
+					new_p["rd_spend"] = investment
+					new_p["quality"] = mini(96, int(new_p.quality) + 4)
 				state.rival_products.append(new_p)
 				events.append({
 					"type": "rival_launch",
@@ -333,42 +935,84 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 					],
 				})
 
-	# 4. 动态地标争夺（仅抢驻已竣工的空地标，且始终为玩家保留至少 3 座全空写字楼）
-	if state.turn_index > 0 and state.turn_index % 8 == 0 and not data.landmarks.is_empty():
+	# 4. 动态地标争夺与多层合租（每 5 月一次：保留至少 3 座全空写字楼给玩家，其余友商可合租进已入驻大厦）
+	if state.turn_index > 0 and state.turn_index % 5 == 0 and not data.landmarks.is_empty():
 		var player_owned_lms: Dictionary = {}
 		for ps in state.owned_sites:
 			if String(ps.get("mode", "")) == "owned":
 				player_owned_lms[int(ps.get("landmark_id", -1))] = true
 		var free_lms: Array = []
+		var share_lms: Array = []
 		for lm in data.landmarks:
 			var lid: int = int(lm["id"])
-			if not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year) and not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
+			if EstateSim.is_vacant_plot(lm) or not EstateSim.is_landmark_open(lm, state.year) or player_owned_lms.has(lid):
+				continue
+			if not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
 				free_lms.append(lm)
-		if free_lms.size() >= 4:
-			var rich_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
+			elif state.rival_sites.has(str(lid)):
+				if rival_site_occupants(state, lid).size() < EstateSim.max_tenant_slots(lm):
+					share_lms.append(lm)
+		var pick_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
+		var nem_list_lm: Array = get_nemeses(state, data)
+		if not nem_list_lm.is_empty() and rng.randf() < 0.55:
+			pick_rv = nem_list_lm[rng.randi_range(0, nem_list_lm.size() - 1)] as Dictionary
+			for n_cand in nem_list_lm:
+				if String(((n_cand as Dictionary).get("archetype", {}) as Dictionary).get("key", "")) == "capital_hunter":
+					pick_rv = n_cand as Dictionary
+					break
+		else:
 			for _t in range(4):
 				var cand_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
-				if int(cand_rv.get("cash", 0)) > int(rich_rv.get("cash", 0)):
-					rich_rv = cand_rv
+				if int(cand_rv.get("cash", 0)) > int(pick_rv.get("cash", 0)):
+					pick_rv = cand_rv
+		var grab_empty: bool = free_lms.size() >= 4 and (share_lms.is_empty() or rng.randf() < 0.60)
+		if grab_empty:
 			var target_lm: Dictionary = free_lms[rng.randi_range(0, free_lms.size() - 1)]
 			var tlid: int = int(target_lm["id"])
 			state.rival_sites[str(tlid)] = {
-				"rival_id": int(rich_rv["id"]),
-				"rival_name": String(rich_rv["name"]),
+				"rival_id": int(pick_rv["id"]),
+				"rival_name": String(pick_rv["name"]),
 				"landmark_id": tlid,
 				"landmark_name": String(target_lm["name"]),
 				"since_date": state.date_string(),
 				"level": 1,
+				"co_tenants": [],
 			}
 			events.append({
 				"type": "rival_site",
 				"room": "mgmt",
 				"title": "友商抢滩地标",
-				"rival_name": String(rich_rv["name"]),
+				"rival_name": String(pick_rv["name"]),
 				"landmark_name": String(target_lm["name"]),
-				"text": "%s 宣布重金入驻【%s】，在中关村黄金地段布下新据点！" % [String(rich_rv["name"]), String(target_lm["name"])],
+				"text": "%s 宣布重金入驻【%s】，在中关村黄金地段布下新据点！" % [String(pick_rv["name"]), String(target_lm["name"])],
 			})
+		elif not share_lms.is_empty():
+			var s_lm: Dictionary = share_lms[rng.randi_range(0, share_lms.size() - 1)]
+			var slid: int = int(s_lm["id"])
+			var s_rid: int = int(pick_rv["id"])
+			if not has_rival_in_landmark(state, slid, s_rid):
+				var rs_sh: Dictionary = state.rival_sites[str(slid)] as Dictionary
+				if not rs_sh.has("co_tenants") or not (rs_sh["co_tenants"] is Array):
+					rs_sh["co_tenants"] = []
+				(rs_sh["co_tenants"] as Array).append({
+					"rival_id": s_rid,
+					"rival_name": String(pick_rv["name"]),
+					"since_date": state.date_string(),
+					"level": 1,
+				})
+				var occ_n: int = rival_site_occupants(state, slid).size()
+				events.append({
+					"type": "rival_site",
+					"room": "mgmt",
+					"title": "友商合租扩张",
+					"rival_name": String(pick_rv["name"]),
+					"landmark_name": String(s_lm["name"]),
+					"text": "%s 承租【%s】富余楼层，与同栋企业形成产业集聚（现共 %d/%d 家入驻）！" % [
+						String(pick_rv["name"]), String(s_lm["name"]), occ_n, EstateSim.max_tenant_slots(s_lm)
+					],
+				})
 
+	_settle_channel_race(state, data, active_rvs, rival_by_id, events)
 	# 5. A4 追踪各友商连续霸榜第 1 名月数（>=12 月记 ever_dominant_top1 供 TurnEngine 触发反超巨头事件）
 	_rankings_cache_sig = ""
 	var rk_after: Dictionary = company_rankings(state, data)
@@ -388,6 +1032,9 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 				rvd["ever_dominant_top1"] = true
 		else:
 			rvd["top1_streak"] = 0
+
+	# 6. P0 动态核心宿敌检查与递补（淘汰被并购或已被 2× 净资产甩开的宿敌，晋升同赛道新宿敌）
+	refresh_nemeses(state, data, events)
 
 
 static func generate_monthly_newspaper(state: GameState, data: DataLoader, mkt: Dictionary, events: Array) -> Dictionary:
@@ -435,7 +1082,9 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			lead_story = ("%s 主程 %s 接受本报专访表示：“咱们把核心指标全打磨到极致，就是要在中关村靠真功夫说话！”" % [txt, lead_nm]) if not lead_nm.is_empty() else txt
 		elif et == "staff_left":
 			rival_news.append("%s：%s（中关村同行议论纷纷，人才争夺战愈演愈烈）" % [ttl, txt])
-		elif et in ["rival_launch", "rival_site", "rival_news", "landmark_opened", "rival_founded", "talent_arrived", "rd_breakthrough", "agency_tier_up"]:
+		elif et in ["channel_round", "rival_news"]:
+			rival_news.push_front("%s：%s" % [ttl, txt])
+		elif et in ["rival_launch", "rival_site", "landmark_opened", "rival_founded", "talent_arrived", "rd_breakthrough", "agency_tier_up"]:
 			rival_news.append("%s：%s" % [ttl, txt])
 			if et == "rival_launch" and featured_launch.is_empty():
 				featured_launch = ev
@@ -497,8 +1146,9 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			lead_story = "%s %s 对本报直言：“技术迭代不等人，这一代新品我们势在必得！”" % [String(featured_launch.get("text", "")), ceo_l]
 		elif not stock_rows_pre.is_empty() and float(stock_rows_pre[0]["change_pct"]) >= 7.5:
 			var star: Dictionary = stock_rows_pre[0]
-			headline = "科创板焦点：%s 单月飙涨 +%.1f%% 引爆市场人气" % [String(star["name"]), float(star["change_pct"])]
-			lead_story = "本月【%s (%s)】收报 ¥%.2f，领涨中关村科创板块；目前共有 %d 款科技产品在中关村同台竞技。" % [String(star["name"]), String(star["code"]), float(star["price"]), state.rival_products.size()]
+			var board_s: String = ProgressionSim.listing_board_label(state.year, state.month)
+			headline = "%s焦点：%s 单月飙涨 +%.1f%% 引爆市场人气" % [board_s, String(star["name"]), float(star["change_pct"])]
+			lead_story = "本月【%s (%s)】收报 ¥%.2f，领涨%s科技板块；目前共有 %d 款科技产品在中关村同台竞技。" % [String(star["name"]), String(star["code"]), float(star["price"]), board_s, state.rival_products.size()]
 		else:
 			headline = "%s 商圈观察：%d 款在售竞品与 %d 座地标格局速览" % [state.date_string(), state.rival_products.size(), state.rival_sites.size() + state.owned_sites.size()]
 			lead_story = "本月%s保持稳健运营，中关村 %d 家活跃科技企业正围绕核心软硬件赛道展开新一轮角逐。" % [state.company_name, active_cnt + 1]
@@ -591,7 +1241,7 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		if state.year >= 2015:
 			cw_pool = [
 				"北京知识产权法院通报：芯片架构与开源合规纠纷审理提速，高分自研企业建议常态化开启法务防火墙。",
-				"科创板与监管部门强化商业秘密与数据安全审查，规范化研发文档将成为维权胜诉关键凭证。",
+				"%s与监管部门强化商业秘密与数据安全审查，规范化研发文档将成为维权胜诉关键凭证。" % ProgressionSim.listing_board_label(state.year, state.month),
 			]
 		elif state.year >= 1998:
 			cw_pool = [
@@ -686,12 +1336,17 @@ static func _create_rival_product(
 			break
 	if prod_name.is_empty():
 		prod_name = "%s%s %d.0 #%d" % [prefix, clean_cat, ver_num, state.next_rival_prod_id]
-	var era_bonus: int = mini(18, state.turn_index / 28)
+	var rv_style: String = String(rv.get("style", "稳健型"))
+	var era_bonus: int = mini(22, state.turn_index / 24)
 	var rep_bonus: int = int(rv.get("reputation", 25)) / 5
-	var quality: int = clampi((52 if is_initial else 56) + era_bonus + rep_bonus + rng.randi_range(-6, 10), 46, 94)
+	var style_q_bonus: int = 4 if rv_style == "研发型" else (1 if rv_style == "稳健型" else (-1 if rv_style == "价格战型" else 0))
+	var diff_q_off: int = int(TurnEngine.difficulty_profile(state.npc_difficulty).get("rival_quality_offset", 0))
+	var quality: int = clampi((53 if is_initial else 58) + era_bonus + rep_bonus + style_q_bonus + diff_q_off + rng.randi_range(-5, 10), 48, 96)
 	var base_p: int = int(cat.get("base_unit_price", 800))
 	var cpi_rv: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), String(cat.get("kind", "software")))
-	var price: int = maxi(260, int(round(float(base_p) * cpi_rv * rng.randf_range(0.88, 1.24) / 10.0)) * 10)
+	var p_lo: float = 0.78 if rv_style == "价格战型" else (0.84 if rv_style == "扩张型" else (0.94 if rv_style == "研发型" else 0.88))
+	var p_hi: float = 0.96 if rv_style == "价格战型" else (1.08 if rv_style == "扩张型" else (1.26 if rv_style == "研发型" else 1.18))
+	var price: int = maxi(260, int(round(float(base_p) * cpi_rv * rng.randf_range(p_lo, p_hi) / 10.0)) * 10)
 	var prod: Dictionary = {
 		"id": state.next_rival_prod_id,
 		"rival_id": int(rv.get("id", 0)),
@@ -700,6 +1355,7 @@ static func _create_rival_product(
 		"category_id": int(cat.get("id", 0)),
 		"quality": quality,
 		"price": price,
+		"price_ratio": float(price) / maxf(1.0, float(base_p) * cpi_rv),
 		"release_turn": state.turn_index,
 		"age_months": rng.randi_range(1, 6) if is_initial else 0,
 		"monthly_sales": rng.randi_range(35, 78),
@@ -709,15 +1365,33 @@ static func _create_rival_product(
 	return prod
 
 
-# 友商复利阻尼基准（数值优化 B 文档 §3 方案 B1 / §4 数值表：本方案唯一变量 damp_base）
-# 跟随型 rubber-band：友商渐近规模锚定在玩家净资产的 k 倍附近，玩家领先时友商同步变强保持压迫感，
-# 玩家落后时基准下调放缓头部复利。k = 0.85（审计 §10，12-15 自 0.70 上调）：
-# 同 bot 12 局（2 主角 × 6 种子）回归，lead ≥ 0.98× 封顶局 8 → 6、分布整体下移（0.78–1.00×）、零绝望局零破产。
-# 注：k 下调会放松友商（size_damp 变小），方向勿反——12-15 曾误测 0.60 证伪。
-# 年代上下限：400 万 × era_economy_mult ≤ damp_base ≤ 1400 万 × era_economy_mult。
-static func _damp_base(state: GameState, data: DataLoader) -> float:
-	var era_m: float = EstateSim.era_economy_mult(state.year)
-	var era_cap: float = 14000000.0 * era_m
-	var era_floor: float = 4000000.0 * era_m
-	var player_nw: float = float(maxi(1, state.net_worth(data)))
-	return minf(era_cap, maxf(era_floor, player_nw * 0.85))
+static func cheapest_ma_target(state: GameState, data: DataLoader) -> Dictionary:
+	# v3.7 成就进度 O(N) helper：先找账面现金最低的 1 家活跃友商再做单次估值，避免每月 O(N²) 全量预览
+	if state == null:
+		return {}
+	var best_rv: Dictionary = {}
+	var min_c: int = 9223372036854775807
+	for rv in active_rivals(state):
+		var rvd: Dictionary = rv as Dictionary
+		var c_v: int = int(rvd.get("cash", 0))
+		if c_v > 0 and c_v < min_c:
+			min_c = c_v
+			best_rv = rvd
+	if best_rv.is_empty():
+		return {}
+	var rid: int = int(best_rv.get("id", -1))
+	var prev: Dictionary = RivalrySim.ma_buyout_preview(state, data, rid)
+	var price: int = int(prev.get("buyout_price", 0))
+	if price <= 0:
+		return {}
+	return {"id": rid, "name": String(best_rv.get("name", "")), "price": price}
+
+
+const RIVAL_FLAT_K: float = 1.30
+
+
+# 友商成长空间按行业体量和开局年限逐步放开，玩家买楼、借款或停手不再改变其复利。
+static func _damp_base(state: GameState) -> float:
+	var elapsed := state.turn_index - (state.start_year - 1984) * 12
+	var maturity := clampf(float(elapsed) / 48.0, 0.0, 1.0)
+	return lerpf(4500000.0, 18000000.0, maturity) * EstateSim.era_economy_mult(state.year) * 0.19

@@ -1,7 +1,7 @@
 {
-  "package": "StartupRoad_v3.3.0_source",
-  "file_count": 423,
-  "uncompressed_bytes": 66523450,
+  "package": "StartupRoad_v3.8.0_source",
+  "file_count": 546,
+  "uncompressed_bytes": 134748575,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -34,6 +34,26 @@
       "sha256": "58160ff162c5d674ac4f19974ea3ffdb40b1454bedffd6c5f9d1bcd64c9efc3a"
     },
     {
+      "path": ".agents/specs/20261218-p0-nemesis-and-launch-gamble.md",
+      "size": 3269,
+      "sha256": "445e88678dc096892262dab60fa79169de101a629b8c5ad88b1919609079e526"
+    },
+    {
+      "path": ".agents/specs/20261218-p1-exec-brief-wonders-short-scenario.md",
+      "size": 4444,
+      "sha256": "a9a33a2ab0c54424f8452ee76e519e55f2684c86d0faef27b61efb4a65c56035"
+    },
+    {
+      "path": ".agents/specs/20261218-p2-mentorship-and-rule-talents.md",
+      "size": 3730,
+      "sha256": "0dcfb97741693dd99682bcce854fe9866ebfaca202c1e9260bead02881945777"
+    },
+    {
+      "path": ".agents/specs/20261223-v37-global-trade-silicon-valley.md",
+      "size": 12880,
+      "sha256": "790dd05692a6a0c9cfe997250bce9eaca9e6058fed6d2d7fbcb1a4bb5a284c3a"
+    },
+    {
       "path": ".agents/wiki/PITFALLS.md",
       "size": 8975,
       "sha256": "d1f6052132223b0300c4261d53f432fc6f9552a14d251a0872700de49c3d7fd9"
@@ -59,9 +79,54 @@
       "sha256": "df5c36626e8d1b1c6241ec7ceb6ad1ba4b132e8ac3c258c18f1336ae0d3ee18b"
     },
     {
+      "path": "docs/design/content/v3.7-living-events-achievements-pack.md",
+      "size": 96191,
+      "sha256": "835ce6cfd2ea927ceea5c0bb28c1be8b9f4a51dddb1a732575da9e6813be6913"
+    },
+    {
+      "path": "docs/design/content/v3.7-products-tech-tenders-pack.md",
+      "size": 76461,
+      "sha256": "f516acb4062835c48ff34d17a1a3d26211a80f57c97fe13da2062ba396473b92"
+    },
+    {
+      "path": "docs/design/content/v3.7-sv-world-cast-pack.md",
+      "size": 130247,
+      "sha256": "30a63de6a621d1e1b05898042133f81885d03fa9cb0da04b21bddb8b27b2cd4b"
+    },
+    {
+      "path": "docs/design/v3.7-content-events-world-spec.md",
+      "size": 30808,
+      "sha256": "49facdc39095e988693e094b42c4cc5acee8859bce8a0a738c4cc37406528524"
+    },
+    {
+      "path": "docs/design/v3.7-numerical-balance-spec.md",
+      "size": 29998,
+      "sha256": "183508ff6992b863619b526259e6e13250743d82ebabd5e0ad1c836e30a9e96d"
+    },
+    {
+      "path": "docs/design/v3.7-simulation-core-tech-product-spec.md",
+      "size": 20313,
+      "sha256": "6a5316eee99f487f0e161fbc3bab5a1d3abdd45a328f7e3bef8921429fd0385e"
+    },
+    {
+      "path": "docs/design/v3.8-art-ux-ue-spec.md",
+      "size": 10749,
+      "sha256": "12688e583151708f85d6bc94ee29636512617de6b62a3fa8ee2b713646ce9c75"
+    },
+    {
+      "path": "docs/design/v3.8-gameplay-content-spec.md",
+      "size": 14745,
+      "sha256": "73e758b378e21debc6d0fa6e112d2f9a6499ed9e54bcee62fac79a43121122fd"
+    },
+    {
+      "path": "docs/design/v3.8-numerical-balance-spec.md",
+      "size": 11918,
+      "sha256": "e556bf50f7f3b7f80e4a3353fad6bf722122cf1790d4a7db9f5b7430e1e4e697"
+    },
+    {
       "path": "docs/RELEASE_CHECKLIST.md",
-      "size": 5447,
-      "sha256": "e1ae9d86c0c6d511c33ce594b6d5d6675d22357d0e92ed0c58b6266d75e6f853"
+      "size": 5797,
+      "sha256": "767dafa0271cfd5377167d299c61f830eea0c4db4a741bd05db0d3b77ed54fc2"
     },
     {
       "path": "docs/reviews/3D-MAP-OPTIMIZATION-DESIGN-V2.9-2026-12-12.md",
@@ -84,6 +149,11 @@
       "sha256": "409022fafadcaab0433b66dec23d7d0a44651414191b196246977cf83d013a2b"
     },
     {
+      "path": "docs/reviews/COMMERCIAL-GAMEPLAY-REVIEW-2026-12-17.md",
+      "size": 7814,
+      "sha256": "7faeed16d93d8b7bc5d86177211eec45e788549f782613d6860993991ddac6f2"
+    },
+    {
       "path": "docs/reviews/ECONOMY-LOOP-REVIEW-V2.6.md",
       "size": 6704,
       "sha256": "e58a5d5bba54372d770f8d4c264f1ad92f7f24bbbc98b59b5ee3bbf3726f55e5"
@@ -92,6 +162,21 @@
       "path": "docs/reviews/GAME-AUDIT-2026-12-15.md",
       "size": 54311,
       "sha256": "4603c43514a7ca82df88f950678246df41d9dfbc86a3bc53eef69dcdb0f85697"
+    },
+    {
+      "path": "docs/reviews/GAME-DESIGN-REVIEW-3.5.5.md",
+      "size": 14032,
+      "sha256": "870e3a9d09e715f9140466705c71c7c7eb59270d70adb297f5a8fc4e8c3b66e9"
+    },
+    {
+      "path": "docs/reviews/GAMEPLAY-3.5.11.md",
+      "size": 3471,
+      "sha256": "013d5aa0cbee7c8607dd602db50b8e239e74e4ca44cc537d523a6933abdb6162"
+    },
+    {
+      "path": "docs/reviews/GAMEPLAY-3.5.6.md",
+      "size": 2668,
+      "sha256": "edea3d9657d210318fc0fbdee1a2965f2b09d37ea99037d423a4b750f8e0745a"
     },
     {
       "path": "docs/reviews/GAMEPLAY-AND-NUMERIC-DESIGN-V2.9.md",
@@ -157,6 +242,21 @@
       "path": "docs/reviews/NUMERIC-OPTIMIZATION-INDEX-V1.0.md",
       "size": 35668,
       "sha256": "fbfeddf76681b807d33547a776c0715e23dd668336bcaf09085d24ddd37ac848"
+    },
+    {
+      "path": "docs/reviews/opus-v37-20261223/opus-v37-economy-balance.md",
+      "size": 46717,
+      "sha256": "7b22a6893a08c2ff9ef45db9623a3a18bd54ad33280f25ab241f0acb90229d3f"
+    },
+    {
+      "path": "docs/reviews/opus-v37-20261223/opus-v37-rationality-systems.md",
+      "size": 46405,
+      "sha256": "8f40d219f0c97b8634a976d6a5481228fb583a20629f6cf5dfa7476f32cd6301"
+    },
+    {
+      "path": "docs/reviews/opus-v37-20261223/opus-v37-ui-ux-copy.md",
+      "size": 91326,
+      "sha256": "31af5f75d59bd2d7c4eb29d8bac5bb16422b217aa40cbc7e101ac0c2d201616f"
     },
     {
       "path": "docs/reviews/PRODUCT-RETIREMENT-PLAN-V1.0.md",
@@ -287,6 +387,46 @@
       "path": "godot_v2/assets/art/banners/event_mobile_wave.png.import",
       "size": 804,
       "sha256": "bbdcf94664b82ec0cab024ec490a725a1c6946eb9151dadec7734318b9044e35"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/markets_hd.png",
+      "size": 3169744,
+      "sha256": "b476afcbfdfb3e1977e744686b6fb93baf6d98ef30240461bd04104131063949"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/markets_hd.png.import",
+      "size": 781,
+      "sha256": "8cc16796efdf9c3c69279777e6daa49cf4de0c94015bea06758b23575ccb150b"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/technology_hd.png",
+      "size": 2872143,
+      "sha256": "cf724b595a99abbdcd8b175ff3bf79ffec170417eaa3d23f2c17fa58e674635c"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/technology_hd.png.import",
+      "size": 791,
+      "sha256": "9aa80916188da43d7189dabf22d1876c13ce4438d8947fe92716c848a6998301"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/v38_boardroom.png",
+      "size": 1245712,
+      "sha256": "0c97a46365430f25b4848029d4fb67d68ad3814358656e21b51a76fa04bf35bb"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/v38_boardroom.png.import",
+      "size": 790,
+      "sha256": "6e4ed32e84d361c8b6c4428079a240d8094f917dbe4ce9c46d3ce54b97f6606a"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/v38_odm_factory.png",
+      "size": 1455213,
+      "sha256": "568fe3150724afc701a55feae8819f166f10f587acf02f9db637a9ac55bb84e0"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/v38_odm_factory.png.import",
+      "size": 798,
+      "sha256": "7e95a69d7be39de2cf7c2c21b62fa44e28d71ab868b9244c81ee55eb8931f939"
     },
     {
       "path": "godot_v2/assets/art/buildings/bldg_ai_campus.png",
@@ -429,6 +569,36 @@
       "sha256": "d83b9d75525e18cdd61f82701d1f856ec49532d8c4ac779cdfb466672065e154"
     },
     {
+      "path": "godot_v2/assets/art/buildings/industry_hd.png",
+      "size": 2265594,
+      "sha256": "3016d348f3cbea2a0277557689c1950de0593b4d39a424ac825a58a33625cd29"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/industry_hd.png.import",
+      "size": 786,
+      "sha256": "c8046777ce253a6d7bb148918b571f1e003afb55bcbe31acd62fc2f5fe248ec7"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/origins_hd.png",
+      "size": 2294707,
+      "sha256": "1007a917f08b0b84793cb4088800df15658a4d50251b8d5d25253807730f9a76"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/origins_hd.png.import",
+      "size": 784,
+      "sha256": "db6d1c69154159989524baaf7503c58f784cddc651bd874780a195858ee6ac50"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/retail_hd.png",
+      "size": 2444476,
+      "sha256": "3c8944a8c0a94bc164d6b3df32304ba398df1aac994560e72b31ec3cde226f84"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/retail_hd.png.import",
+      "size": 780,
+      "sha256": "547a3a35b0d2558b942cd774ae45fd384e317eef52897bbff5e150226a2fa676"
+    },
+    {
       "path": "godot_v2/assets/art/buildings/starter_office_0.png",
       "size": 531146,
       "sha256": "1fa46ecb719be35bda5cccc713c43e5a39873256845b6050bed41afc70cf50a7"
@@ -467,6 +637,16 @@
       "path": "godot_v2/assets/art/buildings/starter_office_4.png.import",
       "size": 803,
       "sha256": "ee4b77f5a3b7e355c433cf80d3af23b08836e92a6bbc7d41d95449a69fc20716"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/tech_hd.png",
+      "size": 2107201,
+      "sha256": "39b19c9ace7df071b2e511593a3e9ddf35f47295eae02e5bc7a75756c62762fe"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/tech_hd.png.import",
+      "size": 775,
+      "sha256": "e18369ab3bb5f5d4ca40ec5fb778a029f84c9ea83fefc84a59579774e84fad48"
     },
     {
       "path": "godot_v2/assets/art/characters/char_admin_f.png",
@@ -629,6 +809,16 @@
       "sha256": "8f7cbebab3ecb391f5a2de3b72fbf3e3affd3fc0cf40e80779139a518a96a1e0"
     },
     {
+      "path": "godot_v2/assets/art/characters/office_hd.png",
+      "size": 850867,
+      "sha256": "015c8ced5a95c0e33bb1d7e59698f340e2896ec618ade5e1f8cd6150cbae430d"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/office_hd.png.import",
+      "size": 782,
+      "sha256": "aa284f079c44ee7bd36d00c52fe54965138349b6f644defd7f6c135c9d6301b6"
+    },
+    {
       "path": "godot_v2/assets/art/intro_era_1.jpg",
       "size": 799544,
       "sha256": "17b3e15fc5e6b7c9beac98a221fea3675d1a59df514cb06f310c6b9f17a63948"
@@ -637,6 +827,16 @@
       "path": "godot_v2/assets/art/intro_era_1.jpg.import",
       "size": 777,
       "sha256": "156691492791200926b921cf1755ed449b2a27638987ae4cc4d5153d16900969"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_1.png",
+      "size": 3567275,
+      "sha256": "7dcf6644087caf17cfbad876978117346cdd256c11b89592c40c38211485d21a"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_1.png.import",
+      "size": 777,
+      "sha256": "ba5b66ead7e2372e64e6cb131eb6fca97dff8971c5809a38d5d4ddc02105a642"
     },
     {
       "path": "godot_v2/assets/art/intro_era_2.jpg",
@@ -649,6 +849,16 @@
       "sha256": "1dead5f9e5a410016d46150f749279717d4931e4ae3507fc4214778429088a93"
     },
     {
+      "path": "godot_v2/assets/art/intro_era_2.png",
+      "size": 3735793,
+      "sha256": "84559ba7b1192818a4d942c43f21c227fa10328b8b7debb1c7daa52dfab271ae"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_2.png.import",
+      "size": 777,
+      "sha256": "cff3a51a025bc0a46daef7cd31d0e4c555d24876239b17ea1a1e3ef94e08ffd5"
+    },
+    {
       "path": "godot_v2/assets/art/intro_era_3.jpg",
       "size": 935583,
       "sha256": "23d63985326dd76e9a1984df4ce49ec9fbfe744b7b31110de91f2a66bd839888"
@@ -659,6 +869,16 @@
       "sha256": "f0d73708203cea9bfd4080142a3ac3e51989843e59ac401642f5331651e36993"
     },
     {
+      "path": "godot_v2/assets/art/intro_era_3.png",
+      "size": 3330726,
+      "sha256": "76516d519657d26d575606d45d281ab8a4953bc68ff1036ff8b8e3bd9a914809"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_3.png.import",
+      "size": 777,
+      "sha256": "edfa73482a377b5c9a483f063aecd1932ae1f21232c04d76ef2018825dd68f40"
+    },
+    {
       "path": "godot_v2/assets/art/intro_era_4.jpg",
       "size": 775194,
       "sha256": "8d01737fa76c23c01985c9dcf7159ed4f4c1e66334d914cf84a9aca1805ceb1a"
@@ -667,6 +887,16 @@
       "path": "godot_v2/assets/art/intro_era_4.jpg.import",
       "size": 778,
       "sha256": "105c79af9cd681f21f9e27716943dd4832499c24f4fa77855ac90bfb5790a9f4"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_4.png",
+      "size": 3319824,
+      "sha256": "ba2b7d6a8f3fde84da67ffb7fe59cec48193ab5cb19abb5cef7931a09222098c"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_era_4.png.import",
+      "size": 778,
+      "sha256": "aeb74fc98e4feae44ebc9cd36876bc98ae9184f316430408bb25215bedbdda1e"
     },
     {
       "path": "godot_v2/assets/art/intro_scroll_v2.png",
@@ -680,8 +910,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png",
-      "size": 1460540,
-      "sha256": "b3eef01644435e694e30a496eddc5e2d144fe5f969189eddfa561e0a4fc5bb98"
+      "size": 2234195,
+      "sha256": "7c7035b17ec6e6629ed02c7e81c8e499c38414ef00bf23ca8c344826daf6aba3"
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png.import",
@@ -690,8 +920,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png",
-      "size": 1935180,
-      "sha256": "5a455483184fd13fb5aa89351bfe16f963f1bd5ed44d6fd2ecc8b46436f01afd"
+      "size": 2530710,
+      "sha256": "4a331f7ae48e8ed6f99453fa01aaa175edbd665eb0455d39fc8316b0248ff390"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
@@ -700,13 +930,23 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png",
-      "size": 1478189,
-      "sha256": "4c41748b42dccda3f06347cf17bae68c4b7a3002e370a288adbf7184b807213e"
+      "size": 2130957,
+      "sha256": "f040188734946aa9edafec2c4563ec0b95a2b57bc2893d1082f0a48b24d1ee54"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png.import",
       "size": 798,
       "sha256": "629dfe8c09bb4dd334d502e51cefcf8ab4abf49a4fb70728aa505888b35c6470"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/founders_hd.png",
+      "size": 2112598,
+      "sha256": "f68b34384df26c298d2c4762fce65e21429a212b6a5dd9e4ae7424ee6f0c7062"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/founders_hd.png.import",
+      "size": 786,
+      "sha256": "16d95e549a7c79b33e60f4041eba7abfb992c1b58363229ad153e81634f74914"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_comeback.png",
@@ -807,6 +1047,26 @@
       "path": "godot_v2/assets/art/portraits/protag_tsinghua.png.import",
       "size": 800,
       "sha256": "44863694ebca0a5ea8382f1f3c635baef284a71b02ac5dfc430ce2730154e04a"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/rivals_hd_1.png",
+      "size": 1401093,
+      "sha256": "82c8b31c212b4c1e57ae5f2ccd3878b8925a9b567dcc9f8f2d953a5fe6422d93"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/rivals_hd_1.png.import",
+      "size": 787,
+      "sha256": "9ad589dbde8a9c6c391a9cb3405ef93222dd7545a8f7b19854019f77bbbc8d03"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/rivals_hd_2.png",
+      "size": 1395156,
+      "sha256": "058c9984e0371d3c28b48db9278e5cb02048712c02b9cf16403d35826aea734e"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/rivals_hd_2.png.import",
+      "size": 788,
+      "sha256": "7afeeddeec8d51a82d51449cb431aa2f311e957c5c4e7ee9eae1d6a952738832"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_00.png",
@@ -997,6 +1257,16 @@
       "path": "godot_v2/assets/art/portraits/staff_18.png.import",
       "size": 778,
       "sha256": "9e9fa7de35e21ac67a237c078fe0ee15454407028d4609615ffa32d8b5f23dd0"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/team_hd.png",
+      "size": 2202319,
+      "sha256": "cec541c269a47dbc81c7b97a40a818c8fd3fe78c5cf386de75b9428d3e1931cb"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/team_hd.png.import",
+      "size": 775,
+      "sha256": "99ad9a935b40d8d8fcf22553421277db8f056e9c7eb7c778a73bcf2256ae1b68"
     },
     {
       "path": "godot_v2/assets/art/products/cat_0.png",
@@ -1199,9 +1469,19 @@
       "sha256": "3521a490e7718134789f5c07d9c6f6d89840be8bdecdc421bd5d1adedf9fa9be"
     },
     {
+      "path": "godot_v2/assets/art/products/goods_hd.png",
+      "size": 2016813,
+      "sha256": "ae7429c5e0c936f04ef9ef4c310a645827300d28f622d598a7667cb9d92e9767"
+    },
+    {
+      "path": "godot_v2/assets/art/products/goods_hd.png.import",
+      "size": 777,
+      "sha256": "7c5afacc180734e8a825e075d42da57d20e1772d47dd21b343c8bb42794e4f89"
+    },
+    {
       "path": "godot_v2/assets/art/title_key_art_v2.png",
-      "size": 1795384,
-      "sha256": "3e5059318c8d33779554ab389677c5e6adab1a38d69ed5c3c77a9d0d95a10255"
+      "size": 2629431,
+      "sha256": "0962cd1e04f0ff57dc4b68654603cba3b4bc4b3218a58993c3eb94534a699e7e"
     },
     {
       "path": "godot_v2/assets/art/title_key_art_v2.png.import",
@@ -1260,28 +1540,28 @@
     },
     {
       "path": "godot_v2/assets/branding/app_icon.ico",
-      "size": 119190,
-      "sha256": "22166195dea416e014e3239b9a8db313a60911f379c15e5d806f4b72247358d5"
+      "size": 124451,
+      "sha256": "b2c07bbec3e3e9de7a91e9773cabeec15ee54ca93e2a46647d9266eec9cf27be"
     },
     {
       "path": "godot_v2/assets/branding/app_icon.png",
-      "size": 373042,
-      "sha256": "a185abfea3df08dd901327623de04c0871f9ea20d1fb4fcb58ed1586c79b06a1"
+      "size": 1928099,
+      "sha256": "13e42ce4f43fb6cb9f935edc8778e37e5b09893a8b053bd7ec3d78cdcc549937"
     },
     {
       "path": "godot_v2/assets/branding/app_icon.png.import",
-      "size": 774,
-      "sha256": "ed9526844f0a6ec5cead1d82a9789b35ba9a081fbdb8c5dbc94790dba5360133"
+      "size": 775,
+      "sha256": "097465086a687b8c6dc2fc9a16455029cfffdfae1067c34444d64c261fec8a33"
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_banner.png",
-      "size": 1199377,
-      "sha256": "1b30ff168daa98d34062da897525d42ecc657a1f47d14c9b49c796fdb7abd9dd"
+      "size": 2103687,
+      "sha256": "2888937f1057cc3cdde908ecaa8cdc3d355516cc7ece1fb3e3ce8768e64f8ddd"
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_banner.png.import",
-      "size": 801,
-      "sha256": "5921434fbc79866603031b3880927a2b484df25ac07b87e55ce8babf4d96be69"
+      "size": 800,
+      "sha256": "5d803e25b9ff7da2080e8113a9d7d493a97210d64ce3955debf39c5a61a58f71"
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_wide.png",
@@ -1290,8 +1570,18 @@
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_wide.png.import",
-      "size": 794,
-      "sha256": "ea49508e623812c8f8e7d2cdeedb6178e73539c1020048ecba3c685eaec5a677"
+      "size": 793,
+      "sha256": "b83902a8838704aa6f4d4ff1c153326eeba7a5c990425241f186cdacfd0075a4"
+    },
+    {
+      "path": "godot_v2/assets/cinematics/ipo.zip",
+      "size": 9155382,
+      "sha256": "18560b617b17a0408356b2f4ec034fd7be748f08f97071b6f3c5e4741a90b886"
+    },
+    {
+      "path": "godot_v2/assets/cinematics/launch.zip",
+      "size": 8032777,
+      "sha256": "820969f2957b17d66b00ac0178d3b8e88bb5392a60a56e2d23268221bcf2635a"
     },
     {
       "path": "godot_v2/assets/fonts/LICENSE-OFL-1.1.txt",
@@ -1327,6 +1617,16 @@
       "path": "godot_v2/assets/shaders/opt1_daylight_grade.gdshader",
       "size": 1338,
       "sha256": "108240bb34194d7e292c8ada015e29fbb5e8eca49f35876a06ab16a69623f3d9"
+    },
+    {
+      "path": "godot_v2/assets/ui/hud_hd.png",
+      "size": 1912442,
+      "sha256": "65eb15bae66ad6ad9295bb47fb0dcbe54c712cd46d7b0e7405734087576be51b"
+    },
+    {
+      "path": "godot_v2/assets/ui/hud_hd.png.import",
+      "size": 761,
+      "sha256": "10019f34953c98b0a0429a2a66d11f5769f84ef4a214a989c7ec3e1bedc73b2f"
     },
     {
       "path": "godot_v2/assets/ui/icon_advance.png",
@@ -1499,44 +1799,149 @@
       "sha256": "442cb42f198f3fcd7797ce29497ce481652b147c8f22fa9ee489d370f3e7e09f"
     },
     {
+      "path": "godot_v2/assets/ui/v38_mandate_balanced.svg",
+      "size": 638,
+      "sha256": "f456e873f84274934d8d9dee7d99e2bb133a973a411da1f8418037e7c49e0480"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_balanced.svg.import",
+      "size": 901,
+      "sha256": "f49bf3a606d5d9b257777d783c20211f5cdb3486500dd2feb7b0edca8d7f34a1"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_capital.svg",
+      "size": 564,
+      "sha256": "7e126497bd016d588790664a9739f60eb4950cfddab5402aaa26ff7d4512eb51"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_capital.svg.import",
+      "size": 898,
+      "sha256": "2e0fe1543afd16aab7b97584e2a09a48f2f1230e1858fa7122b011c6db3ac725"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_cash.svg",
+      "size": 478,
+      "sha256": "cc5b9868ca73e38d89300abeb65b6fa2201350e04a8e05c5b41406d2a3be236b"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_cash.svg.import",
+      "size": 889,
+      "sha256": "bfee826dfbfa1d981a4110447d2094dd8e8ae5b01bfb520bbb0264724b462917"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_global.svg",
+      "size": 570,
+      "sha256": "e4b9ce4048948ee66516186b30c1e5ff5bed953405497dba02f4811a4600aafe"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_global.svg.import",
+      "size": 895,
+      "sha256": "624870dc7227dea94018e424b928f88ea59920ed6bb184bec2f900e61ba7317c"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_rd.svg",
+      "size": 559,
+      "sha256": "b5b39e76a5b1cf8ff6d023b23bec7890f3b6a87dce5c27946b35043212ac71e8"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_mandate_rd.svg.import",
+      "size": 883,
+      "sha256": "9db943d4ed9e89ef6548d9a79640163c991f7517233df1ddc604f069771027ae"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_odm_export.svg",
+      "size": 473,
+      "sha256": "98b418cf8396869c5a1e93fec3e12c5a01e7f2278f95afc1ffc0e95cf617b2b7"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_odm_export.svg.import",
+      "size": 883,
+      "sha256": "2ef9fbab0d8c6df9f2b4343e5a414bdab44a2a4dd0a59b431d8c968f7f828745"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_sp_patch.svg",
+      "size": 547,
+      "sha256": "be673d51346c4e1ee2c8ec6b48cf551a86dce4d2007075f261856cd5f56bd781"
+    },
+    {
+      "path": "godot_v2/assets/ui/v38_sp_patch.svg.import",
+      "size": 877,
+      "sha256": "3df83a24cb335f7560a7da5a056cb2177e7a8d19c55cfb14ea6871e915fb339e"
+    },
+    {
       "path": "godot_v2/build_release.ps1",
-      "size": 28589,
-      "sha256": "5e8c2050754d52a01e2ef3510ad63c1d230926602a13bbedfaec2832fbab053f"
+      "size": 29452,
+      "sha256": "7b093b2ca9b9836e3e5bb83cf26d92b1bcb94ad7c4ef9daf1e467f58a3b13a57"
     },
     {
       "path": "godot_v2/core/audio_synth.gd",
-      "size": 57676,
-      "sha256": "1dfa80201907e8f9e63bc243b9998c7093c61e18e715828403068fc45bc4e7ea"
+      "size": 59716,
+      "sha256": "dcdabcbfaeb4cdb1c2006b3855663448a6d04f464dba6c3607f40958f09d8a67"
+    },
+    {
+      "path": "godot_v2/core/business_stories.gd",
+      "size": 12039,
+      "sha256": "e8cc6c8cb3fc1da09603baedf7398af7b03fc6667e87f893c0e178e76d412afc"
+    },
+    {
+      "path": "godot_v2/core/capital_short_sim.gd",
+      "size": 50055,
+      "sha256": "56bc2d47d7d23c461bf2ec2f419c132d76066f3099d911dcbcfecc361eeea50b"
     },
     {
       "path": "godot_v2/core/data_loader.gd",
-      "size": 3577,
-      "sha256": "3ad1fa91387f0d4fe203a8364299079e20f297d4381db5c9111508c5382a59f3"
+      "size": 8949,
+      "sha256": "fb387f702761a10056a0fcdcaeed30c67bd084f7e01192d676cf4b238392b3e2"
+    },
+    {
+      "path": "godot_v2/core/domestic_sim_ext.gd",
+      "size": 21030,
+      "sha256": "b5ef27508d4bcd1e34a0a438f3d26dc12992485aae21b57f85933c6925bbf92a"
+    },
+    {
+      "path": "godot_v2/core/endgame_chronicle.gd",
+      "size": 21160,
+      "sha256": "97095901960d8e4e22ac146e42ae671f1965a674809ab07328bdb7b5eb88460a"
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 83669,
-      "sha256": "8e2c6bcc1d64a7d415a7df28fbd37543256fe0f39abce0d0a38eec0e0d54c8d8"
+      "size": 100915,
+      "sha256": "64a8de5393d027e20d379762ddb89f87a6f706cda0620ce7c7858d11fb6b26ca"
+    },
+    {
+      "path": "godot_v2/core/exec_brief_sim.gd",
+      "size": 21317,
+      "sha256": "5467e1f92740a889017b4282fdbe62c75e4399e64ab65b6775b3abf61431dc94"
+    },
+    {
+      "path": "godot_v2/core/exec_meeting.gd",
+      "size": 10504,
+      "sha256": "00d28ae6e842096729b045100f6950da5ac3b35c7daaf76bf1befbabef10c461"
     },
     {
       "path": "godot_v2/core/factory_sim.gd",
-      "size": 18034,
-      "sha256": "5d2013429b3ade2e89efbc3846a3af44af1ebbbfd1a08ba82ba5d9236122fb2b"
+      "size": 23117,
+      "sha256": "8535a645bfd218f1f2374689639485ce0065561be93ec471e6e656377c93f5b3"
     },
     {
       "path": "godot_v2/core/game_feel_config.gd",
-      "size": 1188,
-      "sha256": "6c3442dc5ae2584b07b53fff402ca600d2a144f1e9f59d5b71cb65da1cd3d50a"
+      "size": 1301,
+      "sha256": "565bb40a5cda1af1e39ba46b9e28b9da81744ed685be8d0e89daaeb1bd5e1ab4"
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 55334,
-      "sha256": "e410dc53e772fd2a977bef3045c4b8df4621b5e6768f8ad9e9bedb758b1f3d43"
+      "size": 75727,
+      "sha256": "c9c83dda7c37f385759a6480dad01992c8e72d894cafd5cf3e4b8d965ff9c616"
+    },
+    {
+      "path": "godot_v2/core/global_trade_sim.gd",
+      "size": 74270,
+      "sha256": "1bab475a41b2c152422340ba342e01dfda2b636f4915ea8570ea6a2d3312a8b2"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
-      "size": 9691,
-      "sha256": "1d403cc0d833df8fd2ccd61403d08e94060ff8f4c997c711b130ba8cf2cdb373"
+      "size": 12111,
+      "sha256": "0f7d5cabdaed79019f0452c8288740bd4be3873a6567ef05ba425b8e183b4861"
     },
     {
       "path": "godot_v2/core/hud_flow_controller.gd",
@@ -1545,88 +1950,113 @@
     },
     {
       "path": "godot_v2/core/industry_sim.gd",
-      "size": 92883,
-      "sha256": "0f23575c3c836c41693c5cbe78399732c5e3d93707c45d682c486e081ff1f204"
+      "size": 103097,
+      "sha256": "b768ba95cf6ca3bfa33b209ad8eb61a5ef03caeb636207c763df2c9dcd71f47b"
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 189829,
-      "sha256": "eeca6a253e2b4eae0e92935d3ffa308f3706488411819c11813606bc3bae7363"
+      "size": 222004,
+      "sha256": "58ecb1ba7e5992f2b60b6b047931d9232e31a75ae6c00c19dbcdcc3d32a5ad08"
+    },
+    {
+      "path": "godot_v2/core/media_review_ext.gd",
+      "size": 5811,
+      "sha256": "e3106e9e43a7657de64b90529b1eb498393e379d7acb2805dc95a35f586221d4"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
-      "size": 8786,
-      "sha256": "fe856e7800e31649345d2e3b7592a6ba6249506dbaaab0454ea1017747b95de5"
+      "size": 13329,
+      "sha256": "1382a5066846f7b3545893a871b1a5be9f419b9e661a3c7cc6b307174129f788"
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 162702,
-      "sha256": "c5cd7ae6742bd1c78e1deb7cf3485c109eed607a2603873b2d8d4e4b24c6cc07"
+      "size": 167156,
+      "sha256": "80d379d976447e31c8a3d489a6aed030265348548838fbacdaaaacc8f630e7df"
+    },
+    {
+      "path": "godot_v2/core/operating_review.gd",
+      "size": 5814,
+      "sha256": "444737f45e07073caf494cdd255db5eeef104f9ea7e368e9c460612ea68f28b4"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 120579,
-      "sha256": "9ec7a037e2a636ab9e76a19dc3f49d1935ffa7ab4f277fd24109508c79d54195"
+      "size": 168839,
+      "sha256": "2b847143ab441eab8fe09cfa83ee5bf81ed2747b079250cbdbf2debec4e7d9bd"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
-      "size": 6221,
-      "sha256": "b0fb772bafa00ea54b0582a74d7a6760a26c209f62d94ac490c22f0612d2ab4c"
+      "size": 6743,
+      "sha256": "02831b6a6c1cad3a132ba1f03839c66e9e863b74470f6acdc02159cf58194696"
     },
     {
       "path": "godot_v2/core/profile_store.gd",
-      "size": 12333,
-      "sha256": "dea0a263b4f247a14008b6603a89a7abea1b5de5575479101b39c924b7af84b7"
+      "size": 35993,
+      "sha256": "d8b6fda2153e749e9182c596b12c2b5618a2276f5d0bc7bade574bc38d99b7e6"
     },
     {
       "path": "godot_v2/core/progression_sim.gd",
-      "size": 57431,
-      "sha256": "892c5142675312bfe22eb1682a11f1748a4b33b92c90b927a1527268dacc06eb"
+      "size": 62591,
+      "sha256": "d9aea431b7f655b5a949a55bd8ae90f43298a2044153b7a9c8f35f91e2e4b6d0"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
-      "size": 18054,
-      "sha256": "2ecfe1efc3071739701fe5196e25efe75838163fa2e8fedaab597066019d4ea6"
+      "size": 18124,
+      "sha256": "81e031d77e5e4d719d474523b2a3c0affdc3d057eca8d1090c710c7039b8aaa8"
     },
     {
       "path": "godot_v2/core/rival_ai_sim.gd",
-      "size": 34673,
-      "sha256": "98b60885aaa79ff6e66bfa383e560164da0f2847372d5f58fef6103a542b95aa"
+      "size": 65953,
+      "sha256": "1a5860cf378201d7929dd3c182d7b2402a4771ebc9835f23cfe667ff464ee6d9"
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 44503,
-      "sha256": "acd0312be7030fbef1f73dd209653f183af976a491001668bb60ba3a5d6f5293"
+      "size": 53057,
+      "sha256": "c358f9bafb30db648cebf6460755e56f4c92b739e5d67c8c3425784e5becfb40"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
-      "size": 2444,
-      "sha256": "8244fa21b07c5ae864dfb35500b3a1c4ded9a1a626579ce10f389d57dcb4a7ce"
+      "size": 2486,
+      "sha256": "3e4e3f82a627a35e09ffcc074575f5bcdb9b45d85a2a0a54a7df02555af501e7"
+    },
+    {
+      "path": "godot_v2/core/silicon_valley_sim.gd",
+      "size": 15029,
+      "sha256": "a9e8bb01686f29f9877d0e998519f8c5b9792a58c2bb9555f64072ab267ff02e"
     },
     {
       "path": "godot_v2/core/start_flow_controller.gd",
-      "size": 1517,
-      "sha256": "30306a6961d36370e5d9e81a5a62efef49afc2660a5fa79c1c4ad658f38cb1d4"
+      "size": 1772,
+      "sha256": "94699f62263569452b86ca2a7d881cd9ab9ae92ceea0b4d1e337c807255f38a3"
     },
     {
       "path": "godot_v2/core/stock_sim.gd",
-      "size": 40141,
-      "sha256": "a2c0edfa89bb984c1b18d8c53fe832b4c9a1cfbcb98a1a95e518357b25be3efa"
+      "size": 44211,
+      "sha256": "2acc9bd051e02fc72fe270f8ea41e2dc244d1556c0974b76e3eaf6b12eb47448"
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
-      "size": 79840,
-      "sha256": "3a63c514effc717261897d204c2bf1cf6ce99853374fe5ea5bf39c10f45378f3"
+      "size": 97347,
+      "sha256": "e0333714c32f47a0ebddef87ed398f2bff22a94c056b45c257048303cac73a7f"
+    },
+    {
+      "path": "godot_v2/core/trade_contracts.gd",
+      "size": 8746,
+      "sha256": "a0b760b9d5553e278619fede2e3aaa6a04c50bc26734405a3b3a411448645de3"
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 48767,
-      "sha256": "4e53d15cb48d25c2cc9270450399cb524c0e079e72e6ac18311e9975eaed1356"
+      "size": 67469,
+      "sha256": "1091701c2def37ebc70348e77d112237bad52f0796ce740f74aa1cca47650a14"
+    },
+    {
+      "path": "godot_v2/core/v38_strategy_sim.gd",
+      "size": 29653,
+      "sha256": "27a79bd84585cd9b54f214b18922759565047a70401161d0ea3a533a7286b0ab"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
-      "size": 96418,
-      "sha256": "1deec9210f5e5a28c7e8ea9233e943cfbb070455581625ebed293ce26c9ec408"
+      "size": 108771,
+      "sha256": "33224b0a1edbd51739208e3d5962d1fcd560865886dab0f94ffc8e2bdc02d093"
     },
     {
       "path": "godot_v2/data/categories.json",
@@ -1635,13 +2065,18 @@
     },
     {
       "path": "godot_v2/data/city_map.json",
-      "size": 79222,
-      "sha256": "b3ffa18d9aa354d5c250330949d98353a3aa43e37f4304c0408c365355fa0edd"
+      "size": 79223,
+      "sha256": "1fb808236d7ae6f2252a06e79582faad6aafabf6d9f956a92ffc1d4882e5b304"
     },
     {
       "path": "godot_v2/data/companies_talent.json",
-      "size": 64309,
-      "sha256": "1b9592b9860fd32d48cd27c2e4d6dd3ed37abdf474d66fb26c7ab5157e027258"
+      "size": 96128,
+      "sha256": "69b52425dc23452824a5208f355d86b8a6e763bd6b810a4ae8b0813d4e3ad3c5"
+    },
+    {
+      "path": "godot_v2/data/domestic_tenders.json",
+      "size": 11328,
+      "sha256": "0895e37e9f1a83e3348e6c694694aa81ac5a072b40c1d7f244dfd09311b87894"
     },
     {
       "path": "godot_v2/data/era_quests.json",
@@ -1650,13 +2085,18 @@
     },
     {
       "path": "godot_v2/data/events_milestones.json",
-      "size": 88549,
-      "sha256": "c1f106940c5df272bfd37683e46ffb7b273a5e7bb97b73c8b93e78637e834e96"
+      "size": 119576,
+      "sha256": "320c073f70fed3888953f61137a8dae25d2f923f66f0c27541eb99102baedb6c"
     },
     {
       "path": "godot_v2/data/protagonists.json",
-      "size": 2916,
-      "sha256": "9faa14ea525b3c5629291b9c77519034edf2cfb8724b48032b78d285ef7205d7"
+      "size": 2899,
+      "sha256": "9a03bb5d581514f34f65b51f348c5cf224b176b5825029b0d6fef392e4d59d2f"
+    },
+    {
+      "path": "godot_v2/data/silicon_valley_map.json",
+      "size": 23076,
+      "sha256": "9da17d4aa9953a0938c3704fc327018a92c1acba3507576cc81c2e24de37c543"
     },
     {
       "path": "godot_v2/DESIGN.md",
@@ -1690,8 +2130,8 @@
     },
     {
       "path": "godot_v2/export_presets.cfg",
-      "size": 7739,
-      "sha256": "063eb41304db49d6652bedcb659d3f1d4847dc12960b1a5c78694e8fc185f42d"
+      "size": 9924,
+      "sha256": "a73c6e2469ed3b00340aa13554c025b616995235e385393a498425849e8685cd"
     },
     {
       "path": "godot_v2/launch_zgc_v2.bat",
@@ -1700,8 +2140,8 @@
     },
     {
       "path": "godot_v2/perf-baseline.json",
-      "size": 664,
-      "sha256": "ad294a9cd119417a5b33cee46ff0a47c06acbd062c1bd27718d56355b62027cb"
+      "size": 665,
+      "sha256": "ee75b4aec331187701ff68d6c7fd897eea38b34aa04f3cf8bdb07a629265405f"
     },
     {
       "path": "godot_v2/project-spec.json",
@@ -1710,28 +2150,28 @@
     },
     {
       "path": "godot_v2/project.godot",
-      "size": 5106,
-      "sha256": "9f85f4f51dd85e60bfc75d2c7e8ea1bbeb2115bd972a52a2e16833edf5f50c68"
+      "size": 5319,
+      "sha256": "90133bc8aa298eb3e3ca7399cb1303b84e7f49ad8eb725b7266b6f3cf1e7049e"
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
-      "size": 10168,
-      "sha256": "3b06a77647062808770b3f32d7006a352d24716075d368a5eeb0f608904b8f74"
+      "size": 10963,
+      "sha256": "a94eff1097a34a0bfc46aacf8292a2926f8e1e471406e9867bab00d135227972"
     },
     {
       "path": "godot_v2/run_render_probe.ps1",
-      "size": 7016,
-      "sha256": "c65320d03684901dd9d82eef11dec011642680116ebae3458737f6d1aa6bb6cc"
+      "size": 7508,
+      "sha256": "ea3e76b9c662068f13a817c7a454439fe44b4790a087566caa382e1d35eccf8f"
     },
     {
       "path": "godot_v2/scenes/city_3d_maquette.gd",
-      "size": 13324,
-      "sha256": "a8b3e5a4d3acae93d45debc0520323aa8a14cb9be212853ab35f1bcfe6b964b1"
+      "size": 16918,
+      "sha256": "9a7c91c50bd5179b96d8114919a2b03d0b31db826b9cb03802ae078b9f6f7b04"
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 80746,
-      "sha256": "0707d42b62c2959862c8a6d9de81dbcdaa242b5b0dbd32404e9057f86be17208"
+      "size": 87005,
+      "sha256": "01bbe7263b0838e07a8fb2f1cb88fe319e8b70bccdd87b393f062298e1b9ee75"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1740,18 +2180,18 @@
     },
     {
       "path": "godot_v2/scenes/intro_scroll_overlay.gd",
-      "size": 25843,
-      "sha256": "f8725d5dee544882611a09099ce39a748868a80d6ac7cbe9abc666041cfdcd5d"
+      "size": 26753,
+      "sha256": "714391698ab3d5e2afd074363824dd4e54095530a81cde8a12d196c55c16d720"
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
-      "size": 835,
-      "sha256": "057ba45005bac7e75abcf373ac58dbbbc48c3559c37ea7157a681cf22b94830a"
+      "size": 810,
+      "sha256": "2784f17b3a6784e6939e65423b20c47eca50d1ca8415a4b774f9323a3be6816e"
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 290432,
-      "sha256": "c6c353c1066af4802bb783aad292e5850f82f2eae38b60a3ff4e75b82d1b1e67"
+      "size": 332654,
+      "sha256": "488aae8c5e3ecff368637a238fbe8ed53dc0eceea29277deaace5ab1981498e6"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1760,38 +2200,48 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 179433,
-      "sha256": "b346e637ac802cefb0342c7b22d39ff1af0ec90724123a992b6d5d3c82483a2a"
+      "size": 192346,
+      "sha256": "a2830be8a52b83ff2313369ebe156e05285427bf3f0d4c45ee4b6e1390582b99"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 94740,
-      "sha256": "1dc556c0e2b9ae9f07b16f9d4167eadffc9aeb073f2d289e97a26b695ff4e020"
+      "size": 98075,
+      "sha256": "7f39e860ad0d6e72db3c7f1acd77c4781fd27dfd95c537f68a18fc3c99f0acb9"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 45273,
-      "sha256": "42f63085d2e81d3db86e2657d53d2a5122fcd9fc19b836adec6727a89d31504f"
+      "size": 45295,
+      "sha256": "429fabd6ba0eff92bdc7979eb0e2454c653eda88aa897715179f88235ae125f6"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 74668,
-      "sha256": "b1a95d498fa92ebd48544e8daaca93fe83025404fc77469471f362f1d5fc9861"
+      "size": 75923,
+      "sha256": "8136f2d4fd5e872aa8f5e018e7ff6fc1b3f1750977442396e62ad7371f125824"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 53950,
-      "sha256": "d7cded4fb386710f5b6c0125dc2e65ffeec262435ff4713f54c89588ab651779"
+      "size": 53998,
+      "sha256": "fff7ee1ee3fda8ebe0014fe609f442cc9454406caedb4a2ca0e77e070883c317"
+    },
+    {
+      "path": "godot_v2/scenes/maquette_sv_params.gd",
+      "size": 11850,
+      "sha256": "0d8f295853ce19127596637d36224449933c0293c756114e49f037bc6ace935b"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 110877,
-      "sha256": "6856adcd6c02345291f821484a67b365878b5422d2ef6f9cf75da8d3d8caac69"
+      "size": 113520,
+      "sha256": "0905d7028341dc99c431d4acf7fa23fea4c86febe907f56f5540f76bf354d787"
+    },
+    {
+      "path": "godot_v2/tests/acquisition_balance_test.gd",
+      "size": 4127,
+      "sha256": "a759798d855b2098881213ed7a839e5411dee34cdfc486f297af64be15d62c64"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
-      "size": 19036,
-      "sha256": "8157fb35420c1aad34de3dea4246c1c64f129e2d126ce95353247138bd23895c"
+      "size": 19096,
+      "sha256": "8b0d57a7eaf8402cfafb3159343ecbd2611f79e47711852cefd47da33a729118"
     },
     {
       "path": "godot_v2/tests/b1_damp_ab_probe.gd",
@@ -1799,9 +2249,19 @@
       "sha256": "3c6dcc336ba350457efdc2a98dd8ded942ccd238572a3f19a2014f351f96e540"
     },
     {
+      "path": "godot_v2/tests/business_stories_test.gd",
+      "size": 6248,
+      "sha256": "78da01dce14b693dd7a5b3d12a108f9abf537ef8f531d3f8a486169d84129151"
+    },
+    {
       "path": "godot_v2/tests/compile_shaders.gd",
       "size": 2097,
       "sha256": "c2da1e71fe865f23ca2c4b9e1bdfd5f3c78c85861147957a9481470e86a386d8"
+    },
+    {
+      "path": "godot_v2/tests/continuity_economy_test.gd",
+      "size": 7788,
+      "sha256": "726f93b713b653c846e1ad7ed8e65545e3a037e72ab326bcb84f4804a89a2744"
     },
     {
       "path": "godot_v2/tests/d10_core_business_probe.gd",
@@ -1835,18 +2295,28 @@
     },
     {
       "path": "godot_v2/tests/deep_qa_suite.gd",
-      "size": 121020,
-      "sha256": "72e68619ef0299ea2e2da24b5b0492564d1771a8a0909003455fef6412ac99c2"
+      "size": 132065,
+      "sha256": "b274a8ae960cdcfd3b06738c9e16a7d18cdc72dcd88aea0fb4cd8d15b8ca2ff2"
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 191510,
-      "sha256": "3c0d82396679b4a0f5ccc0c291b2c3ef2360e2214ae90f39b813247a6c7d3a46"
+      "size": 204993,
+      "sha256": "355e89f13de355373ae73855d3495b91ce2afca2c2d78fa7aaca5d8e55866ee3"
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
-      "size": 26015,
-      "sha256": "14c97650033952e1fdd8add5bfa90523daa45a83bcd87b82f17027b0571ae6ea"
+      "size": 28085,
+      "sha256": "34c3e3fca3eaaab1561e756b648e5193eb011a1f692c28a528a4069e59dc9963"
+    },
+    {
+      "path": "godot_v2/tests/exec_delegation_test.gd",
+      "size": 5718,
+      "sha256": "a2ee7b68e17c537100ab2f2bbd6b4cfd4ba9240372631a33de28ae741581f2cf"
+    },
+    {
+      "path": "godot_v2/tests/exec_meeting_test.gd",
+      "size": 5470,
+      "sha256": "7f1069c2f8135465b4e6edad68fedadb8fc834686b7d853096db7f83e727d1fd"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1864,9 +2334,24 @@
       "sha256": "32420233bc2952247b6bb8150a5f439de6328b9ad693fc773731a8254e368f73"
     },
     {
+      "path": "godot_v2/tests/mobile_panels_test.gd",
+      "size": 8584,
+      "sha256": "d5f36e9b5dd5bdff04dd70201d1bc5c66b6f65b8219dc452c24cb96598264d0b"
+    },
+    {
+      "path": "godot_v2/tests/notice_budget_test.gd",
+      "size": 7007,
+      "sha256": "1b0467db7cbe9c76ce5114a67e621ea30bbb10e496d812cab733412db987be63"
+    },
+    {
+      "path": "godot_v2/tests/office_layout_test.gd",
+      "size": 8715,
+      "sha256": "20ca4685c15cc9caba524ccbae546efaedcdde20237681e492c0190d29ec5404"
+    },
+    {
       "path": "godot_v2/tests/p1_regression.gd",
-      "size": 21825,
-      "sha256": "c8cac7a8d4e18bc4c544625b0a676ec7cbc594c75f40e8443b4733f47a8ffb66"
+      "size": 45372,
+      "sha256": "416a443213515f3e8770794757a065508ccad198f27d289c405b8eedb33fb9b9"
     },
     {
       "path": "godot_v2/tests/postlaunch_audit_probe.gd",
@@ -1874,9 +2359,19 @@
       "sha256": "8329af3a0fc744907ce4ecfa53e5f2808237ff970b8d1c666e4c7c6eb6fe07ba"
     },
     {
+      "path": "godot_v2/tests/rd_economy_test.gd",
+      "size": 7912,
+      "sha256": "09f8c5bee07a1dc6d6effa413226dcd1e3b18b6365da78e6c26988e51077699f"
+    },
+    {
       "path": "godot_v2/tests/render_probe.gd",
-      "size": 25337,
-      "sha256": "bd2b1282b7e86142e6f9e11190639a9dcb37d1ed877318ede7e6565536b97831"
+      "size": 57696,
+      "sha256": "228d57346aceab209430c242c410ceadb7781aea77c360c8cfd83dde17a375b4"
+    },
+    {
+      "path": "godot_v2/tests/rival_economy_test.gd",
+      "size": 5467,
+      "sha256": "caeb2c8421f204f2c1a28a539726c6679912e984b8afef05535d0d9c7c53ec9c"
     },
     {
       "path": "godot_v2/tests/rival_site_balance_probe.gd",
@@ -1890,18 +2385,18 @@
     },
     {
       "path": "godot_v2/tests/run_tests.gd",
-      "size": 137164,
-      "sha256": "acd562500e14e396daa390fe15aff2387bbc15703bc5b4ac7497e5412ab818b4"
+      "size": 195498,
+      "sha256": "e5b37c34ab4ed007b29590256b90937894ce29df447e32b28de599bed5cd36a9"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
-      "size": 50676,
-      "sha256": "c3032190012018106917a2055e571abc3e9d09af862d4496f383d71338ff8bf5"
+      "size": 52828,
+      "sha256": "d426e1481033a8575ac13c439c59149f9ec85ed6d228bf8156b8856f9d64fb38"
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 181811,
-      "sha256": "3ce4ab55cc6cecd68adc5b2278dd3924e509fdbd5c88c5bd892da04cebdf9802"
+      "size": 190573,
+      "sha256": "d05a03013b4f8b3c5f02e76a33560a84fd811c334c111775b6871de66e127a9c"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",
@@ -1909,39 +2404,79 @@
       "sha256": "86f3a7b6c9814e1eefa22eda2128276cc2fec8374f85e9d136818d4c5ac7df68"
     },
     {
+      "path": "godot_v2/tests/v37_systems_test.gd",
+      "size": 25345,
+      "sha256": "3bf202834ec104063dbbbe3b0bd1f1881ba92a30fd9c76ecbfcc3444dd03f77c"
+    },
+    {
+      "path": "godot_v2/tests/v38_iteration_test.gd",
+      "size": 58813,
+      "sha256": "5be5ee0ca5b815649bab4756797c0e392aea26b40507e29014b7e49dc7a38cfd"
+    },
+    {
+      "path": "godot_v2/ui/art_sheets.gd",
+      "size": 6167,
+      "sha256": "d7131b3dd644fd08ba0b1b645cdedb701d94fb9a5636b7509ddbd797b23eba6a"
+    },
+    {
+      "path": "godot_v2/ui/celebration_clip.gd",
+      "size": 2309,
+      "sha256": "454fb707bcaa232be7d1b91a4f9ef394350565c39aa1bf8fcd73cab5ba02fb13"
+    },
+    {
       "path": "godot_v2/ui/celebration_overlay.gd",
-      "size": 49078,
-      "sha256": "627890b469be05df967f5b4f2fa8b1279ece08b44ea19d532cb8088d8eeacad1"
+      "size": 46515,
+      "sha256": "568498194e5c0af3a1854e08e338ca43803c38d7180221ba8db7ebe49404d5d0"
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 49030,
-      "sha256": "c090e9d2d59de3861ecd20d019c21058cb3a0c0ba296d4937de6e8c89c6bbbf6"
+      "size": 49191,
+      "sha256": "6d4fb5359bf85c1ea988fb3817844d3edec02354f08ff55738eedd6741599ea6"
+    },
+    {
+      "path": "godot_v2/ui/hud/short_war_strip.gd",
+      "size": 2667,
+      "sha256": "1c1477c66f78570a8bf26333963dd937f15bc88c23521b495d824b76caa7e9a7"
+    },
+    {
+      "path": "godot_v2/ui/hud/twin_city_capsule.gd",
+      "size": 4884,
+      "sha256": "67606dbd1ca842e410c3c25a3cbf7871c5d1ba9b4c824d999015cbffb6e9968c"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
-      "size": 46681,
-      "sha256": "5a31fb54be126df6c9649d0f6f9ea986f9c17bf81f00c7ad8611493b1b1e10c7"
+      "size": 47110,
+      "sha256": "7251a388806ea4c46473c1d34a76d3d53b0fed5900f3b93740279d526ff08798"
     },
     {
       "path": "godot_v2/ui/panels/event_dialog_panel.gd",
-      "size": 42404,
-      "sha256": "b77d5cf007e032ea3c8f319a316fae1f2b693cb5f112231fcf1459e93de4373c"
+      "size": 48032,
+      "sha256": "212c7fa9014f7aed0a6fe78814a787cd26881d05fd8f6add37425f429155bd41"
+    },
+    {
+      "path": "godot_v2/ui/panels/exec_brief_panel.gd",
+      "size": 16757,
+      "sha256": "03aead0e46f582a7876398cd78901a12ba86db1464660dcda8f2072b7cbbf85c"
     },
     {
       "path": "godot_v2/ui/panels/finance_panel.gd",
-      "size": 55974,
-      "sha256": "a1424219ff0a8de9a094dfb2a0fcca1efe38f3964ffce6e020e74c30a8b081e5"
+      "size": 55996,
+      "sha256": "90765b5567f9b2b9d6abdab71c30e9361a2c8f513b21e83a6bb356f565c21b65"
     },
     {
       "path": "godot_v2/ui/panels/finance_stocks_view.gd",
-      "size": 55053,
-      "sha256": "70c27d9c4803ce7302144f7e1769bd528aac993b00695962b86ea3816b33930c"
+      "size": 56107,
+      "sha256": "137d64634880014bf7a13ac81467d619053ee0bd57a1f3e4e5aa17f67ca1a92e"
     },
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
-      "size": 21636,
-      "sha256": "5205166fa08a61db2a55b3614222e85106f97a6e76ba877990ed873b22a39673"
+      "size": 18374,
+      "sha256": "c00992e3acc7b169e23f55ff9c3668f8a51f9cd89e2511e190ddba8097749346"
+    },
+    {
+      "path": "godot_v2/ui/panels/hof/hof_progress_view.gd",
+      "size": 7186,
+      "sha256": "b25c3ef13d7032c9dda50902f15c4f1a49343335456751156715f66442b09aa6"
     },
     {
       "path": "godot_v2/ui/panels/inbox_panel.gd",
@@ -1950,108 +2485,188 @@
     },
     {
       "path": "godot_v2/ui/panels/interaction_panel.gd",
-      "size": 39481,
-      "sha256": "ebea4ebc48a3b19f696271db213ce4ad50a40b1383daca2635a9536ff03e63d6"
+      "size": 39785,
+      "sha256": "a785aec716b47ba29f616f0d322ab97a41abb6c06c16b8e5524e7f6ab2720f63"
     },
     {
       "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
-      "size": 46580,
-      "sha256": "37b21b134428d11112df10c2bb7da7b5fafa92aa907a1289d4358c9994d40af6"
+      "size": 51466,
+      "sha256": "a490edef16e9e65ed0f2fde8093c6236f3d2006aca3111874e4e98c5f597e9d5"
     },
     {
       "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
-      "size": 21907,
-      "sha256": "e124a11f4f0a3996ddbd380048680eb788f18eefb146a3dd375252e912659415"
+      "size": 26699,
+      "sha256": "816f548d75e988b8434aa010b4523e7d353d9c99ac01907ba802837cd2c1ad77"
     },
     {
       "path": "godot_v2/ui/panels/market/market_orders_view.gd",
-      "size": 20817,
-      "sha256": "cbc4ec68c3623085dcbe526a209fc481b5882f06046f82b759bf01329d5ae27f"
+      "size": 21698,
+      "sha256": "bc937960b041ef624dc347909399930bd7dc86f2a89668cb12f06d7744d838c8"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_cards.gd",
-      "size": 32716,
-      "sha256": "63fcfd60b15e61bb39c2ab18ab9b4582f2ac5fd56155b52b36912c83e5058b18"
+      "size": 34979,
+      "sha256": "8744d7477bf3dc372a00cc0284d2166a4ef316182fd092f54c7833bfd492b2ab"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_console.gd",
-      "size": 16001,
-      "sha256": "1d0622e2abc8c5b4b81011e2315329237e906e3ca190b2c017aaa63a7923c34c"
+      "size": 16279,
+      "sha256": "c5d3e8e6f77b8e78a5edfa091abe7eaa3f44663af5c6e0a7973d22a103f3701f"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_view.gd",
-      "size": 12895,
-      "sha256": "7d5acf943607dc08a98612ecfc66a4c25bb97ab5aa8093dc18d7920ad29fbec2"
+      "size": 15061,
+      "sha256": "e846fe490584e8b72274d0bf8b1cc4d1d1bc55b9610e4902438b98d492ec7672"
     },
     {
       "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",
-      "size": 38461,
-      "sha256": "6d9d9b59628667a21b4de95f5f7b277bc73f25b1df13a09d051e844a20791939"
+      "size": 39617,
+      "sha256": "18d513db447f9f539f3c76364593910d08048f0e70a851f9a676523e4bdb72bd"
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
-      "size": 10312,
-      "sha256": "3b4df69f019a86c36e407aedfc47f881369667553662be81383d599860bd3690"
+      "size": 10405,
+      "sha256": "7bf739ba5a2c1d425b08915c1eee392f4124c6c5cff12f341e24db3e124406f8"
     },
     {
       "path": "godot_v2/ui/panels/newspaper_panel.gd",
-      "size": 37367,
-      "sha256": "24ca01cc9584c4f9c0a0780df41467314f0e71e4f9663c46c0ede1fd2afc638f"
+      "size": 37443,
+      "sha256": "5bb32d8ff1c33ae1e904e4bc1fce5f8d3d6b7fb800548bc00ecec54110f1d5e7"
+    },
+    {
+      "path": "godot_v2/ui/panels/operating_review_view.gd",
+      "size": 7124,
+      "sha256": "9e6e492a0ed8c28452038019ed608cbd06cf1d61b076ec5ff7b8caabaeba1620"
+    },
+    {
+      "path": "godot_v2/ui/panels/press_review_strip.gd",
+      "size": 8947,
+      "sha256": "896a22a14b65814fd98a1affe54afd8b1071fc2496a6423ea1b88e980df2bf66"
     },
     {
       "path": "godot_v2/ui/panels/report_curtain_view.gd",
-      "size": 24895,
-      "sha256": "8808666767cbd6f6af589a7a922a658779efba321d201458695ca3e0773852ba"
+      "size": 29382,
+      "sha256": "f0f1a76ddb901dc5f299f9d5420dad01f024e0dde88215cb2c633969db596480"
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
-      "size": 56866,
-      "sha256": "01405aa1153acc59262361657dd9cbc08dc4d1e1cce496a622e8bbd9a766ce69"
+      "size": 58200,
+      "sha256": "cf109d8ddc2aa9cad5b2c342f2b6149c40fa689eb032ac1cc596a38c32ec07c8"
+    },
+    {
+      "path": "godot_v2/ui/panels/research/research_tech_tree_view.gd",
+      "size": 11330,
+      "sha256": "4947406c3483201571aeae97d87e2d27d8964cff2b4c7813ee23d5161723f34d"
+    },
+    {
+      "path": "godot_v2/ui/panels/research/tech_tree_canvas.gd",
+      "size": 9252,
+      "sha256": "5ded990b441da1ffbb367524c5c4f91369709f76def9eb109796f5bac236ea0f"
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",
-      "size": 38201,
-      "sha256": "b489b67c5ec4c7c308c3324b193567379b7426e1a0715cb2655fe38e3909e6b4"
+      "size": 32937,
+      "sha256": "dd23074f99b9fe76ce4a6f5a19fabb58a2555f5232b6a770600abf49792f4a02"
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 45691,
-      "sha256": "292031bfd649309c4a82c6f5efabf2f6b031d30eb90223f42e4b2a828eaba1e3"
+      "size": 48463,
+      "sha256": "a173bd414b2194c2fe82cd0e41350a4ddd88f3e085a66d6c091393a72e257f49"
     },
     {
       "path": "godot_v2/ui/panels/research_wizard_view.gd",
-      "size": 45063,
-      "sha256": "b8d49ccb9943ab109993b6ccd55e50af13be876e3f78f45ba756f58902bc4244"
+      "size": 49346,
+      "sha256": "b070436061d32ae727a0020950f875123d0ce877b604c1815e67caffcc1b262b"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_industry_view.gd",
-      "size": 24059,
-      "sha256": "7524c25b35cef65e5268887cac74dc59aa0d8e66bdf6ac8341a818c67509337b"
+      "size": 28785,
+      "sha256": "6821ae1f3a9b2f72f4c389c231072b5e21d525e15554b47395b6580e9f9aef8a"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
-      "size": 46264,
-      "sha256": "66ae12d2daa37a5f99738ce6aba63c5a85a2563c816cbe46f68b4d2e25c5fb50"
+      "size": 52468,
+      "sha256": "f095d485c9dc68333b8a300f8a84a850714abbc36a7a89fa2d9975dd7f3109bf"
     },
     {
       "path": "godot_v2/ui/panels/settings_saves_panel.gd",
-      "size": 38820,
-      "sha256": "dcfedcd17ce903f6cefccd4d27688bcd0b150e5e22fc67da6f281c928ff5cced"
+      "size": 39197,
+      "sha256": "b5a20bdfa97ab2901309e51b34a8b94a1a801ad5bf56fd3761d8f6e532dc2e05"
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 62775,
-      "sha256": "c26c94b45dbfa172f4ac2a58985898de9b487bfda24ac01a2b7a79a3910a1474"
+      "size": 64423,
+      "sha256": "5be594e67ba11aae375ef363319f876e2e95b31e6321934198562720f812f66a"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/global_trade_panel.gd",
+      "size": 7071,
+      "sha256": "d302dcdd879e092adb2e88de033d2dfe4eb0b35889085ba8f5d6a083eac73ad0"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/short_defense_view.gd",
+      "size": 6062,
+      "sha256": "c654c3b2a35b5aa5728747c00aa05ae6c8ee2bd91b6183c7085e510a308c561b"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/trade_capital_view.gd",
+      "size": 16774,
+      "sha256": "a3baaf9d0baccc2d4f735d582538c16e5db3325473504098cb39f2ea07216994"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/trade_incident_drawer.gd",
+      "size": 4180,
+      "sha256": "5f6d2e6eb09f981736d8e089ecc8df6a78541bb7319b1012ef4adc9b24b6c9b3"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/trade_nodes_view.gd",
+      "size": 6813,
+      "sha256": "f05fa0c467514fd56738cc3ebbc8d59a7dfb05deff0aaaebd7e87ca54b57eff8"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/trade_shipping_view.gd",
+      "size": 14335,
+      "sha256": "4f7cf1b76156b2d13dd5be937497bebd1107ae1d08a7967b340866ab41d1b825"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade/trade_sourcing_view.gd",
+      "size": 3444,
+      "sha256": "b0f914b0271c50ab78840eca8dd6a33b986bef1ac9fcc36b7d045cec0cec6372"
+    },
+    {
+      "path": "godot_v2/ui/panels/trade_contract_view.gd",
+      "size": 12232,
+      "sha256": "9dfcdc20227143243f6152b4ea923c5663710c181c847ad19596a74fa5eee8ff"
+    },
+    {
+      "path": "godot_v2/ui/panels/v37/v37_domestic_widgets.gd",
+      "size": 17086,
+      "sha256": "7c564c5e33ddbcad5512dff6d6bad538b473832803b575103ff85eebb534e43e"
+    },
+    {
+      "path": "godot_v2/ui/panels/v37/v37_panel_registry.gd",
+      "size": 2899,
+      "sha256": "2dceaa73bb43866693ac5b7d26f010c7d76ff3a3805a961cb124ab4c35c79cf1"
+    },
+    {
+      "path": "godot_v2/ui/panels/v38/v38_strategy_widgets.gd",
+      "size": 22245,
+      "sha256": "f5f6a70f240ca39ad57a109bd8e136ddbec6face18019fd3f7cd0cd05d880b8c"
+    },
+    {
+      "path": "godot_v2/ui/start/difficulty_picker.gd",
+      "size": 4677,
+      "sha256": "ace4d9db5b62d6f5327a21a413d28b9ee1b9cfefec4c7ef2ce02f2f102329c03"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",
-      "size": 45353,
-      "sha256": "c6f36d41fcc4c3b6d9f21f2531c84e68c3502129b9ac8df1d0f745ed1af0b163"
+      "size": 52060,
+      "sha256": "d1a3ebd5058205dd5f759a923e667f75d7c11c976ee0e3185556fc17b25b19c0"
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",
-      "size": 128181,
-      "sha256": "e56638a12dd41d9c8b55d0eb7433e38808b068cfbe82be15902df4cd5a250d0f"
+      "size": 154996,
+      "sha256": "b2d93ef6ae170a93a4a9020ead2c7bf5c49f30e58d2e4a4f2104a0c442a64a79"
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",
@@ -2060,8 +2675,8 @@
     },
     {
       "path": "README.md",
-      "size": 11036,
-      "sha256": "5ab22b5fb38470753d2a5db776315548d149db05743ea348a51799d34fbeb69e"
+      "size": 28856,
+      "sha256": "84db35d13379fcc02c9109fb64b742353aee305b9f6dd1458d4971fb75a90b88"
     },
     {
       "path": "THIRD_PARTY_LICENSES.txt",
@@ -2075,8 +2690,8 @@
     },
     {
       "path": "tools/build_android_local.ps1",
-      "size": 1010,
-      "sha256": "cbc591afb73b6d0e30cf4c66dfdb6bcd296282074cd211672a1b1f57ac4f354c"
+      "size": 1369,
+      "sha256": "560f7a3bb177d088e01028df246b54e31d927c882967bc8c626345b01bb51462"
     },
     {
       "path": "tools/check_inheritance_inversion.py",
@@ -2085,8 +2700,8 @@
     },
     {
       "path": "tools/check_ui_tokens.py",
-      "size": 5760,
-      "sha256": "15e2768f82b9c09a1e4c8ecfcae5337af97c6a8bb6c0186c6bb56bdcf20b7d36"
+      "size": 6791,
+      "sha256": "2f1f58c250f41ad1ee70a2b3b042e7e04ee215d8e3bfdf8ef612d6e57bb66768"
     },
     {
       "path": "tools/compose_era_bgm.py",
@@ -2100,18 +2715,18 @@
     },
     {
       "path": "tools/sign_macos_release.py",
-      "size": 5063,
-      "sha256": "e5be68cf9f4378bf9df27e65442102a67df4ceba0bfd2cf54fa6cb494f6ea909"
+      "size": 5457,
+      "sha256": "f10c67de82f80709ed2c8320340046f2fab25ac07d36895bfe83127fc9a58da9"
     },
     {
       "path": "tools/update_source_manifest.py",
-      "size": 3829,
-      "sha256": "d79169afd12b01f4c36dc1edaae5522e4b48ab6c3738da1f0dfba10928496d22"
+      "size": 4281,
+      "sha256": "612512b98614b1058529f7f6937b35b62d016ad94d00e78614cec33e28bf505c"
     },
     {
       "path": "tools/validate_data.py",
-      "size": 17537,
-      "sha256": "884bd5d51c3279d1ce256041148a8d2c973b45b1be62f229149a4b6f74e10978"
+      "size": 24058,
+      "sha256": "76e289389a86944c12e48479d60416af1ded8d36386c40170a6c13fae1c4deb6"
     },
     {
       "path": "tools/validate_release_presets.py",

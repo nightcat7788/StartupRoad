@@ -27,36 +27,42 @@ SKIP_PARTS = {
 }
 
 
-def _iter_source_paths() -> list[Path]:
+def _iter_source_paths() -> list[tuple[Path, bool]]:
     if (ROOT / ".git").exists():
         res = subprocess.run(
-            ["git", "-C", str(ROOT), "ls-files", "-z"],
+            ["git", "-C", str(ROOT), "ls-files", "--eol", "-z"],
             capture_output=True,
             check=False,
         )
         if res.returncode == 0 and res.stdout:
-            out: list[Path] = []
+            out: list[tuple[Path, bool]] = []
             for raw in res.stdout.split(b"\0"):
                 if not raw:
                     continue
-                rel = raw.decode("utf-8", errors="surrogateescape")
+                # Hash working tree edits with the line endings Git will commit.
+                # --eol distinguishes text from binary assets, even with text=auto.
+                info, name = raw.split(b"\t", 1)
+                normalize_lf = b"eol=lf" in info and b"w/-text" not in info
+                rel = name.decode("utf-8", errors="surrogateescape")
                 p = ROOT / rel
                 if p.is_file() and not any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts):
-                    out.append(p)
+                    out.append((p, normalize_lf))
             return out
     return [
-        p for p in sorted(ROOT.rglob("*"))
+        (p, False) for p in sorted(ROOT.rglob("*"))
         if p.is_file() and not any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts)
     ]
 
 
 def collect_manifest() -> dict:
     files = []
-    for path in _iter_source_paths():
+    for path, normalize_lf in _iter_source_paths():
         relative = path.relative_to(ROOT).as_posix()
         if relative == "SOURCE_MANIFEST.json" or relative.endswith((".log", ".DS_Store", ".pyc", ".pyo")):
             continue
         data = path.read_bytes()
+        if normalize_lf:
+            data = data.replace(b"\r\n", b"\n")
         files.append({"path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
     files.sort(key=lambda item: (item["path"].lower(), item["path"]))
     return {
@@ -70,7 +76,7 @@ def collect_manifest() -> dict:
 def main() -> int:
     expected = collect_manifest()
     if "--check" not in sys.argv:
-        MANIFEST_PATH.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        MANIFEST_PATH.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"SOURCE MANIFEST UPDATED: {expected['file_count']} files, {expected['uncompressed_bytes']} bytes")
         return 0
 

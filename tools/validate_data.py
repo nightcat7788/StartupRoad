@@ -20,6 +20,8 @@ DATA_FILES = (
     "categories.json",
     "catalog_products.json",
     "city_map.json",
+    "silicon_valley_map.json",
+    "domestic_tenders.json",
     "companies_talent.json",
     "events_milestones.json",
     "era_quests.json",
@@ -65,6 +67,11 @@ BANNED_TRADEMARKS = (
     "倪光华",
     "万润涛",
     "任正衡",
+    "GoldenGate",
+    "Asahi",
+    "Formosa",
+    "Redwood",
+    "Raj Patel",
 )
 
 
@@ -251,6 +258,12 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             errors.append(
                 f"catalog_products[pid={pid}]: price order violated (cost={cp!r}, retail={rp!r}, max={mp!r})"
             )
+        origin = prod.get("origin")
+        if origin is not None and origin not in {"domestic", "hk_sz", "jp_kr_tw", "us_eu"}:
+            errors.append(f"catalog_products[pid={pid}]: invalid origin={origin!r}")
+        cmode = prod.get("channel_mode")
+        if cmode is not None and cmode not in {"quota_import", "mall_rebate", "ecom_solution", "xinchuang_sv"}:
+            errors.append(f"catalog_products[pid={pid}]: invalid channel_mode={cmode!r}")
 
     # 5b. Category shelf continuity: max uncovered gap in [unlock_month, sunset_month or 516) <= 60 months
     prods_by_cat: dict[int, list[dict[str, Any]]] = {}
@@ -286,9 +299,9 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
         if end_m > cur and (end_m - cur) > max_gap:
             max_gap = end_m - cur
             max_win = (cur, end_m)
-        if max_gap > 60:
+        if max_gap > 30:
             errors.append(
-                f"categories[{cid}] ({cat.get('name', '')}): catalog shelf gap {max_gap}m (>60m) in months {max_win[0]}..{max_win[1]}"
+                f"categories[{cid}] ({cat.get('name', '')}): catalog shelf gap {max_gap}m (>30m) in months {max_win[0]}..{max_win[1]}"
             )
 
     # 6. Referential integrity: city_map grid & landmark.block_id
@@ -322,7 +335,70 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             if not isinstance(bc, (int, float)) or bc <= 0:
                 errors.append(f"landmarks[id={lid}]: vacant plot missing positive build_cost={bc!r}")
 
-    # 7. Referential integrity: companies, talents, stocks
+    # 6b. Silicon Valley 36 landmarks (100..135) + landmark_meta
+    sv_map = loaded["silicon_valley_map.json"]
+    sv_landmarks = sv_map.get("landmarks")
+    sv_meta = sv_map.get("landmark_meta")
+    valid_sv_districts = {
+        "sv_palo_alto", "sv_mountain_view", "sv_sand_hill", "sv_san_jose", "sv_bay_port"
+    }
+    if not isinstance(sv_landmarks, list) or len(sv_landmarks) != 36:
+        errors.append(
+            f"silicon_valley_map.json:landmarks: expected 36 landmarks, got {len(sv_landmarks) if isinstance(sv_landmarks, list) else 'invalid'}"
+        )
+    else:
+        sv_ids = _check_unique_ids(sv_landmarks, "id", "sv_landmarks", errors)
+        expected_sv_ids = set(range(100, 136))
+        if sv_ids != expected_sv_ids:
+            errors.append(
+                f"silicon_valley_map.json: landmark IDs mismatch (missing={sorted(expected_sv_ids - sv_ids)}, extra={sorted(sv_ids - expected_sv_ids)})"
+            )
+        for idx, slm in enumerate(sv_landmarks):
+            slid = slm.get("id", f"idx={idx}")
+            if slm.get("city") != "sv":
+                errors.append(f"sv_landmarks[id={slid}]: city must be 'sv'")
+            dist = slm.get("district")
+            if dist not in valid_sv_districts:
+                errors.append(f"sv_landmarks[id={slid}]: invalid district={dist!r}")
+            soy = slm.get("open_year")
+            if not isinstance(soy, int) or not (2000 <= soy <= 2026):
+                errors.append(f"sv_landmarks[id={slid}]: invalid open_year={soy!r}")
+            sbp = slm.get("buy_price")
+            if not isinstance(sbp, (int, float)) or sbp <= 0:
+                errors.append(f"sv_landmarks[id={slid}]: invalid buy_price={sbp!r}")
+            if bool(slm.get("is_vacant_plot", False)):
+                sbc = slm.get("build_cost")
+                if not isinstance(sbc, (int, float)) or sbc <= 0:
+                    errors.append(f"sv_landmarks[id={slid}]: vacant plot missing positive build_cost={sbc!r}")
+    if not isinstance(sv_meta, dict) or len(sv_meta) != 36:
+        errors.append("silicon_valley_map.json:landmark_meta: expected 36 entries")
+    else:
+        for mk, mv in sv_meta.items():
+            flav = mv.get("flavor", "") if isinstance(mv, dict) else ""
+            if "!" in flav or "！" in flav:
+                errors.append(f"silicon_valley_map.json:landmark_meta[{mk}]: exclamation mark disallowed in flavor")
+
+    # 6c. Domestic framework tenders (24 items, months 4/10, valid category_id, zero exclamation marks)
+    dt_json = loaded["domestic_tenders.json"]
+    dt_list = dt_json.get("tenders")
+    if not isinstance(dt_list, list) or len(dt_list) != 24:
+        errors.append(
+            f"domestic_tenders.json:tenders: expected 24 tenders, got {len(dt_list) if isinstance(dt_list, list) else 'invalid'}"
+        )
+    else:
+        _check_unique_ids(dt_list, "id", "domestic_tenders", errors)
+        for idx, td in enumerate(dt_list):
+            tid = td.get("id", f"idx={idx}")
+            if td.get("category_id") not in cat_ids:
+                errors.append(f"domestic_tenders[{tid}]: invalid category_id={td.get('category_id')!r}")
+            if td.get("month") not in {4, 10}:
+                errors.append(f"domestic_tenders[{tid}]: month must be 4 or 10")
+            for tk in ("buyer", "win_news", "lose_note"):
+                tv = str(td.get(tk, ""))
+                if "!" in tv or "！" in tv:
+                    errors.append(f"domestic_tenders[{tid}].{tk}: exclamation mark disallowed")
+
+    # 7. Referential integrity: companies, overseas_companies, talents, sv_talents, stocks
     for idx, co in enumerate(companies):
         coid = co.get("id", f"idx={idx}")
         tf = co.get("tech_focus")
@@ -330,6 +406,42 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             errors.append(
                 f"companies[id={coid}] ({co.get('name', '')}): invalid tech_focus={tf!r}"
             )
+
+    overseas_cos = ct.get("overseas_companies", [])
+    if not isinstance(overseas_cos, list) or len(overseas_cos) != 24:
+        errors.append(
+            f"companies_talent.json:overseas_companies: expected 24 items, got {len(overseas_cos) if isinstance(overseas_cos, list) else 'invalid'}"
+        )
+    else:
+        ov_ids = _check_unique_ids(overseas_cos, "id", "overseas_companies", errors)
+        if ov_ids != set(range(101, 125)):
+            errors.append(f"overseas_companies: expected IDs 101..124, got mismatch")
+        for idx, oco in enumerate(overseas_cos):
+            ocid = oco.get("id", f"idx={idx}")
+            if oco.get("tech_focus") not in cat_ids:
+                errors.append(f"overseas_companies[id={ocid}]: invalid tech_focus={oco.get('tech_focus')!r}")
+            if oco.get("rank_pool") != "overseas":
+                errors.append(f"overseas_companies[id={ocid}]: rank_pool must be 'overseas'")
+
+    sv_talents = ct.get("sv_talents", [])
+    allowed_roles_sv = {"software", "hardware", "sales", "management"}
+    if not isinstance(sv_talents, list) or len(sv_talents) != 18:
+        errors.append(
+            f"companies_talent.json:sv_talents: expected 18 items, got {len(sv_talents) if isinstance(sv_talents, list) else 'invalid'}"
+        )
+    else:
+        svt_ids = _check_unique_ids(sv_talents, "id", "sv_talents", errors)
+        if svt_ids != set(range(201, 219)):
+            errors.append(f"sv_talents: expected IDs 201..218, got mismatch")
+        for idx, st in enumerate(sv_talents):
+            stid = st.get("id", f"idx={idx}")
+            if st.get("role") not in allowed_roles_sv:
+                errors.append(f"sv_talents[id={stid}]: invalid role={st.get('role')!r}")
+            if st.get("city") != "sv":
+                errors.append(f"sv_talents[id={stid}]: city must be 'sv'")
+            q_txt = str(st.get("quote", ""))
+            if "!" in q_txt or "！" in q_txt:
+                errors.append(f"sv_talents[id={stid}].quote: exclamation mark disallowed")
 
     allowed_roles = {"software", "hardware", "sales", "management"}
     for idx, tal in enumerate(talents):
@@ -379,7 +491,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     valid_choice_keys = {
         "label", "cash", "rep", "rd_perm", "sales_perm", "sales_temp",
         "loyalty_all", "debt", "debt_rate", "rd_progress", "rival_rel",
-        "set_flag",
+        "set_flag", "hint", "effect_note", "action",
     }
     for idx, ev in enumerate(events):
         eid = ev.get("id", f"idx={idx}")
@@ -408,8 +520,12 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
         "catalog_products": len(products),
         "blocks": len(blocks),
         "landmarks": len(landmarks),
+        "sv_landmarks": len(sv_landmarks) if isinstance(sv_landmarks, list) else 0,
+        "domestic_tenders": len(dt_list) if isinstance(dt_list, list) else 0,
         "companies": len(companies),
+        "overseas_companies": len(overseas_cos) if isinstance(overseas_cos, list) else 0,
         "talents": len(talents),
+        "sv_talents": len(sv_talents) if isinstance(sv_talents, list) else 0,
         "stocks": len(stocks),
         "era_events": len(events),
         "milestones": len(milestones),

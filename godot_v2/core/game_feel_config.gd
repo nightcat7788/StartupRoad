@@ -31,3 +31,7 @@ const CHAR_WALK_BOB_FREQ_BASE: float = 4.0
 
 # 昼夜循环周期（3D 沙盘自动模式）
 const DAY_CYCLE_SEC: float = 60.0
+
+# v3.8.0 微交互反馈节奏
+const SP_FLASH_DURATION: float = 0.24
+const MANDATE_PULSE_DURATION: float = 0.18

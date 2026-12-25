@@ -48,8 +48,92 @@ const EXTERNAL_FOUNDRIES: Array = [
 ]
 
 
+# v3.7 自有工厂工艺良率（Lv0 -> Lv3）：成本 -4%/级（封顶 -12%，守 0.50 底线）、品质天花板 +1/级、隐患增速 -15%/级
+const YIELD_UPGRADE_BASES: Array[int] = [80000, 220000, 520000]
+const YIELD_LABELS: Array[String] = ["Lv.0 常规工艺", "Lv.1 精密质检", "Lv.2 自动化产线", "Lv.3 零缺陷标杆"]
+
+
+static func yield_cost_discount(state: GameState) -> float:
+	if state == null or EstateSim.total_factory_capacity(state) <= 0:
+		return 0.0
+	return minf(0.12, float(clampi(state.factory_yield_level, 0, 3)) * 0.04)
+
+
+static func yield_quality_bonus(state: GameState) -> int:
+	if state == null or EstateSim.total_factory_capacity(state) <= 0:
+		return 0
+	return clampi(state.factory_yield_level, 0, 3)
+
+
+static func yield_bug_growth_mult(state: GameState) -> float:
+	if state == null or EstateSim.total_factory_capacity(state) <= 0:
+		return 1.0
+	return maxf(0.55, 1.0 - float(clampi(state.factory_yield_level, 0, 3)) * 0.15)
+
+
+static func factory_yield_info(state: GameState) -> Dictionary:
+	var lv: int = clampi(state.factory_yield_level, 0, 3) if state != null else 0
+	var has_fac: bool = state != null and EstateSim.total_factory_capacity(state) > 0
+	var next_cost: int = 0
+	if lv < 3 and state != null:
+		var base_c: float = float(YIELD_UPGRADE_BASES[lv]) * EstateSim.era_construction_mult(state.year)
+		if lv >= 1 and state.rd_tech_platforms.has("smt_yield"):
+			base_c *= 0.85
+		if bool(state.story_flags.get("fx_reform_yield", false)):
+			base_c *= 0.85
+		if bool(state.story_flags.get("v38_module_discount", false)):
+			base_c *= 0.92
+		next_cost = maxi(20000, int(round(base_c / 1000.0)) * 1000)
+	return {
+		"level": lv,
+		"max_level": 3,
+		"label": YIELD_LABELS[lv],
+		"has_factory": has_fac,
+		"cost_disc_pct": int(round(yield_cost_discount(state) * 100.0)),
+		"quality_bonus": yield_quality_bonus(state),
+		"bug_cut_pct": lv * 15,
+		"next_cost": next_cost,
+		"can_upgrade": has_fac and lv < 3 and state != null and state.cash >= next_cost,
+	}
+
+
+static func upgrade_factory_yield(state: GameState) -> Dictionary:
+	var info: Dictionary = factory_yield_info(state)
+	if not bool(info["has_factory"]):
+		return {"ok": false, "msg": "请先在地图租建自有生产工厂，再升级工艺良率。"}
+	var lv: int = int(info["level"])
+	if lv >= 3:
+		return {"ok": false, "msg": "自有工厂工艺良率已达最高 Lv.3。"}
+	var cost: int = int(info["next_cost"])
+	if state.cash < cost:
+		return {"ok": false, "msg": "升级至 %s 需设备改造费 %s，现金不足。" % [YIELD_LABELS[lv + 1], ThemeFactory.fmt_compact_money(cost)]}
+	state.cash -= cost
+	state.record_ledger("investing_out", cost)
+	state.factory_yield_level = lv + 1
+	state.add_reputation(2)
+	state.add_chronicle("工艺升级", "自有工厂工艺良率升至【%s】（投入 %s），单件成本再降 4%%、硬件隐患增速降 15%%。" % [YIELD_LABELS[lv + 1], ThemeFactory.fmt_compact_money(cost)])
+	return {"ok": true, "level": lv + 1, "cost": cost, "msg": "自有工厂已升级至【%s】（支出 %s）。" % [YIELD_LABELS[lv + 1], ThemeFactory.fmt_compact_money(cost)]}
+
+
+static func odm_reserved_capacity(state: GameState) -> int:
+	if state == null or state.global_odm_active.is_empty():
+		return 0
+	var reserved: int = 0
+	for act_v in state.global_odm_active:
+		reserved += maxi(0, int((act_v as Dictionary).get("monthly_units", 0)))
+	return reserved
+
+
+static func raw_available_capacity(state: GameState) -> int:
+	var base_cap: int = EstateSim.total_factory_capacity(state)
+	if state != null and state.trade_jpkr_quake_until > state.turn_index:
+		base_cap = int(round(float(base_cap) * 0.80))
+	return maxi(0, base_cap - (state.factory_used_this_month if state != null else 0))
+
+
 static func available_capacity(state: GameState) -> int:
-	return maxi(0, EstateSim.total_factory_capacity(state) - state.factory_used_this_month)
+	# 扣除本月已排产与在约跨境 ODM 预留产能，避免自动补货/一键 OEM 挤占导致月末 ODM 违约
+	return maxi(0, raw_available_capacity(state) - odm_reserved_capacity(state))
 
 
 static func external_foundries_for_state(state: GameState) -> Array:
@@ -139,7 +223,7 @@ static func resolve_external_foundry(state: GameState, foundry_id: String = "") 
 	return best
 
 
-static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: String = "") -> Dictionary:
+static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: String = "", fab_override: float = -1.0) -> Dictionary:
 	var f: Dictionary = resolve_external_foundry(state, foundry_id)
 	var mult: float = float(f.get("cost_mult", 1.20))
 	var leg_hw_disc: float = 0.0
@@ -147,9 +231,16 @@ static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: St
 		if String(m.get("room", "")) == "lab":
 			leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
 	var plat_hw_disc: float = float(OperationsSim.tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
-	var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0))
-	# 外部代工折扣下限锁在 0.68（高于自有工厂下限 0.54），确保后期自建工厂始终更具成本优势
-	mult = maxf(0.68, mult - leg_hw_disc - plat_hw_disc - cto_hw_disc)
+	var src_hw_disc: float = GlobalTradeSim.active_sourcing_discount(state, false)
+	var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0)) + (fab_override if fab_override >= 0.0 else IndustrySim.wonder_hw_discount(state))
+	var cur_hw_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("hw_cost_mult", 1.0))
+	var applied_hw_m: float = maxf(0.5, float(prod.get("hw_cost_mult_applied", 1.0)))
+	var hw_doc_ratio: float = cur_hw_m / applied_hw_m
+	var bld_disc: float = float(DomesticSimExt.building_synergy(state).get("outsource_disc", 0.0))
+	var mod_disc: float = 0.05 if bool(state.story_flags.get("v38_module_discount", false)) else 0.0
+	var sc_p: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(prod.get("category_id", -1)))
+	# 外部代工折扣下限锁在 0.68（高于自有工厂下限 0.50），再叠加 2018-2023 供应链自主大考成本压力
+	mult = maxf(0.68, (mult - leg_hw_disc - plat_hw_disc - src_hw_disc - cto_hw_disc - bld_disc - mod_disc) * hw_doc_ratio) * float(sc_p.get("cost_mult", 1.0))
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "foundry": f}
 
@@ -275,7 +366,7 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		# 按研发工程师人数限制月度 OEM 品控承载力（每名工程师把关 350*era_scale 台；1986 前早期最多月承接 2 单防首月滚雪球）
 		var qc_cap_per_eng: int = maxi(350, int(round(350.0 * EstateSim.era_factory_capacity_scale(state.year))))
 		var qc_total_cap: int = lab_cnt_f * qc_cap_per_eng
-		if state.factory_used_this_month + units > qc_total_cap:
+		if state.factory_used_this_month + odm_reserved_capacity(state) + units > qc_total_cap:
 			return {"ok": false, "msg": "当前研发室工程品控承载上限为 %d 台/月（%d 名工程师 × %d 台），请先增聘研发人员再扩接代工！" % [qc_total_cap, lab_cnt_f, qc_cap_per_eng]}
 		var cur_oem_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("oem_profit_mult", 1.0))
 		var applied_oem_m: float = maxf(0.1, float(c.get("oem_mult_applied", 1.0)))
@@ -340,7 +431,10 @@ static func produce_own_hardware(state: GameState, prod_id: int, qty: int) -> Di
 			continue
 		if String(p.get("kind", "software")) != "hardware":
 			return {"ok": false, "msg": "【%s】属于软件产品，请在【卖场】直接压盘分发，无需占用硬件工厂产线。" % String(p.get("name", ""))}
-		if total_cap > 0 and avail < qty:
-			return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台），可调小批量或扩建工厂。" % [qty, avail]}
+		var sc_cap: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(p.get("category_id", -1)))
+		var eff_avail: int = int(round(float(avail) * float(sc_cap.get("cap_mult", 1.0))))
+		if total_cap > 0 and eff_avail < qty:
+			var sc_note: String = "（2018-2023 供应链限产 %.0f%%，点亮「自主芯片/先进封装」可免疫）" % [float(sc_cap.get("cap_mult", 1.0)) * 100.0] if bool(sc_cap.get("active", false)) else ""
+			return {"ok": false, "msg": "本月自有工厂可用产能不足（需 %d / 剩 %d 台）%s，可调小批量或扩建工厂。" % [qty, eff_avail, sc_note]}
 		return OperationsSim.restock_own_product(state, prod_id, qty)
 	return {"ok": false, "msg": "未找到该自研产品。"}

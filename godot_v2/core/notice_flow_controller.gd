@@ -13,11 +13,14 @@ const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
 	"piracy_alert": "crisis",
 	"own_product_retired": "crisis",
 	"rival_price_war": "crisis",
+	"liquidity_forced_sale": "crisis",
+	"crisis_grace": "crisis",
 	"bankrupt": "crisis",
 	"rd_hurdle": "crisis",
 	"era_event": "era_event",
 	"npc_event": "npc_event",
 	"milestone_reached": "milestone",
+	"rival_overtaken_top": "milestone",
 	"era_quest_ready": "milestone",
 	"era_quest_done": "milestone",
 	"era_complete": "milestone",
@@ -121,6 +124,26 @@ static func classify_important_event(ev: Dictionary) -> Dictionary:
 			item["category_tag"] = "租金重估"
 			item["action_label"] = "查看地产总览 →"
 			item["action_panel"] = "estate"
+		"liquidity_forced_sale":
+			item["severity"] = "danger"
+			item["category_tag"] = "强制变卖"
+			item["action_label"] = "查看财务状况 →"
+			item["action_panel"] = "finance"
+		"crisis_grace":
+			item["severity"] = "gold"
+			item["category_tag"] = "应急纾困"
+			item["action_label"] = "查看财务状况 →"
+			item["action_panel"] = "finance"
+		"rival_overtaken_top":
+			item["severity"] = "gold"
+			item["category_tag"] = "登顶超越"
+			item["action_label"] = "查看商战排行 →"
+			item["action_panel"] = "rivalry"
+		"nw_ladder_up":
+			item["severity"] = "gold"
+			item["category_tag"] = "财富跃迁"
+			item["action_label"] = "查看总裁驾驶舱 →"
+			item["action_panel"] = "report"
 		"annual_award":
 			item["severity"] = "gold"
 			item["category_tag"] = "峰会大奖"
@@ -188,8 +211,48 @@ static func classify_important_event(ev: Dictionary) -> Dictionary:
 		"stock_ipo":
 			item["severity"] = "info"
 			item["category_tag"] = "新股上市"
-			item["action_label"] = "前往科创股市 →"
+			item["action_label"] = "前往证券股市 →"
 			item["action_panel"] = "stocks"
+		"domestic_tender_open":
+			item["severity"] = "gold"
+			item["category_tag"] = "政企集采"
+			item["action_label"] = "前往卖场投标 →"
+			item["action_panel"] = "market"
+			item["action_arg"] = 1
+		"expat_letter":
+			item["severity"] = "info"
+			item["category_tag"] = "硅谷来信"
+			item["action_label"] = "查看核心团队 →"
+			item["action_panel"] = "talent"
+			item["action_arg"] = 0
+		"short_rumor_t2", "short_rumor_t1", "short_second_strike", "short_war_defeat":
+			item["severity"] = "danger"
+			item["category_tag"] = "做空警报"
+			item["action_label"] = "前往反做空防线 →"
+			item["action_panel"] = "global_trade"
+			item["action_arg"] = 3
+		"offshore_ready", "vc_due_soon", "vc_due_resolved":
+			item["severity"] = "gold"
+			item["category_tag"] = "跨洋资本"
+			item["action_label"] = "查看硅谷与资本 →"
+			item["action_panel"] = "global_trade"
+			item["action_arg"] = 3
+		"wind_official":
+			item["severity"] = "info"
+			item["category_tag"] = "经贸风向"
+			item["action_label"] = "翻阅商报 →"
+			item["action_panel"] = "newspaper"
+		"npc_grey_market_pressure":
+			item["severity"] = "danger"
+			item["category_tag"] = "渠道竞争"
+			item["action_label"] = "查看卖场货架 →"
+			item["action_panel"] = "market"
+			item["action_arg"] = 0
+		"building_synergy_event":
+			item["severity"] = "gold"
+			item["category_tag"] = "楼宇协同"
+			item["action_label"] = "查看地产布局 →"
+			item["action_panel"] = "estate"
 		_:
 			return {}
 	return item
@@ -223,8 +286,8 @@ static func classify_monthly_gazette_priority(state: GameState, events: Array) -
 			continue
 		var ev: Dictionary = raw_ev as Dictionary
 		var et: String = String(ev.get("type", ""))
-		if hit_reason.is_empty() and HIGH_PRIORITY_GAZETTE_EVENTS.has(et):
-			hit_reason = String(HIGH_PRIORITY_GAZETTE_EVENTS[et])
+		if hit_reason.is_empty() and (HIGH_PRIORITY_GAZETTE_EVENTS.has(et) or (et == "nw_ladder_up" and bool(ev.get("major", false)))):
+			hit_reason = String(HIGH_PRIORITY_GAZETTE_EVENTS.get(et, "milestone"))
 		if et == "distributor_sales":
 			dist_amt += maxi(0, int(ev.get("amount", 0)))
 			dist_cnt += 1
@@ -282,4 +345,61 @@ static func classify_monthly_gazette_priority(state: GameState, events: Array) -
 		out["reason"] = "cash_alert"
 		return out
 
+	return out
+
+
+const V37_T1_MONTH_CAP: int = 2
+const V37_T4_MONTH_CAP: int = 1
+const V37_T4_RUN_CAP: int = 13
+
+
+static func apply_v37_notice_budget(state: GameState, events: Array) -> Dictionary:
+	# v3.7 T0–T4 防弹窗硬预算：单月 v3.7 T1 <= 2（超出合并为「本月另有 N 条贸易动态」），
+	# 单月 v3.7 T4 <= 1、整局 <= 13；在途突发(T2)/科技完工/成就/托管永不升 T4。
+	var out: Dictionary = {"t1_list": [], "t2_list": [], "t4_list": [], "merged_t1_extra": 0}
+	if state == null:
+		return out
+	var t1_raw: Array = []
+	var t2_raw: Array = []
+	var t4_raw: Array = []
+	var auto_on: bool = state.trade_autopilot_tier >= 1
+	for ev_v in events:
+		if not (ev_v is Dictionary):
+			continue
+		var ev: Dictionary = ev_v as Dictionary
+		var et: String = String(ev.get("type", ""))
+		var tier: int = int(ev.get("tier", 0))
+		if et in ["trade_notice", "tech_completed", "ach_hint_near"] or tier == 1:
+			if auto_on and et == "trade_notice" and not String(ev.get("title", "")).contains("突发"):
+				continue
+			t1_raw.append(ev)
+		elif et == "trade_incident" or tier == 2:
+			t2_raw.append(ev)
+		elif tier == 4:
+			t4_raw.append(ev)
+	if t1_raw.size() > V37_T1_MONTH_CAP:
+		var keep_n: int = maxi(0, V37_T1_MONTH_CAP - 1)
+		out["t1_list"] = t1_raw.slice(0, keep_n)
+		out["merged_t1_extra"] = t1_raw.size() - keep_n
+		(out["t1_list"] as Array).append({
+			"type": "trade_notice_merged", "tier": 1, "room": "sales",
+			"title": "贸易动态汇总",
+			"text": "本月另有 %d 条贸易动态，可在全球贸易面板查看。" % int(out["merged_t1_extra"]),
+		})
+	else:
+		out["t1_list"] = t1_raw
+	out["t2_list"] = t2_raw
+	var same_turn: bool = int(state.notice_budget_month.get("turn", -1)) == state.turn_index
+	var run_t4: int = int(state.notice_budget_month.get("run_t4_total", 0))
+	if not t4_raw.is_empty() and run_t4 < V37_T4_RUN_CAP:
+		out["t4_list"] = [t4_raw[0]]
+		if not same_turn:
+			run_t4 += 1
+	state.notice_budget_month = {
+		"turn": state.turn_index,
+		"t1_count": (out["t1_list"] as Array).size(),
+		"t2_count": t2_raw.size(),
+		"t4_count": (out["t4_list"] as Array).size(),
+		"run_t4_total": run_t4,
+	}
 	return out

@@ -1,7 +1,7 @@
 class_name GameState
 extends RefCounted
 
-const SAVE_VERSION: int = 3
+const SAVE_VERSION: int = 4
 const MIN_SAVE_VERSION: int = 3
 static var last_load_error: String = ""
 const RD_BONUS_CAP: float = 0.75
@@ -20,6 +20,13 @@ var rng_seed: int = 19840101
 var company_name: String = "华德科技公司"
 var protagonist_id: String = "speculator"
 var protagonist_title: String = "南下商海实业客"
+const FOUNDER_NAME_LIMIT := 12
+const FOUNDER_NAMES := {
+	"heir": "沈远航", "speculator": "陈立新", "tsinghua": "林知夏",
+	"researcher": "周明远", "comeback": "顾振华",
+}
+var founder_name: String = ""
+var founder_talent_id: String = ""
 
 var cash: int = 100000
 var debt: int = 0
@@ -76,6 +83,7 @@ var newspapers: Array = []
 var newspaper_unread: bool = false
 var inbox_messages: Array = []
 var next_inbox_id: int = 1
+var pending_tenant_offers: Array = []
 var oem_contracts: Array = []
 var factory_used_this_month: int = 0
 var outsource_used_this_month: int = 0
@@ -85,6 +93,7 @@ var outsource_used_by_foundry: Dictionary = {}
 var total_oem_profit: int = 0
 var last_debt_rep_year: int = 0
 var debt_cycle_peak: int = 0
+var serviced_principal: int = 0
 var spy_last_turn_by_op: Dictionary = {}
 var category_max_version: Dictionary = {}
 var history: Array = []
@@ -106,6 +115,7 @@ var spy_ops_done: int = 0
 var lawsuits_won: int = 0
 
 var pending_era_event: Dictionary = {}
+var deferred_era_ids: Array = []
 var triggered_event_ids: Dictionary = {}
 var unlocked_features: Dictionary = {}
 var achieved_milestones: Dictionary = {}
@@ -119,6 +129,7 @@ var total_premium_products: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
+var final_month_settled: bool = false
 var hof_recorded: bool = false
 # 提前退休可留下阶段战绩，但正式通关/破产必须能再写入一次最终结果。
 var hof_terminal_recorded: bool = false
@@ -127,6 +138,8 @@ var leased_rep_awarded: Dictionary = {}
 # Stage 3 (v2.3) 扩展：三部门设施、战略并购、卖场客流溢出统计
 var office_facilities: Dictionary = {"lab": 0, "sales": 0, "mgmt": 0}
 var acquired_rival_ids: Dictionary = {}
+var nemesis_ids: Array = []
+var defeated_nemesis_ids: Dictionary = {}
 var ma_deals_done: int = 0
 var last_store_overflow_pct: int = 0
 # 上月门店总负载（各产品 raw 销量 × 渠道 store_load_ratio 之和）与门店容量，
@@ -139,6 +152,7 @@ var auto_renew_agencies: bool = false
 var auto_restock_enabled: bool = false
 # v2.9 分级托管策略：0=全手动 / 1=自动补货 / 2=供销托管(补货+订单) / 3=全托管(补货+订单+续约+加薪稳忠)
 var auto_ops_mode: int = 0
+var protect_retail: bool = true
 # v3.0 运营自动驾驶扩展：智能公允调价（每月结算前自动按当季行情与竞争力校准售价）
 var auto_fair_pricing: bool = false
 # v3.0.1 决策反馈闭环：上月真实托管战报 + 本月战略拍板队列 + 上月拍板结果回执（均向后兼容 SAVE_VERSION=3 旧档）
@@ -160,6 +174,7 @@ var month_cash_open: int = 100000
 var month_ledger: Dictionary = {}
 # v2.6.3 双向代理商扩展：下游自研分销代理商网络 + 返利政策（0=标准10% / 1=重赏冲量16% / 2=严格控价6%）
 var distributors: Array = []
+var channel_race: Dictionary = {}
 var distributor_policy: int = 0
 var vendor_sales_history: Dictionary = {}
 # D8-a 扫档参数：第 3 栋起的年化持有率；默认 1.4%，随存档持久化防止自定义难度读档回退。
@@ -174,6 +189,8 @@ var hardcore_mode: bool = false
 var endless_mode: bool = false
 var hof_43y_recorded: bool = false
 var era_quest_progress: Dictionary = {}
+var contract_book: Dictionary = {}
+var guide_paused: bool = false
 var last_buyback_turn: int = -99
 var last_dividend_year: int = 0
 # v3.1 玩法深化：跨事件因果链标记、IPO 年度业绩指引与定增冷却、并购整合期、友商定向价格战、多周目挑战词条、主角专属目标
@@ -210,6 +227,115 @@ var ecosystem_devs: int = 0
 var ecosystem_revenue_total: int = 0
 var overseas_markets: Array = []
 var overseas_revenue_total: int = 0
+# P1 后期产业奇观与高管早会执行标记（旧档缺省 [] / {}）
+var wonders_built: Array = []
+var exec_brief_acted: Dictionary = {}
+var executive_office: Dictionary = {}
+# P2 老员工退休传帮带荣誉留档与师徒接班绑定（旧档缺省 [] / {}）
+var retired_legacy: Array = []
+var mentor_links: Dictionary = {}
+# v3.7 P0 经济底座与四档难度持久化字段（旧档缺省静默迁移）
+var npc_difficulty: String = "standard"
+var startup_rescue_loan_used: bool = false
+var tax_year_profit: int = 0
+var tax_loss_buckets: Array = []
+var ad_low_roi_months: int = 0
+var last_income_tax_info: Dictionary = {}
+# v3.7 全球贸易、18 节点科技树、工厂良率、硅谷双城、VC/做空战、成就进度缓存与通知预算
+var global_trade_nodes: Dictionary = {}
+var trade_export_license: String = ""
+var trade_batches: Array = []
+var trade_incidents: Array = []
+var trade_incident_cooldowns: Dictionary = {}
+var trade_sourcing_buffs: Dictionary = {}
+var trade_autopilot_tier: int = 0
+var trade_settled_batches: int = 0
+var trade_next_batch_id: int = 1
+var trade_pending_refunds: Array = []
+var trade_jpkr_quake_until: int = 0
+var trade_jpkr_alt_until: int = 0
+var trade_last_month_net: int = 0
+var trade_last_month_gross: int = 0
+var q4_overseas_best_ratio: float = 0.0
+var active_tech_projects: Array = []
+var factory_yield_level: int = 0
+var agency_leaps_done: Dictionary = {}
+var vendor_block_until: Dictionary = {}
+var grey_market_rd_boost: Dictionary = {}
+var active_city: String = "zgc"
+var sv_opened: bool = false
+var sv_open_mode: String = ""
+var sv_free_rent_until: int = 0
+var sv_blueprints: Array = []
+var sv_blueprints_done: int = 0
+var domestic_tender_offer: Dictionary = {}
+var domestic_tender_active: Dictionary = {}
+var sv_relay_launches: int = 0
+var sv_bubble_deals: int = 0
+var sv_bubble_dealt_ids: Dictionary = {}
+var active_tenders: Array = []
+var tender_wins_count: int = 0
+var tender_institute_bonus: int = 0
+var offshore_structure: bool = false
+var offshore_setup_until: int = 0
+var strategic_vc: Dictionary = {}
+var vc_rounds_done: int = 0
+var last_vc_round_turn: int = -99
+var last_vc_round_rev12: int = 0
+var listing_venue: String = ""
+var hk_secondary_listed: bool = false
+var inst_trust: int = 60
+var last_clean_audit_turn: int = -99
+var short_war: Dictionary = {}
+var short_wars_won: int = 0
+var short_wars_total: int = 0
+var last_short_war_end_turn: int = -99
+var insider_blackout_until: int = 0
+var buyback_reissue_lock_until: int = 0
+var ach_cache_score: int = 0
+var ach_cache_grade: String = "C"
+var ach_cache_pillars: int = 0
+var ach_hint_flags: Dictionary = {}
+var notice_budget_month: Dictionary = {}
+var wind_rumors: Array = []
+# v3.8.0 季度经营总纲、产品微迭代 SP、跨境 ODM 全球代工与战略成就追踪
+var strategic_mandate: String = "balanced"
+var mandate_locked_quarter: int = -1
+var mandate_non_default_quarters: int = 0
+var profitable_streak_months: int = 0
+var sp_releases_count: int = 0
+var global_odm_offers: Array = []
+var global_odm_active: Array = []
+var odm_contracts_completed: int = 0
+
+
+static func resolve_founder_name(raw: Variant, background: String) -> String:
+	var clean := String(raw).strip_escapes().strip_edges().left(FOUNDER_NAME_LIMIT).strip_edges() if raw is String else ""
+	return clean if not clean.is_empty() else String(FOUNDER_NAMES.get(background, "创始人"))
+
+
+# 旧档没有独立天赋字段。沿用原身世对应的一项加成，避免重复计算。
+static func resolve_founder_talent(talent_id: Variant, background: String) -> String:
+	return talent_id if talent_id is String and EstateSim.FOUNDER_TALENTS.has(talent_id) else background
+
+
+func grace_months_left() -> int:
+	return maxi(0, int(story_flags.get("comeback_interest_until", 0)) - turn_index)
+
+
+func debt_interest(principal: int = -1) -> int:
+	if grace_months_left() > 0 or int(story_flags.get("comeback_opening_waiver_until", 0)) > turn_index:
+		return 0
+	return roundi((debt if principal < 0 else principal) * debt_monthly_rate)
+
+
+func configure_founder(raw_name: Variant, talent_id: Variant) -> void:
+	founder_name = resolve_founder_name(raw_name, protagonist_id)
+	founder_talent_id = resolve_founder_talent(talent_id, protagonist_id)
+
+
+func founder_talent() -> Dictionary:
+	return EstateSim.protagonist_perk_info(founder_talent_id if not founder_talent_id.is_empty() else protagonist_id)
 
 
 static func new_month_ledger() -> Dictionary:
@@ -221,10 +347,12 @@ static func new_month_ledger() -> Dictionary:
 		# 单列一桶而非塞进 other_operating_rev —— 后者会被 stock_sim 拿去算 op_prof 推动股价，
 		# 混入费用会凭空抬高估值。
 		"operating_expense": 0,
+		"income_tax": 0,
 		# 偶发非经营损益（净额，可正可负）：诉讼获赔/赔款、间谍反获赔偿、年度峰会奖金、事件赞助等。
 		# 刻意不进 other_operating_rev（同上，会抬高估值），也不留在 other_cash_net 里当垃圾桶。
 		"non_operating": 0,
 		"inventory_purchase": 0,
+		"pilot_stock_transfer": 0,  # 从立项费用转入存货的非现金金额
 		"investing_in": 0,
 		"investing_out": 0,
 		"financing_in": 0,
@@ -303,7 +431,7 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 		var m_s: String = String(s.get("mode", "rent"))
 		if m_s == "owned" or m_s == "land_only" or m_s == "constructing":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {}) if data != null else {}
-			estate_v += EstateSim.site_market_value(lm, m_s, year)
+			estate_v += EstateSim.site_market_value(lm, m_s, year, month)
 	var inv_v: int = total_inventory_cost()
 	var gross_nw: int = cash - debt + stock_v + estate_v + inv_v
 	# 定向增发引入外部机构股权后，创始人真实净资产按剩余股比折算（未增发时 100% 不变）
@@ -456,7 +584,7 @@ func self_developed_product_count() -> int:
 	return maxi(cur_count, total_own_products_launched)
 
 
-func add_chronicle(tag: String, text: String) -> void:
+func add_chronicle(tag: String, text: String, send_to_inbox: bool = true) -> void:
 	var clean_t: String = text.strip_edges()
 	if clean_t.is_empty():
 		return
@@ -475,6 +603,8 @@ func add_chronicle(tag: String, text: String) -> void:
 		# 保留最早的 5 条开局/奠基里程碑，从倒数第 6 条位置裁剪，避免 43 年终局挤掉 1984 创业原点
 		var tail_keep: Array = chronicle.slice(chronicle.size() - 5)
 		chronicle = chronicle.slice(0, 55) + tail_keep
+	if not send_to_inbox:
+		return
 	var cat_in: String = "biz"
 	var sev_in: String = "info"
 	if tag.contains("名将") or tag.contains("挖角") or tag.contains("跳槽") or tag.contains("离职") or tag.contains("高管") or tag.contains("CTO") or tag.contains("COO") or tag.contains("CFO") or tag.contains("大度"):
@@ -621,6 +751,10 @@ func record_decision(kind: String, target: String, action: String, meta: Diction
 		pending_decisions.remove_at(0)
 
 
+func is_entering_endless() -> bool:
+	return endless_mode and final_month_settled and year == TurnEngine.scenario_end_year(self) and month == 12
+
+
 func date_string() -> String:
 	return "%d年%02d月" % [year, month]
 
@@ -684,6 +818,8 @@ func to_dict() -> Dictionary:
 		"company_name": company_name,
 		"protagonist_id": protagonist_id,
 		"protagonist_title": protagonist_title,
+		"founder_name": founder_name,
+		"founder_talent_id": founder_talent_id,
 		"cash": cash,
 		"debt": debt,
 		"debt_monthly_rate": debt_monthly_rate,
@@ -722,6 +858,7 @@ func to_dict() -> Dictionary:
 		"newspaper_unread": newspaper_unread,
 		"inbox_messages": inbox_messages.duplicate(true),
 		"next_inbox_id": next_inbox_id,
+		"pending_tenant_offers": pending_tenant_offers.duplicate(true),
 		"oem_contracts": oem_contracts.duplicate(true),
 		"factory_used_this_month": factory_used_this_month,
 		"outsource_used_this_month": outsource_used_this_month,
@@ -729,6 +866,7 @@ func to_dict() -> Dictionary:
 		"total_oem_profit": total_oem_profit,
 		"last_debt_rep_year": last_debt_rep_year,
 		"debt_cycle_peak": debt_cycle_peak,
+		"serviced_principal": serviced_principal,
 		"spy_last_turn_by_op": spy_last_turn_by_op.duplicate(true),
 		"category_max_version": category_max_version.duplicate(true),
 		"history": history.duplicate(true),
@@ -746,6 +884,7 @@ func to_dict() -> Dictionary:
 		"spy_ops_done": spy_ops_done,
 		"lawsuits_won": lawsuits_won,
 		"pending_era_event": pending_era_event.duplicate(true),
+		"deferred_era_ids": deferred_era_ids.duplicate(),
 		"triggered_event_ids": triggered_event_ids.duplicate(true),
 		"unlocked_features": unlocked_features.duplicate(true),
 		"achieved_milestones": achieved_milestones.duplicate(true),
@@ -758,11 +897,14 @@ func to_dict() -> Dictionary:
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
+		"final_month_settled": final_month_settled,
 		"hof_recorded": hof_recorded,
 		"hof_terminal_recorded": hof_terminal_recorded,
 		"leased_rep_awarded": leased_rep_awarded.duplicate(true),
 		"office_facilities": office_facilities.duplicate(true),
 		"acquired_rival_ids": acquired_rival_ids.duplicate(true),
+		"nemesis_ids": nemesis_ids.duplicate(true),
+		"defeated_nemesis_ids": defeated_nemesis_ids.duplicate(true),
 		"ma_deals_done": ma_deals_done,
 		"last_store_overflow_pct": last_store_overflow_pct,
 		"last_store_load": last_store_load,
@@ -770,6 +912,7 @@ func to_dict() -> Dictionary:
 		"auto_renew_agencies": auto_renew_agencies,
 		"auto_restock_enabled": auto_restock_enabled,
 		"auto_ops_mode": auto_ops_mode,
+		"protect_retail": protect_retail,
 		"auto_fair_pricing": auto_fair_pricing,
 		"last_auto_ops_report": last_auto_ops_report.duplicate(true),
 		"pending_decisions": pending_decisions.duplicate(true),
@@ -786,6 +929,7 @@ func to_dict() -> Dictionary:
 		"month_cash_open": month_cash_open,
 		"month_ledger": month_ledger.duplicate(true),
 		"distributors": distributors.duplicate(true),
+		"channel_race": channel_race.duplicate(true),
 		"distributor_policy": distributor_policy,
 		"vendor_sales_history": vendor_sales_history.duplicate(true),
 		"holding_high_annual_rate": holding_high_annual_rate,
@@ -796,6 +940,8 @@ func to_dict() -> Dictionary:
 		"endless_mode": endless_mode,
 		"hof_43y_recorded": hof_43y_recorded,
 		"era_quest_progress": era_quest_progress.duplicate(true),
+		"contract_book": contract_book.duplicate(true),
+		"guide_paused": guide_paused,
 		"last_buyback_turn": last_buyback_turn,
 		"last_dividend_year": last_dividend_year,
 		"story_flags": story_flags.duplicate(true),
@@ -826,6 +972,81 @@ func to_dict() -> Dictionary:
 		"ecosystem_revenue_total": ecosystem_revenue_total,
 		"overseas_markets": overseas_markets.duplicate(),
 		"overseas_revenue_total": overseas_revenue_total,
+		"wonders_built": wonders_built.duplicate(),
+		"exec_brief_acted": exec_brief_acted.duplicate(true),
+		"executive_office": executive_office.duplicate(true),
+		"retired_legacy": retired_legacy.duplicate(true),
+		"mentor_links": mentor_links.duplicate(true),
+		"npc_difficulty": npc_difficulty,
+		"startup_rescue_loan_used": startup_rescue_loan_used,
+		"tax_year_profit": tax_year_profit,
+		"tax_loss_buckets": tax_loss_buckets.duplicate(true),
+		"ad_low_roi_months": ad_low_roi_months,
+		"last_income_tax_info": last_income_tax_info.duplicate(true),
+		"global_trade_nodes": global_trade_nodes.duplicate(true),
+		"trade_export_license": trade_export_license,
+		"trade_batches": trade_batches.duplicate(true),
+		"trade_incidents": trade_incidents.duplicate(true),
+		"trade_incident_cooldowns": trade_incident_cooldowns.duplicate(true),
+		"trade_sourcing_buffs": trade_sourcing_buffs.duplicate(true),
+		"trade_autopilot_tier": trade_autopilot_tier,
+		"trade_settled_batches": trade_settled_batches,
+		"trade_next_batch_id": trade_next_batch_id,
+		"trade_pending_refunds": trade_pending_refunds.duplicate(true),
+		"trade_jpkr_quake_until": trade_jpkr_quake_until,
+		"trade_jpkr_alt_until": trade_jpkr_alt_until,
+		"trade_last_month_net": trade_last_month_net,
+		"trade_last_month_gross": trade_last_month_gross,
+		"q4_overseas_best_ratio": q4_overseas_best_ratio,
+		"active_tech_projects": active_tech_projects.duplicate(true),
+		"factory_yield_level": factory_yield_level,
+		"agency_leaps_done": agency_leaps_done.duplicate(true),
+		"vendor_block_until": vendor_block_until.duplicate(true),
+		"grey_market_rd_boost": grey_market_rd_boost.duplicate(true),
+		"active_city": active_city,
+		"sv_opened": sv_opened,
+		"sv_open_mode": sv_open_mode,
+		"sv_free_rent_until": sv_free_rent_until,
+		"sv_blueprints": sv_blueprints.duplicate(true),
+		"sv_blueprints_done": sv_blueprints_done,
+		"domestic_tender_offer": domestic_tender_offer.duplicate(true),
+		"domestic_tender_active": domestic_tender_active.duplicate(true),
+		"sv_relay_launches": sv_relay_launches,
+		"sv_bubble_deals": sv_bubble_deals,
+		"sv_bubble_dealt_ids": sv_bubble_dealt_ids.duplicate(true),
+		"active_tenders": active_tenders.duplicate(true),
+		"tender_wins_count": tender_wins_count,
+		"tender_institute_bonus": tender_institute_bonus,
+		"offshore_structure": offshore_structure,
+		"offshore_setup_until": offshore_setup_until,
+		"strategic_vc": strategic_vc.duplicate(true),
+		"vc_rounds_done": vc_rounds_done,
+		"last_vc_round_turn": last_vc_round_turn,
+		"last_vc_round_rev12": last_vc_round_rev12,
+		"listing_venue": listing_venue,
+		"hk_secondary_listed": hk_secondary_listed,
+		"inst_trust": inst_trust,
+		"last_clean_audit_turn": last_clean_audit_turn,
+		"short_war": short_war.duplicate(true),
+		"short_wars_won": short_wars_won,
+		"short_wars_total": short_wars_total,
+		"last_short_war_end_turn": last_short_war_end_turn,
+		"insider_blackout_until": insider_blackout_until,
+		"buyback_reissue_lock_until": buyback_reissue_lock_until,
+		"ach_cache_score": ach_cache_score,
+		"ach_cache_grade": ach_cache_grade,
+		"ach_cache_pillars": ach_cache_pillars,
+		"ach_hint_flags": ach_hint_flags.duplicate(true),
+		"notice_budget_month": notice_budget_month.duplicate(true),
+		"wind_rumors": wind_rumors.duplicate(true),
+		"strategic_mandate": strategic_mandate,
+		"mandate_locked_quarter": mandate_locked_quarter,
+		"mandate_non_default_quarters": mandate_non_default_quarters,
+		"profitable_streak_months": profitable_streak_months,
+		"sp_releases_count": sp_releases_count,
+		"global_odm_offers": global_odm_offers.duplicate(true),
+		"global_odm_active": global_odm_active.duplicate(true),
+		"odm_contracts_completed": odm_contracts_completed,
 	}
 
 
@@ -851,10 +1072,22 @@ static func _dup_record_array(d: Dictionary, key: String) -> Array:
 
 
 static func _safe_int(value: Variant, fallback: int, low: int, high: int) -> int:
-	if not (value is int or value is float or value is String):
-		return fallback
-	var number: int = int(value)
-	return clampi(number, low, high)
+	if value is int:
+		return clampi(int(value), low, high)
+	if value is float:
+		var f: float = float(value)
+		if is_nan(f) or is_inf(f):
+			return fallback
+		return clampi(int(f), low, high)
+	if value is String:
+		var sv: String = String(value).strip_edges()
+		if sv.is_valid_int():
+			return clampi(int(sv), low, high)
+		if sv.is_valid_float():
+			var fv: float = float(sv)
+			if not is_nan(fv) and not is_inf(fv):
+				return clampi(int(fv), low, high)
+	return fallback
 
 
 static func _safe_float(value: Variant, fallback: float, low: float, high: float) -> float:
@@ -864,6 +1097,18 @@ static func _safe_float(value: Variant, fallback: float, low: float, high: float
 	if is_nan(number) or is_inf(number):
 		return fallback
 	return clampf(number, low, high)
+
+
+static func _migrate_summary_date(rec: Dictionary, terminal: bool) -> void:
+	if rec.has("settled_year") or not rec.has_all(["turn", "date"]):
+		return
+	var turn := _safe_int(rec.turn, 0, 0, 1000000)
+	if not terminal:
+		turn = maxi(0, turn - 1)
+	var settled_year := 1984 + floori(float(turn) / 12.0)
+	rec["settled_year"] = settled_year
+	rec["turn"] = turn
+	rec["date"] = "%d年%02d月" % [settled_year, turn % 12 + 1]
 
 
 static func from_dict(d: Dictionary) -> GameState:
@@ -876,6 +1121,9 @@ static func from_dict(d: Dictionary) -> GameState:
 		last_load_error = "该存档来自更新版本（v%d），当前 v%d 无法读取。" % [sv, SAVE_VERSION]
 		push_warning("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
 		return null
+	if not d.has_all(["year", "month"]):
+		last_load_error = "存档缺少游戏日期。"
+		return null
 	var st: GameState = GameState.new()
 	st.year = _safe_int(d.get("year", 1984), 1984, 1984, 9999)
 	st.month = _safe_int(d.get("month", 1), 1, 1, 12)
@@ -884,6 +1132,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.company_name = String(d.get("company_name", "华德科技公司"))
 	st.protagonist_id = String(d.get("protagonist_id", "speculator"))
 	st.protagonist_title = String(d.get("protagonist_title", "南下商海实业客"))
+	st.configure_founder(d.get("founder_name"), d.get("founder_talent_id"))
 	st.cash = _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000)
 	st.debt = _safe_int(d.get("debt", 0), 0, 0, 1000000000000000)
 	st.debt_monthly_rate = _safe_float(d.get("debt_monthly_rate", 0.0), 0.0, 0.0, 1.0)
@@ -902,7 +1151,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.temp_sales_months = raw_boost_months
 	st.temp_sales_penalty = _safe_float(d.get("temp_sales_penalty", 0.0), 0.0, -1.0, 0.0)
 	st.temp_sales_penalty_months = _safe_int(d.get("temp_sales_penalty_months", 0), 0, 0, 120)
-	if st.temp_sales_penalty <= 0.0 and raw_boost < 0.0:
+	if st.temp_sales_penalty == 0.0 and raw_boost < 0.0:
 		# 旧档迁移：负向惩罚原本与正向增益共用一个槽
 		st.temp_sales_penalty = raw_boost
 		st.temp_sales_penalty_months = raw_boost_months
@@ -936,8 +1185,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.inbox_messages = _dup_record_array(d, "inbox_messages")
 	var max_inb_id: int = 0
 	for im_r in st.inbox_messages:
-		max_inb_id = maxi(max_inb_id, int((im_r as Dictionary).get("id", 0)))
+		max_inb_id = maxi(max_inb_id, _safe_int((im_r as Dictionary).get("id", 0), 0, 0, 100000000))
 	st.next_inbox_id = maxi(max_inb_id + 1, _safe_int(d.get("next_inbox_id", 1), 1, 1, 100000000))
+	st.pending_tenant_offers = _dup_record_array(d, "pending_tenant_offers")
 	st.oem_contracts = _dup_record_array(d, "oem_contracts")
 	st.factory_used_this_month = _safe_int(d.get("factory_used_this_month", 0), 0, 0, 1000000000)
 	st.outsource_used_this_month = _safe_int(d.get("outsource_used_this_month", 0), 0, 0, 1000000000)
@@ -947,6 +1197,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.total_oem_profit = _safe_int(d.get("total_oem_profit", 0), 0, 0, 1000000000000000)
 	st.last_debt_rep_year = _safe_int(d.get("last_debt_rep_year", 0), 0, 0, 9999)
 	st.debt_cycle_peak = maxi(st.debt, _safe_int(d.get("debt_cycle_peak", st.debt), st.debt, 0, 1000000000000000))
+	st.serviced_principal = _safe_int(d.get("serviced_principal", 0), 0, 0, st.debt_cycle_peak) if st.debt > 0 else 0
 	st.spy_last_turn_by_op = _dup_dict(d, "spy_last_turn_by_op")
 	st.category_max_version = _dup_dict(d, "category_max_version")
 	st.history = _dup_record_array(d, "history")
@@ -964,6 +1215,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.spy_ops_done = _safe_int(d.get("spy_ops_done", 0), 0, 0, 1000000)
 	st.lawsuits_won = _safe_int(d.get("lawsuits_won", 0), 0, 0, 1000000)
 	st.pending_era_event = _dup_dict(d, "pending_era_event")
+	st.deferred_era_ids = _dup_arr(d, "deferred_era_ids")
 	st.triggered_event_ids = _dup_dict(d, "triggered_event_ids")
 	st.unlocked_features = _dup_dict(d, "unlocked_features")
 	st.achieved_milestones = _dup_dict(d, "achieved_milestones")
@@ -984,32 +1236,53 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.peak_net_worth = _safe_int(d.get("peak_net_worth", st.cash), st.cash, -1000000000000000, 1000000000000000)
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))
+	st.scenario_id = String(d.get("scenario_id", "1984"))
+	st.start_year = _safe_int(d.get("start_year", 1984), 1984, 1984, 9999)
+	# 旧档也可能在点击无尽按钮之后、首次推进之前存盘。
+	var legacy_resume := st.year == TurnEngine.scenario_end_year(st) and st.month == 12 and bool(d.get("endless_mode", false)) and bool(d.get("hof_terminal_recorded", false))
+	st.final_month_settled = bool(d.get("final_month_settled", st.completed_43_years or legacy_resume))
+	# 旧档的普通月报写入了下一月的日期和回合。终局回拨和破产停表时日期本来就正确。
+	for i in range(st.history.size()):
+		var rec: Dictionary = st.history[i]
+		var terminal: bool = i == st.history.size() - 1 and (st.bankrupt or st.final_month_settled)
+		_migrate_summary_date(rec, terminal)
+	_migrate_summary_date(st.last_month_summary, st.bankrupt or st.final_month_settled)
 	st.hof_recorded = bool(d.get("hof_recorded", false))
 	st.hof_terminal_recorded = bool(d.get("hof_terminal_recorded", st.hof_recorded and (st.bankrupt or st.completed_43_years)))
 	st.leased_rep_awarded = _dup_dict(d, "leased_rep_awarded")
 	if st.leased_rep_awarded.is_empty():
 		for os_l in st.owned_sites:
-			var lid_l: int = int((os_l as Dictionary).get("landmark_id", -1))
+			var lid_l: int = _safe_int((os_l as Dictionary).get("landmark_id", -1), -1, -1, 1000000)
 			if lid_l >= 0:
 				st.leased_rep_awarded[str(lid_l)] = true
 	var fac_raw: Variant = d.get("office_facilities", {"lab": 0, "sales": 0, "mgmt": 0})
 	if fac_raw is Dictionary:
 		var fd: Dictionary = fac_raw as Dictionary
 		st.office_facilities = {
-			"lab": clampi(int(fd.get("lab", 0)), 0, 3),
-			"sales": clampi(int(fd.get("sales", 0)), 0, 6),
-			"mgmt": clampi(int(fd.get("mgmt", 0)), 0, 3),
+			"lab": _safe_int(fd.get("lab", 0), 0, 0, 3),
+			"sales": _safe_int(fd.get("sales", 0), 0, 0, 6),
+			"mgmt": _safe_int(fd.get("mgmt", 0), 0, 0, 3),
 		}
 	else:
 		st.office_facilities = {"lab": 0, "sales": 0, "mgmt": 0}
 	var acq_raw: Variant = d.get("acquired_rival_ids", {})
 	st.acquired_rival_ids = (acq_raw as Dictionary).duplicate(true) if acq_raw is Dictionary else {}
+	var nem_raw: Variant = d.get("nemesis_ids", [])
+	st.nemesis_ids = []
+	if nem_raw is Array:
+		for nid_v in (nem_raw as Array):
+			var nid_i: int = _safe_int(nid_v, -1, -1, 1000000000)
+			if nid_i >= 0:
+				st.nemesis_ids.append(nid_i)
+	var dnem_raw: Variant = d.get("defeated_nemesis_ids", {})
+	st.defeated_nemesis_ids = (dnem_raw as Dictionary).duplicate(true) if dnem_raw is Dictionary else {}
 	st.ma_deals_done = _safe_int(d.get("ma_deals_done", 0), 0, 0, 1000000)
 	st.last_store_overflow_pct = _safe_int(d.get("last_store_overflow_pct", 0), 0, 0, 999)
 	st.last_store_load = _safe_int(d.get("last_store_load", 0), 0, 0, 1000000000)
 	st.last_store_cap = _safe_int(d.get("last_store_cap", 0), 0, 0, 1000000000)
 	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
 	st.auto_restock_enabled = bool(d.get("auto_restock_enabled", false))
+	st.protect_retail = bool(d.get("protect_retail", true))
 	if d.has("auto_ops_mode"):
 		st.auto_ops_mode = _safe_int(d.get("auto_ops_mode", 0), 0, 0, 3)
 	else:
@@ -1038,6 +1311,7 @@ static func from_dict(d: Dictionary) -> GameState:
 			ml_merged[String(k)] = _safe_int((ml_raw as Dictionary)[k], 0, -1000000000000000, 1000000000000000)
 	st.month_ledger = ml_merged
 	st.distributors = _dup_record_array(d, "distributors")
+	st.channel_race = _dup_dict(d, "channel_race")
 	st.distributor_policy = _safe_int(d.get("distributor_policy", 0), 0, 0, 2)
 	st.vendor_sales_history = _dup_dict(d, "vendor_sales_history")
 	st.holding_high_annual_rate = _safe_float(d.get("holding_high_annual_rate", 0.014), 0.014, 0.0, 0.50)
@@ -1046,8 +1320,6 @@ static func from_dict(d: Dictionary) -> GameState:
 		var os_d: Dictionary = os_eo as Dictionary
 		if String(os_d.get("mode", "")) == "owned":
 			st.record_owned_landmark(int(os_d.get("landmark_id", -1)))
-	st.scenario_id = String(d.get("scenario_id", "1984"))
-	st.start_year = _safe_int(d.get("start_year", 1984), 1984, 1984, 9999)
 	st.hardcore_mode = bool(d.get("hardcore_mode", false))
 	st.endless_mode = bool(d.get("endless_mode", false))
 	# 旧存档没有 hof_43y_recorded 字段时按 false 处理：该字段语义是「已进入 2027 无尽里程碑」
@@ -1116,10 +1388,128 @@ static func from_dict(d: Dictionary) -> GameState:
 	var clean_ov: Array = []
 	for ov_v in raw_ov:
 		var ov_id: String = String(ov_v)
-		if ov_id in ["sea", "eu", "na"] and not clean_ov.has(ov_id):
+		if ov_id in ["hk_sz", "jp_kr_tw", "sea", "latam_me", "eu", "na"] and not clean_ov.has(ov_id):
 			clean_ov.append(ov_id)
 	st.overseas_markets = clean_ov
 	st.overseas_revenue_total = _safe_int(d.get("overseas_revenue_total", 0), 0, 0, 1000000000000000)
+	var raw_wd: Array = _dup_arr(d, "wonders_built")
+	var clean_wd: Array = []
+	for wd_v in raw_wd:
+		var wid: String = String(wd_v)
+		if wid in ["chip_fab", "ai_compute", "global_hq"] and not clean_wd.has(wid):
+			clean_wd.append(wid)
+	st.wonders_built = clean_wd
+	st.exec_brief_acted = _dup_dict(d, "exec_brief_acted")
+	st.executive_office = _dup_dict(d, "executive_office")
+	st.retired_legacy = _dup_record_array(d, "retired_legacy")
+	var raw_ml: Dictionary = _dup_dict(d, "mentor_links")
+	var clean_ml: Dictionary = {}
+	var staff_id_set: Dictionary = {}
+	for sm_v in st.staff:
+		staff_id_set[int((sm_v as Dictionary).get("id", -1))] = true
+	for mk in raw_ml.keys():
+		var m_id: int = int(str(mk)) if str(mk).is_valid_int() else -1
+		var a_id: int = _safe_int(raw_ml.get(mk, -1), -1, -1, 1000000000)
+		if m_id >= 0 and a_id >= 0 and m_id != a_id and staff_id_set.has(m_id) and staff_id_set.has(a_id):
+			clean_ml[str(m_id)] = a_id
+	st.mentor_links = clean_ml
+	var raw_diff: String = String(d.get("npc_difficulty", ""))
+	if raw_diff in ["easy", "standard", "challenge", "hardcore"]:
+		st.npc_difficulty = raw_diff
+	else:
+		st.npc_difficulty = "hardcore" if st.hardcore_mode else "standard"
+	st.startup_rescue_loan_used = bool(d.get("startup_rescue_loan_used", false))
+	st.tax_year_profit = _safe_int(d.get("tax_year_profit", 0), 0, -1000000000000000, 1000000000000000)
+	st.tax_loss_buckets = _dup_record_array(d, "tax_loss_buckets")
+	st.ad_low_roi_months = _safe_int(d.get("ad_low_roi_months", 0), 0, 0, 1000)
+	st.last_income_tax_info = _dup_dict(d, "last_income_tax_info")
+	st.global_trade_nodes = _dup_dict(d, "global_trade_nodes")
+	st.trade_export_license = String(d.get("trade_export_license", ""))
+	st.trade_batches = _dup_record_array(d, "trade_batches")
+	st.trade_incidents = _dup_record_array(d, "trade_incidents")
+	st.trade_incident_cooldowns = _dup_dict(d, "trade_incident_cooldowns")
+	st.trade_sourcing_buffs = _dup_dict(d, "trade_sourcing_buffs")
+	st.trade_autopilot_tier = _safe_int(d.get("trade_autopilot_tier", 0), 0, 0, 2)
+	st.trade_settled_batches = _safe_int(d.get("trade_settled_batches", 0), 0, 0, 1000000)
+	st.trade_next_batch_id = _safe_int(d.get("trade_next_batch_id", 1), 1, 1, 100000000)
+	st.trade_pending_refunds = _dup_record_array(d, "trade_pending_refunds")
+	st.trade_jpkr_quake_until = _safe_int(d.get("trade_jpkr_quake_until", 0), 0, 0, 1000000)
+	st.trade_jpkr_alt_until = _safe_int(d.get("trade_jpkr_alt_until", 0), 0, 0, 1000000)
+	st.trade_last_month_net = _safe_int(d.get("trade_last_month_net", 0), 0, -1000000000000, 1000000000000)
+	st.trade_last_month_gross = _safe_int(d.get("trade_last_month_gross", 0), 0, 0, 1000000000000)
+	st.q4_overseas_best_ratio = _safe_float(d.get("q4_overseas_best_ratio", 0.0), 0.0, 0.0, 10.0)
+	st.active_tech_projects = _dup_record_array(d, "active_tech_projects")
+	st.factory_yield_level = _safe_int(d.get("factory_yield_level", 0), 0, 0, 3)
+	st.agency_leaps_done = _dup_dict(d, "agency_leaps_done")
+	st.vendor_block_until = _dup_dict(d, "vendor_block_until")
+	st.grey_market_rd_boost = _dup_dict(d, "grey_market_rd_boost")
+	var raw_city: String = String(d.get("active_city", "zgc"))
+	st.active_city = raw_city if raw_city in ["zgc", "sv"] else "zgc"
+	st.sv_opened = bool(d.get("sv_opened", false))
+	st.sv_open_mode = String(d.get("sv_open_mode", ""))
+	st.sv_free_rent_until = _safe_int(d.get("sv_free_rent_until", 0), 0, 0, 1000000)
+	st.sv_blueprints = _dup_record_array(d, "sv_blueprints")
+	st.sv_blueprints_done = _safe_int(d.get("sv_blueprints_done", 0), 0, 0, 10000)
+	var dto_v: Variant = d.get("domestic_tender_offer", {})
+	st.domestic_tender_offer = (dto_v as Dictionary).duplicate(true) if dto_v is Dictionary else {}
+	var dta_v: Variant = d.get("domestic_tender_active", {})
+	st.domestic_tender_active = (dta_v as Dictionary).duplicate(true) if dta_v is Dictionary else {}
+	st.sv_relay_launches = _safe_int(d.get("sv_relay_launches", 0), 0, 0, 10000)
+	st.sv_bubble_deals = _safe_int(d.get("sv_bubble_deals", 0), 0, 0, 1000)
+	st.sv_bubble_dealt_ids = _dup_dict(d, "sv_bubble_dealt_ids")
+	st.active_tenders = _dup_record_array(d, "active_tenders")
+	st.tender_wins_count = _safe_int(d.get("tender_wins_count", 0), 0, 0, 10000)
+	st.tender_institute_bonus = _safe_int(d.get("tender_institute_bonus", 0), 0, 0, 20)
+	st.offshore_structure = bool(d.get("offshore_structure", false))
+	st.offshore_setup_until = _safe_int(d.get("offshore_setup_until", 0), 0, 0, 1000000)
+	st.strategic_vc = _dup_dict(d, "strategic_vc")
+	st.vc_rounds_done = _safe_int(d.get("vc_rounds_done", 0), 0, 0, 20)
+	st.last_vc_round_turn = _safe_int(d.get("last_vc_round_turn", -99), -99, -99, 1000000)
+	st.last_vc_round_rev12 = _safe_int(d.get("last_vc_round_rev12", 0), 0, 0, 1000000000000000)
+	var raw_lv: String = String(d.get("listing_venue", ""))
+	st.listing_venue = raw_lv if raw_lv in ["zgc", "na", "dual", "privatized"] else ("zgc" if st.ipo_completed else "")
+	st.hk_secondary_listed = bool(d.get("hk_secondary_listed", false))
+	st.inst_trust = _safe_int(d.get("inst_trust", 60), 60, 0, 100)
+	st.last_clean_audit_turn = _safe_int(d.get("last_clean_audit_turn", -99), -99, -99, 1000000)
+	st.short_war = _dup_dict(d, "short_war")
+	st.short_wars_won = _safe_int(d.get("short_wars_won", 0), 0, 0, 100)
+	st.short_wars_total = _safe_int(d.get("short_wars_total", 0), 0, 0, 100)
+	st.last_short_war_end_turn = _safe_int(d.get("last_short_war_end_turn", -99), -99, -99, 1000000)
+	st.insider_blackout_until = _safe_int(d.get("insider_blackout_until", 0), 0, 0, 1000000)
+	st.buyback_reissue_lock_until = _safe_int(d.get("buyback_reissue_lock_until", 0), 0, 0, 1000000)
+	st.ach_cache_score = _safe_int(d.get("ach_cache_score", 0), 0, 0, 200)
+	st.ach_cache_grade = String(d.get("ach_cache_grade", "C"))
+	st.ach_cache_pillars = _safe_int(d.get("ach_cache_pillars", 0), 0, 0, 10)
+	st.ach_hint_flags = _dup_dict(d, "ach_hint_flags")
+	st.notice_budget_month = _dup_dict(d, "notice_budget_month")
+	st.wind_rumors = _dup_record_array(d, "wind_rumors")
+	var raw_mandate: String = String(d.get("strategic_mandate", "balanced"))
+	st.strategic_mandate = raw_mandate if raw_mandate in ["balanced", "cash_discipline", "rd_surge", "global_blitz", "capital_steward"] else "balanced"
+	st.mandate_locked_quarter = _safe_int(d.get("mandate_locked_quarter", -1), -1, -1, 10000000)
+	st.mandate_non_default_quarters = _safe_int(d.get("mandate_non_default_quarters", 0), 0, 0, 1000000)
+	st.profitable_streak_months = _safe_int(d.get("profitable_streak_months", 0), 0, 0, 1000000)
+	st.sp_releases_count = _safe_int(d.get("sp_releases_count", 0), 0, 0, 1000000)
+	st.global_odm_offers = _dup_record_array(d, "global_odm_offers")
+	st.global_odm_active = _dup_record_array(d, "global_odm_active")
+	st.odm_contracts_completed = _safe_int(d.get("odm_contracts_completed", 0), 0, 0, 1000000)
+	for op_v in st.own_products:
+		var op_d: Dictionary = op_v as Dictionary
+		if bool(op_d.get("sp_patched", false)) and int(op_d.get("sp_count", 0)) == 0:
+			op_d["sp_count"] = 1
+			op_d["sp_life_bonus"] = 0
+		else:
+			op_d["sp_life_bonus"] = clampi(int(op_d.get("sp_life_bonus", 0)), 0, 12)
+		if not op_d.has("sv_joint_signed"):
+			op_d["sv_joint_signed"] = false
+	st.guide_paused = d.get("guide_paused") is bool and bool(d.guide_paused)
+	TradeContracts.restore(st, _dup_dict(d, "contract_book"))
+	if sv < 4:
+		GlobalTradeSim.ensure_nodes(st)
+		var ym_mig: int = st.year * 100 + st.month
+		if st.year >= 1994 and st.trade_export_license.is_empty():
+			st.trade_export_license = "self" if ym_mig >= 200407 else "proxy"
+		if ym_mig >= 199807 and not st.story_flags.has("anti_smuggling_1998"):
+			st.story_flags["anti_smuggling_1998"] = true
 	return st
 
 
@@ -1135,7 +1525,7 @@ static func _atomic_replace_file(tmp_path: String, dst_path: String) -> bool:
 		if DirAccess.rename_absolute(abs_dst, abs_old) != OK:
 			return false
 	if DirAccess.rename_absolute(abs_tmp, abs_dst) == OK:
-		if had_dst and FileAccess.file_exists(old_path):
+		if FileAccess.file_exists(old_path):
 			DirAccess.remove_absolute(abs_old)
 		return true
 	# 回滚保护：若临时文件改名失败，立刻恢复旧档确保绝不丢档
@@ -1161,18 +1551,10 @@ static func _write_bytes_atomic(path: String, bytes: PackedByteArray) -> bool:
 		return false
 	if _atomic_replace_file(tmp_path, path):
 		return true
-	# 兼容兜底：跨区无法重命名时保留旧档直至直接写入确认成功
-	var f2: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if f2 == null:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
-		return false
-	f2.store_buffer(bytes)
-	f2.flush()
-	var err2: Error = f2.get_error()
-	var len2: int = f2.get_length()
-	f2.close()
+	# 临时文件和目标文件在同一目录。改名失败时绝不能以 WRITE 截断原档。
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
-	return err2 == OK and len2 == bytes.size()
+	return false
+
 
 
 func save_to_file(path: String) -> bool:
@@ -1183,65 +1565,85 @@ func save_to_file(path: String) -> bool:
 	return _write_bytes_atomic(path, text.to_utf8_buffer())
 
 
-func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = AUTOSAVE_BACKUP_PATH, rotate_backup: bool = true) -> bool:
-	if rotate_backup and not backup_path.is_empty() and FileAccess.file_exists(primary_path):
-		var prev_bytes: PackedByteArray = FileAccess.get_file_as_bytes(primary_path)
-		if prev_bytes.size() > 16:
-			# 轮转前校验旧主档 JSON 合法性，防止已损坏主档覆盖最后一份完好备份
-			var check_json: JSON = JSON.new()
-			if check_json.parse(prev_bytes.get_string_from_utf8()) == OK and check_json.data is Dictionary:
-				var check_state: GameState = GameState.from_dict(check_json.data as Dictionary)
-				if check_state != null:
-					_write_bytes_atomic(backup_path, prev_bytes)
-	return save_to_file(primary_path)
-
-
-static func load_from_file(path: String) -> GameState:
-	last_load_error = ""
-	if not FileAccess.file_exists(path):
-		last_load_error = "存档文件不存在。"
-		return null
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		last_load_error = "无法打开存档文件。"
-		return null
-	var raw_txt: String = f.get_as_text()
-	f.close()
-	var json: JSON = JSON.new()
-	if json.parse(raw_txt) == OK and json.data is Dictionary:
-		return GameState.from_dict(json.data as Dictionary)
-	last_load_error = "存档文件内容已损坏，无法解析。"
-	return null
-
-
-static func slot_meta(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {"exists": false}
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+# 槽位展示、实际加载和备份轮转使用同一份磁盘校验。可选字段仍由 from_dict 补全。
+static func _read_save_file(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"exists": false, "error": "无法读取存档文件"}
-	var raw_txt: String = f.get_as_text()
+	var bytes := f.get_buffer(f.get_length())
 	f.close()
-	var json: JSON = JSON.new()
-	if json.parse(raw_txt) != OK or not (json.data is Dictionary):
+	var json := JSON.new()
+	if json.parse(bytes.get_string_from_utf8()) != OK or not (json.data is Dictionary):
 		return {"exists": false, "error": "存档文件已损坏，无法解析"}
-	var d: Dictionary = json.data as Dictionary
+	var d: Dictionary = json.data
 	var sv: int = _safe_int(d.get("save_version", 1), 1, 1, 1000000)
 	if sv < MIN_SAVE_VERSION:
 		return {"exists": false, "legacy_version": sv, "error": "旧版 v%d 存档（v3.0 全新架构不兼容，请开启新局或覆盖）" % sv}
 	if sv > SAVE_VERSION:
 		return {"exists": false, "future_version": sv, "error": "更新版本 v%d 存档（当前 v%d 无法读取）" % [sv, SAVE_VERSION]}
+	if not (d.get("company_name") is String) or String(d["company_name"]).strip_edges().is_empty():
+		return {"exists": false, "error": "存档缺少公司名称"}
+	for key in ["year", "month", "turn_index", "cash", "rng_seed"]:
+		var value: Variant = d.get(key)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) != floor(float(value)):
+			return {"exists": false, "error": "存档关键字段缺失或无效（%s）" % key}
+	if int(d.year) < 1984 or int(d.year) > 9999 or int(d.month) < 1 or int(d.month) > 12 or int(d.turn_index) < 0:
+		return {"exists": false, "error": "存档日期或回合无效"}
+	return {"exists": true, "data": d, "bytes": bytes, "path": path}
+
+
+static func _read_slot(path: String) -> Dictionary:
+	if FileAccess.file_exists(path):
+		return _read_save_file(path)
+	# 两次改名之间中断时优先恢复已提交的旧档。首次存盘中断则尝试完整的临时档。
+	for suffix in [".old", ".tmp"]:
+		var candidate: String = path + suffix
+		if not FileAccess.file_exists(candidate):
+			continue
+		var result := _read_save_file(candidate)
+		if not result.exists:
+			continue
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(candidate), ProjectSettings.globalize_path(path)) == OK:
+			result.path = path
+		return result
+	return {"exists": false}
+
+
+func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = AUTOSAVE_BACKUP_PATH, rotate_backup: bool = true) -> bool:
+	if rotate_backup and not backup_path.is_empty():
+		var prev := _read_slot(primary_path)
+		if prev.exists and not _write_bytes_atomic(backup_path, prev.bytes):
+			return false
+	return save_to_file(primary_path)
+
+
+static func load_from_file(path: String) -> GameState:
+	var result := _read_slot(path)
+	if not result.exists:
+		last_load_error = String(result.get("error", "存档文件不存在。"))
+		return null
+	return from_dict(result.data)
+
+
+static func slot_meta(path: String) -> Dictionary:
+	var result := _read_slot(path)
+	if not result.exists:
+		return result
+	var d: Dictionary = result.data
 	var yr: int = _safe_int(d.get("year", 1984), 1984, 1984, 9999)
 	var mo: int = _safe_int(d.get("month", 1), 1, 1, 12)
 	var unix_t: int = _safe_int(d.get("saved_unix", 0), 0, 0, 9223372036854775807)
 	if unix_t <= 0:
-		unix_t = int(FileAccess.get_modified_time(path))
+		unix_t = int(FileAccess.get_modified_time(result.path))
 	var saved_at_s: String = String(d.get("saved_at", ""))
 	if saved_at_s.is_empty() and unix_t > 0:
 		saved_at_s = Time.get_datetime_string_from_unix_time(unix_t, true).left(16)
+	var background := String(d.get("protagonist_id", "speculator"))
 	return {
 		"exists": true,
 		"company_name": String(d.get("company_name", "华德科技公司")),
+		"founder_name": resolve_founder_name(d.get("founder_name"), background),
+		"founder_talent_id": resolve_founder_talent(d.get("founder_talent_id"), background),
 		"date": "%d年%02d月" % [yr, mo],
 		"cash": _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000),
 		"ipo": bool(d.get("ipo_completed", false)),

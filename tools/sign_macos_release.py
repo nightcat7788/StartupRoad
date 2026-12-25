@@ -88,9 +88,20 @@ def main() -> None:
             sign_cmd.extend(["--p12-file", str(Path(args.p12).resolve()), "--code-signature-flags", "runtime"])
             p12_pass = os.environ.get("ZGC_MAC_SIGN_PASS_INTERNAL", "") or os.environ.get("ZGC_MAC_SIGN_PASS", "")
             if p12_pass:
-                sign_cmd.extend(["--p12-password", p12_pass])
+                pw_file = root / ".p12_password.tmp"
+                pw_file.write_text(p12_pass, encoding="utf-8")
+                try:
+                    os.chmod(pw_file, 0o600)
+                except OSError:
+                    pass
+                sign_cmd.extend(["--p12-password-file", str(pw_file)])
         sign_cmd.append(str(app))
-        subprocess.run(sign_cmd, check=True)
+        try:
+            subprocess.run(sign_cmd, check=True)
+        finally:
+            pw_tmp = root / ".p12_password.tmp"
+            if pw_tmp.exists():
+                pw_tmp.unlink()
         if args.notary_api_key:
             subprocess.run(
                 [str(rcodesign), "notary-submit", "--api-key-path", str(Path(args.notary_api_key).resolve()), "--staple", str(app)],

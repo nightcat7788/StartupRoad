@@ -11,6 +11,8 @@ static var _prev_show_workbench: bool = false
 
 static func reset_view_state() -> void:
 	lead_page_index = 0
+	setup_mode = "active"
+	_prev_show_workbench = false
 	ResearchWizardView.reset_step()
 
 
@@ -115,6 +117,7 @@ static func make_lead_option_button(
 		if on_pick.is_valid():
 			on_pick.call(tid_pick, idx)
 	)
+	UiWidgets.attach_crisp_popup(opt, ThemeFactory.COL_PRIMARY)
 	return opt
 
 
@@ -320,13 +323,49 @@ static func render(
 	var active_cids: Dictionary = {}
 	for ap_raw: Variant in state.active_projects:
 		active_cids[int((ap_raw as Dictionary).get("category_id", -1))] = true
-	var mode_cbs: Dictionary = ResearchPanel.make_rd_mode_callbacks(avail_cats, active_cids, selected_cat, lead_id, on_select_cat, on_select_lead)
+	var to_active := func() -> void:
+		setup_mode = "active"
+		on_select_lead.call(lead_id)
+	var to_new := func() -> void:
+		setup_mode = "new"
+		lead_page_index = 0
+		if active_cids.has(selected_cat):
+			for cat in avail_cats:
+				var cid := int(cat["id"])
+				if not active_cids.has(cid):
+					on_select_cat.call(cid)
+					return
+		on_select_lead.call(-1)
 	if active_n > 0:
-		ResearchPanel.build_rd_slot_switcher(setup_v, state, max_rd, show_workbench, lab_staff, mode_cbs["to_active"] as Callable, mode_cbs["to_new"] as Callable)
+		ResearchPanel.build_rd_slot_switcher(setup_v, state, max_rd, show_workbench, lab_staff, to_active, to_new)
 
 	if not show_workbench:
 		_render_active_projects(setup_v, state, data, lab_staff, on_notify)
-		ResearchPanel.build_rd_active_footer(body, state, max_rd, lab_staff.is_empty(), mode_cbs["to_new"] as Callable, on_goto_hire, on_goto_map)
+		if active_n >= max_rd and active_n <= 2:
+			var cap_bay: PanelContainer = PanelContainer.new()
+			cap_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 12, 10))
+			setup_v.add_child(cap_bay)
+			var cap_v: VBoxContainer = VBoxContainer.new()
+			cap_v.add_theme_constant_override("separation", 6)
+			cap_bay.add_child(cap_v)
+			var lab_lv: int = EstateSim.facility_level(state, "lab")
+			var lab_b: Dictionary = EstateSim.facility_bonuses(state)
+			var avg_tech: int = 0
+			for ls_raw in lab_staff:
+				avg_tech += int((ls_raw as Dictionary).get("tech_skill", 50))
+			if not lab_staff.is_empty():
+				avg_tech = int(round(float(avg_tech) / float(lab_staff.size())))
+			var cap_hdr: HBoxContainer = HBoxContainer.new()
+			cap_hdr.add_theme_constant_override("separation", 8)
+			cap_v.add_child(cap_hdr)
+			cap_hdr.add_child(UiWidgets.make_label("研发能力与多线扩槽概览", ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_BRAND_NAVY, true))
+			cap_hdr.add_child(UiWidgets.make_badge("在岗研发 %d 人 · 均技 %d" % [lab_staff.size(), avg_tech], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+			cap_hdr.add_child(UiWidgets.make_badge("实验室 Lv.%d/3（速+%d%% · 品+%d）" % [lab_lv, int(round(float(lab_b.get("rd_speed_bonus", 0.0)) * 100.0)), int(lab_b.get("rd_quality_bonus", 0))], ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+			var roadmap_s: String = "已达满编 4 条并行研发线：可随时切换「★重点项目」提速 +20%，并搭配顶部「技术栈与生态」拉高整系评分上限。" if max_rd >= 4 else "当前研发槽位已满（%d/%d）：前往中关村 3D 地图租入或购置独立研发中心，可逐步解锁至 2–4 条并行研发线；双线以上还能指定「★重点项目」额外提速 +20%%。" % [active_n, max_rd]
+			var rm_l: Label = UiWidgets.make_label(roadmap_s, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			rm_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cap_v.add_child(rm_l)
+		ResearchPanel.build_rd_active_footer(body, state, max_rd, lab_staff.is_empty(), to_new, on_goto_hire, on_goto_map)
 		return null
 
 	var ctx: Dictionary = _build_workbench_ctx(
@@ -411,6 +450,14 @@ static func _render_active_projects(setup_v: VBoxContainer, state: GameState, da
 
 		var qa_cost: int = OperationsSim.project_qa_cost(proj)
 		var prog_now: float = float(proj.get("progress", 0.0))
+		var remaining := int(eta_info.get("months_left", 99))
+		if remaining > 0 and remaining < 99:
+			var sale_month := (state.month - 1 + remaining) % 12 + 1
+			var season := MarketSim.seasonal_demand_info(sale_month)
+			var later := MarketSim.seasonal_demand_info(sale_month % 12 + 1)
+			var timing := UiWidgets.make_label("预计首销 %d 月 · %s。若晚一个月，%s，多承担约 %s 公司固定开支。" % [sale_month, season.label, later.label, ThemeFactory.fmt_money(TurnEngine.estimate_monthly_fixed_cost(state, data))], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			timing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pv.add_child(timing)
 		var is_hw_p: bool = String(proj.get("kind", "software")) == "hardware"
 		var qa_lbl: String = "样机联调" if is_hw_p else "封测除虫"
 		var b_qa: Button = Button.new()
@@ -526,6 +573,9 @@ static func _build_workbench_ctx(
 		return ctx
 
 	var sel_cid: int = int(sel_cat["id"])
+	ctx["sel_cid"] = sel_cid
+	if active_cids.has(sel_cid):
+		return ctx
 	var dims: Array = sel_cat.get("dims", []) as Array
 	var kind_s: String = String(sel_cat.get("kind", "software"))
 	var mkt_ci: Dictionary = MarketSim.category_market_info(state, data, sel_cid)
@@ -581,7 +631,6 @@ static func _build_workbench_ctx(
 	radar_plan.append(clampf((mkt_mult_rd - 0.88) / 0.30 * 100.0, 0.0, 100.0))
 	radar_std.append(40.0)
 
-	ctx["sel_cid"] = sel_cid
 	ctx["dims"] = dims
 	ctx["kind_s"] = kind_s
 	ctx["mkt_ci"] = mkt_ci
@@ -601,6 +650,7 @@ static func _build_workbench_ctx(
 	ctx["est_m_txt"] = "约 %d 个月" % est_m_num
 	ctx["focus_budget"] = focus_budget
 	ctx["next_ver"] = next_ver
+	ctx["version_label"] = "代际迭代 V%d" % next_ver if has_pred else "首次自研 V%d" % next_ver
 	ctx["eff_bench"] = eff_bench
 	ctx["eff_focus"] = eff_focus
 	ctx["fc"] = fc
@@ -684,14 +734,9 @@ static func build_team_and_budget_section(parent: VBoxContainer, ctx: Dictionary
 					" · CTO" if is_cto_s else "",
 					" · 当前正兼任其他在研项目" if is_busy_s else "",
 				]
-				var lead_down: Array[Vector2] = [Vector2(-9999.0, -9999.0)]
-				slot_pc.gui_input.connect(func(ev: InputEvent) -> void:
-					if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
-						var mb: InputEventMouseButton = ev as InputEventMouseButton
-						if mb.pressed:
-							lead_down[0] = mb.global_position
-						elif mb.global_position.distance_to(lead_down[0]) < 10.0 and sm_id != eff_lead_id:
-							on_select_lead.call(sm_id)
+				UiWidgets.bind_scroll_tap(slot_pc, func() -> void:
+					if sm_id != eff_lead_id:
+						on_select_lead.call(sm_id)
 				)
 				var sv: VBoxContainer = VBoxContainer.new()
 				sv.mouse_filter = Control.MOUSE_FILTER_IGNORE

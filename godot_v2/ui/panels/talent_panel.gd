@@ -4,7 +4,6 @@ extends RefCounted
 # 中关村人才中心（主副双栏：1行脉搏顶栏 + 高管内阁3席展台 + 左38%极简清单 + 右62%深度检视器）
 
 const LOW_LOYALTY_THRESHOLD: int = 60
-const MARKET_PAGE_SIZE: int = 4
 const _DEPT_LABELS: Dictionary = {"lab": "研发部", "sales": "销售部", "mgmt": "管理部"}
 
 const SORT_OPTIONS: Array = [{"id": "default", "label": "默认排序"}, {"id": "loyalty_asc", "label": "忠诚度升序 ↑"}, {"id": "tech_desc", "label": "技术能力降序 ↓"}, {"id": "salary_desc", "label": "月薪降序 ↓"}, {"id": "combo_desc", "label": "综合能力降序 ↓"}]
@@ -47,7 +46,7 @@ static func reset_view_state() -> void:
 static func render(
 	body: VBoxContainer, state: GameState, data: DataLoader, active_tab: int,
 	on_tab: Callable, on_notify: Callable, on_open_chat: Callable,
-	on_guide_pulse: Callable, on_open_poach: Callable = Callable()
+	on_guide_pulse: Callable, on_open_poach: Callable = Callable(), on_open: Callable = Callable()
 ) -> void:
 	var mkt_cands: Array = TalentSim.market_candidates(state, data)
 	var leg_cands: Array = TalentSim.rival_legends(state, data)
@@ -68,7 +67,7 @@ static func render(
 
 	body.add_child(_build_pulse_bar(state, mgmt_b))
 	if active_tab == 0:
-		body.add_child(_build_executive_cabinet(state, on_tab, on_notify))
+		body.add_child(_build_executive_cabinet(state, data, on_tab, on_notify, on_open))
 
 	var split: Dictionary = UiWidgets.make_master_detail_split(
 		vp_w, narrow_detail_open,
@@ -97,12 +96,12 @@ static func _build_pulse_bar(state: GameState, mgmt_b: Dictionary) -> PanelConta
 	var tot_disc_v: int = int(round((float(fac_b.get("fixed_cost_discount", 0.0)) + float(mgmt_b.get("cost_discount", 0.0))) * 100.0))
 	var bar: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 5)
 	var hb: HBoxContainer = _hbox(8, bar)
-	var pulse_txt: String = "工位 %d/%d  ·  月薪 %s  ·  研发%d / 销售%d / 管理%d  ·  行政Lv.%d (降本-%d%% · 托管%d款)" % [
+	var pulse_txt: String = "工位 %d/%d  ·  月薪 %s  ·  研发%d / 销售%d / 管理%d  ·  行政Lv.%d (降本 %d%% · 托管%d款)" % [
 		state.staff.size(), EstateSim.total_staff_capacity(state), ThemeFactory.fmt_money(TalentSim.total_monthly_payroll(state)),
 		int(TalentSim.room_power(state, "lab")["count"]), int(TalentSim.room_power(state, "sales")["count"]),
 		int(mgmt_b.get("count", 0)), mgmt_lvl, tot_disc_v, int(mgmt_b.get("auto_ops_cap", 3)),
 	]
-	hb.add_child(_fit_label(UiWidgets.make_label(pulse_txt, 12, ThemeFactory.COL_TEXT, true), false, pulse_txt))
+	hb.add_child(_fit_label(UiWidgets.make_label(pulse_txt, 12, ThemeFactory.COL_TEXT, true), false, pulse_txt + "\n总部共享托管名额 +%d。增聘管理人员仍按人数增加托管名额，降本和获单加成逐渐减少。" % int(mgmt_b.get("network_slots", 0))))
 	if state.quiet_visitors:
 		hb.add_child(UiWidgets.make_badge("访客免打扰", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 	return bar
@@ -133,23 +132,20 @@ static func _render_staff_tab(
 	)
 
 	if not low_loy.is_empty():
-		var low_names: PackedStringArray = PackedStringArray()
-		for lm_it in low_loy:
-			low_names.append("%s(%d)" % [String((lm_it as Dictionary).get("name", "")), int((lm_it as Dictionary).get("loyalty", 50))])
+		var low_names := low_loy.map(func(m: Dictionary) -> String: return "%s(%d)" % [m.get("name", ""), m.get("loyalty", 50)])
 		var warn_bar: PanelContainer = PanelContainer.new()
 		warn_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED, 8, 1, 8, 5))
 		left_vbox.add_child(warn_bar)
 		var whb: HBoxContainer = _hbox(6, warn_bar)
 		whb.add_child(_fit_label(UiWidgets.make_label("挖角预警：%d人忠诚<60" % low_loy.size(), 12, ThemeFactory.COL_RED_DARK, true), false, "可能被竞品高薪挖走：%s" % "、".join(low_names)))
-		var b_stab: Button = _make_btn("一键加薪稳忠", 26.0, "为所有忠诚度 < 60 的员工统一加薪 12%%（%s）" % "、".join(low_names))
+		var preview := TalentSim.stabilization_preview(state, low_loy)
+		var b_stab := _make_btn("一键加薪稳忠 +%s/月" % ThemeFactory.fmt_compact_money(preview.delta), 26.0, "为 %d 人上调底薪 12%%，每人至少增加 ¥100。含津贴合计增加 %s/月。" % [preview.count, ThemeFactory.fmt_money(preview.delta)])
+		b_stab.disabled = preview.count == 0
 		ThemeFactory.style_accent_button(b_stab, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 7)
 		b_stab.pressed.connect(func() -> void: on_notify.call(TalentSim.stabilize_low_loyalty_staff(state, 60, 0.12), "cash"))
 		whb.add_child(b_stab)
 
-	var staff_filtered: Array = []
-	for sm in state.staff:
-		if _staff_in_filter(sm as Dictionary):
-			staff_filtered.append(sm)
+	var staff_filtered := state.staff.filter(_staff_in_filter)
 	_sort_talents(staff_filtered, sort_mode)
 	if staff_filtered.is_empty():
 		left_vbox.add_child(_make_empty_cta("当前筛选无匹配员工", "共 %d 名在职员工，切换筛选条件即可查看。" % state.staff.size(), "显示全部成员", func() -> void: dept_filter = "all"; _left_scroll_y = 0; on_tab.call(0)))
@@ -176,7 +172,7 @@ static func _render_staff_tab(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], exec_code if is_exec else String(_DEPT_LABELS.get(dept_key, "研发部")),
 			ThemeFactory.COL_GOLD if is_exec else (dcols[0] as Color), Color.WHITE if is_exec else (dcols[1] as Color),
 			"%s · 忠%d" % [ThemeFactory.fmt_money(TalentSim.effective_monthly_salary(state, m)), loy], ThemeFactory.COL_RED_DARK if is_low else (ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT),
-			tid == selected_staff_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_staff_id = tid; narrow_detail_open = true; on_tab.call(0),
+			tid == selected_staff_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_staff_id = tid; narrow_detail_open = left_scroll.get_viewport_rect().size.x < UiWidgets.MASTER_DETAIL_NARROW_BP; on_tab.call(0),
 			ThemeFactory.get_staff_portrait(m), String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")),
 			ThemeFactory.COL_RED if is_low else (ThemeFactory.COL_GOLD if is_exec else ThemeFactory.COL_PRIMARY), b2_txt, b2_bg, b2_fg
 		))
@@ -239,7 +235,7 @@ static func _render_market_tab(
 		left_vbox.add_child(UiWidgets.make_master_list_row(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], String(_DEPT_LABELS.get(dept_key, "研发部")),
 			dcols[0] as Color, dcols[1] as Color, "%s · 忠%d" % [ThemeFactory.fmt_money(int(m.get("monthly_salary", 600))), int(m.get("loyalty", 75))], ThemeFactory.COL_TEXT,
-			tid == selected_mkt_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_mkt_id = tid; narrow_detail_open = true; on_tab.call(1),
+			tid == selected_mkt_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_mkt_id = tid; narrow_detail_open = left_scroll.get_viewport_rect().size.x < UiWidgets.MASTER_DETAIL_NARROW_BP; on_tab.call(1),
 			ThemeFactory.get_staff_portrait(m), NpcEventSim.staff_archetype_label(m), ThemeFactory.COL_AGENCY,
 			"招聘会" if is_gen else ("传奇在野" if is_leg else "在野专才"),
 			ThemeFactory.COL_GREEN_SOFT if is_gen else (ThemeFactory.COL_AMBER_SOFT if is_leg else ThemeFactory.COL_AGENCY_SOFT),
@@ -309,8 +305,8 @@ static func _render_legends_tab(
 		var ready_ok: bool = bool(m.get("employer_acquired", false)) or pw_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS
 		left_vbox.add_child(UiWidgets.make_master_list_row(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], String(st_info[0]), st_info[1] as Color, st_info[2] as Color,
-			"%s · %d%%" % [ThemeFactory.fmt_money(int(m.get("monthly_salary", 600))), pw_v], ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD_DARK,
-			tid == selected_leg_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_leg_id = tid; narrow_detail_open = true; on_tab.call(2),
+			"%s · 动心%d%%" % [ThemeFactory.fmt_money(int(m.get("monthly_salary", 600))), pw_v], ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD_DARK,
+			tid == selected_leg_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_leg_id = tid; narrow_detail_open = left_scroll.get_viewport_rect().size.x < UiWidgets.MASTER_DETAIL_NARROW_BP; on_tab.call(2),
 			ThemeFactory.get_staff_portrait(m), emp_nm if not emp_nm.is_empty() else "中关村友商", ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD,
 			"5折渗透" if disc else String(_DEPT_LABELS.get(dept_key, "研发部")),
 			ThemeFactory.COL_GREEN_SOFT if disc else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_GREEN_DARK if disc else ThemeFactory.COL_TEXT_SUB
@@ -425,7 +421,7 @@ static func _render_detail_inspector(
 		var rep_locked: bool = state.reputation < min_r
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
 			{"label": "原厂月薪", "value": base_sal_s, "sub": "基础违约 %s" % ThemeFactory.fmt_compact_money(poach_fee), "color": ThemeFactory.COL_TEXT},
-			{"label": "跳槽动心", "value": "%d%%" % pw_m, "sub": "可递签约书" if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else "50%可递约", "color": ThemeFactory.COL_GREEN_DARK if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER},
+			{"label": "跳槽动心", "value": "%d%%" % pw_m, "sub": "可递签约书" if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else "需≥50%递约", "color": ThemeFactory.COL_GREEN_DARK if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER},
 			{"label": "声望门槛", "value": "%d / %d" % [state.reputation, min_r], "sub": "已解锁" if not rep_locked else "声望不足", "color": ThemeFactory.COL_GREEN_DARK if not rep_locked else ThemeFactory.COL_RED_DARK},
 		], false))
 		_render_poach_actions(right_vbox, state, m, tid, poach_fee, min_r, rep_locked, on_open_poach)
@@ -438,7 +434,9 @@ static func _render_hired_actions(
 	var row1: HFlowContainer = _make_action_flow(_make_action_section(right_vbox, "激励培养", ThemeFactory.COL_PRIMARY))
 	var raised_now: bool = int(m.get("last_raise_turn", -99)) == state.turn_index
 	var need_r_btn: bool = bool(TalentSim.staff_mood_info(state, m).get("needs_raise", false))
-	var b_r: Button = _make_btn("已调薪" if raised_now else ("★ 批准加薪 (+20%)" if need_r_btn else "加薪稳忠 (+20%)"), 30.0, "月薪上调 20%（至少 +¥100/月），忠诚 +14、情绪 +24")
+	var raise_preview := TalentSim.salary_raise_preview(state, m, 0.2)
+	var raise_label := ("★ 批准加薪" if need_r_btn else "加薪稳忠") + " +%s/月" % ThemeFactory.fmt_money(raise_preview.delta)
+	var b_r := _make_btn("已调薪" if raised_now else raise_label, 30.0, "底薪上调 20%%，至少增加 ¥100，调至 %s/月。按钮金额含津贴。忠诚 +14、情绪 +24。" % ThemeFactory.fmt_money(raise_preview.target))
 	b_r.disabled = raised_now
 	ThemeFactory.style_role_button(b_r, "gold" if (need_r_btn and not raised_now) else "positive", 8)
 	b_r.pressed.connect(func() -> void: on_notify.call(TalentSim.raise_salary(state, tid, 0.2)))
@@ -501,6 +499,7 @@ static func _render_hired_actions(
 				b_ex2.pressed.connect((func(t_id: int, role_s: String) -> void: on_notify.call(TalentSim.appoint_executive(state, t_id, role_s), "fanfare")).bind(tid, rk_ex))
 				row3.add_child(b_ex2)
 
+	InteractionPanel.append_mentor_section(right_vbox, state, m, tid, on_notify); V37DomesticWidgets.render_expat_dispatch_section(right_vbox, state, m, tid, on_notify)
 	var box4: PanelContainer = _make_action_section(right_vbox, "人员离职调整", ThemeFactory.COL_RED)
 	var row4: HBoxContainer = _hbox(10, box4.get_child(0) as VBoxContainer)
 	row4.add_child(_fit_label(UiWidgets.make_label("解除雇佣关系（需二次确认防误触）", 12, ThemeFactory.COL_MUTED)))
@@ -548,12 +547,11 @@ static func _render_poach_actions(
 
 	var inner: VBoxContainer = _make_action_section(right_vbox, "密约挖角档案", ThemeFactory.COL_GOLD).get_child(0) as VBoxContainer
 	if rep_locked:
-		var lock_b: Button = _make_btn("声望 %d/%d 解锁密约 · 或先【猎头渗透】" % [state.reputation, min_r], 34.0)
-		lock_b.disabled = true
-		lock_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER, 8, 1, 10, 4))
-		lock_b.add_theme_color_override("font_disabled_color", ThemeFactory.COL_MUTED)
-		inner.add_child(lock_b)
+		var lbox: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER, 10, 8); inner.add_child(lbox)
+		var lvb: VBoxContainer = VBoxContainer.new(); lvb.add_theme_constant_override("separation", 5); lbox.add_child(lvb)
+		lvb.add_child(_fit_label(UiWidgets.make_label("声望 %d / %d 解锁密约（还差 %d 点 · 亦可先用【猎头渗透】）" % [state.reputation, min_r, maxi(0, min_r - state.reputation)], 12, ThemeFactory.COL_TEXT_SUB, true), true))
+		var rbar: ProgressBar = ProgressBar.new(); rbar.max_value = maxf(1.0, float(min_r)); rbar.value = float(state.reputation); rbar.show_percentage = false; rbar.custom_minimum_size.y = 7.0
+		rbar.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, Color.TRANSPARENT, 4, 0, 0, 0)); rbar.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color.TRANSPARENT, 4, 0, 0, 0)); lvb.add_child(rbar)
 		return
 
 	var pw_b: int = int(m.get("poach_willingness", 0))
@@ -589,10 +587,11 @@ static func _build_team_manage_menu(state: GameState, low_loy: Array, on_notify:
 	items.append({"id": "team_building", "label": "全员团建 (%s · 情绪+18 忠+10 默契+%d)" % [ThemeFactory.fmt_compact_money(tb_cost), 8 + int(fac_b.get("affection_bonus", 0))], "disabled": state.staff.is_empty() or state.cash < tb_cost})
 	items.append({"separator": true, "label": "军心与薪酬"})
 	var up_sum: Dictionary = TalentSim.underpaid_staff_summary(state)
-	var up_n: int = int(up_sum["count"])
-	items.append({"id": "raise_market", "label": "一键按行情调薪 (%d人欠薪 · +%s/月)" % [up_n, ThemeFactory.fmt_compact_money(int(up_sum["add_payroll"]))] if up_n > 0 else "全员薪酬已达市场行情", "disabled": up_n <= 0})
+	var raise_label := "%d 人希望加薪 · 按行情调薪 +%s/月" % [up_sum.count, ThemeFactory.fmt_money(up_sum.add_payroll)] if up_sum.count > 0 else "本月暂无待处理的加薪诉求"
+	items.append({"id": "raise_market", "label": raise_label, "disabled": up_sum.count == 0})
 	items.append({"id": "toggle_quiet", "label": "常规访客免打扰：已开启" if state.quiet_visitors else "常规访客免打扰：已关闭", "disabled": false})
-	items.append({"id": "stabilize_low", "label": "一键加薪稳忠 +12%% (%d人低忠)" % low_loy.size() if not low_loy.is_empty() else "全员忠诚良好 (≥60)", "disabled": low_loy.is_empty()})
+	var preview := TalentSim.stabilization_preview(state, low_loy)
+	items.append({"id": "stabilize_low", "label": "一键加薪稳忠（%d人 · 含津贴 +%s/月）" % [preview.count, ThemeFactory.fmt_money(preview.delta)] if preview.count > 0 else "暂无需要调薪稳忠的员工", "disabled": preview.count == 0})
 	var mb: MenuButton = UiWidgets.make_batch_menu_button("团队管理 ▾", items, func(pick_id: String) -> void:
 		match pick_id:
 			"upgrade_mgmt": on_notify.call(EstateSim.upgrade_office_facility(state, "mgmt"), "unlock")
@@ -603,11 +602,11 @@ static func _build_team_manage_menu(state: GameState, low_loy: Array, on_notify:
 				on_notify.call({"ok": true, "msg": "已开启【常规访客免打扰】：仅在核心员工挖角危机时弹窗提醒！" if state.quiet_visitors else "已关闭【常规访客免打扰】，恢复全部职场访客互动。"}, "click")
 			"stabilize_low": on_notify.call(TalentSim.stabilize_low_loyalty_staff(state, 60, 0.12), "cash")
 	, ThemeFactory.COL_PRIMARY, "TalentManageMenu")
-	UiWidgets.attach_hud_badge_dot(mb, ThemeFactory.COL_RED).visible = (not low_loy.is_empty()) or (up_n > 0)
+	UiWidgets.attach_hud_badge_dot(mb, ThemeFactory.COL_RED).visible = not low_loy.is_empty() or up_sum.count > 0
 	return mb
 
 
-static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_notify: Callable) -> PanelContainer:
+static func _build_executive_cabinet(state: GameState, data: DataLoader, on_tab: Callable, on_notify: Callable, on_open: Callable) -> PanelContainer:
 	var wrap: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 10, 4)
 	wrap.name = "ExecutiveCabinetBar"
 	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -621,15 +620,16 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 	hdr.add_child(UiWidgets.make_label("高管内阁 · CTO / COO / CFO", 13, ThemeFactory.COL_GOLD_DARK, true))
 	hdr.add_child(_fit_label(UiWidgets.make_label("传奇出任 · 专长契合 100% / 跨界 60% · 津贴 +15%", 11, ThemeFactory.COL_TEXT_SUB)))
 	hdr.add_child(UiWidgets.make_badge("已任 %d/3 席" % seated_cnt, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK))
+	if on_open.is_valid():
+		ExecBriefPanel.add_shortcut(hdr, state, data, on_open)
 
 	var hired_legends: Array = []
 	for sm_v in state.staff:
 		if bool((sm_v as Dictionary).get("legendary", false)):
 			hired_legends.append(sm_v)
 
-	var vp_w: float = wrap.get_viewport_rect().size.x if wrap.is_inside_tree() else 1280.0
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = ThemeFactory.responsive_grid_columns(vp_w, 3, 280.0)
+	grid.resized.connect(func() -> void: grid.columns = 3 if grid.size.x >= 856.0 else 1)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
@@ -718,7 +718,7 @@ static func _build_left_controls(
 	var top_bar: HBoxContainer = _hbox(6, left_vbox)
 	top_bar.add_child(lead_ctrl)
 	var opt: OptionButton = _make_sort_dropdown(sort_opts, cur_sort, on_sort)
-	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.size_flags_horizontal = Control.SIZE_SHRINK_END; lead_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(opt)
 	var pill_bar: HFlowContainer = UiWidgets.make_filter_pill_bar(pill_items, cur_filter, on_filter, pill_accent, true)
 	pill_bar.add_theme_constant_override("h_separation", 4)
@@ -883,8 +883,7 @@ static func _make_sort_dropdown(options: Array, cur_mode: String, on_pick: Calla
 		opt.add_item(String(od.get("label", "")), i)
 		if String(od.get("id", "")) == cur_mode:
 			sel_i = i
-	opt.select(sel_i)
-	opt.custom_minimum_size = Vector2(124, ThemeFactory.eff_btn_height(28.0))
+	opt.select(sel_i); opt.custom_minimum_size = Vector2(136, ThemeFactory.eff_btn_height(28.0))
 	opt.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	for ck in [["font_color", ThemeFactory.COL_TEXT], ["font_hover_color", ThemeFactory.COL_TEXT], ["font_pressed_color", ThemeFactory.COL_PRIMARY_HOVER]]:
 		opt.add_theme_color_override(String((ck as Array)[0]), (ck as Array)[1] as Color)
@@ -898,6 +897,7 @@ static func _make_sort_dropdown(options: Array, cur_mode: String, on_pick: Calla
 	pop.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER, 7, 1, 8, 6))
 	pop.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 1, 8, 6))
 	opt.item_selected.connect(func(idx: int) -> void: on_pick.call(String((options[clampi(idx, 0, options.size() - 1)] as Dictionary).get("id", "default"))))
+	UiWidgets.attach_crisp_popup(opt, ThemeFactory.COL_PRIMARY)
 	return opt
 
 
@@ -909,7 +909,7 @@ static func _register_list_nav(items: Array, tab_idx: int, left_scroll: ScrollCo
 		var cur_i: int = _resolve_selected_index(items, cur_id)
 		var nxt_i: int = clampi(cur_i + delta, 0, items.size() - 1)
 		if nxt_i == cur_i:
-			return true
+			return false
 		var nxt_id: int = int((items[nxt_i] as Dictionary).get("id", -1))
 		if tab_idx == 0:
 			selected_staff_id = nxt_id

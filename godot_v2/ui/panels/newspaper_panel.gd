@@ -1,6 +1,8 @@
 class_name NewspaperPanel
 extends RefCounted
 
+const Review := preload("res://core/operating_review.gd")
+
 # 《中关村商报》完整版月刊与每月自动要闻速递弹窗
 
 
@@ -86,7 +88,6 @@ static func _add_lead_section(parent: Container, ed: Dictionary, ed_year: int, h
 		ptr.texture = era_tex
 		ptr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ptr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		ptr.material = ThemeFactory.make_opt1_daylight_material(0.76, 0.62, 0.03)
 		pic_wrap.add_child(ptr)
 
 
@@ -148,6 +149,7 @@ static func render_newspaper(
 	mtop.add_child(_make_issue_seal(int(ed.get("issue_no", 1))))
 	var mtitle: Label = UiWidgets.make_label("中 关 村 商 报  ·  ZHONGGUANCUN GAZETTE", 21, ThemeFactory.COL_NEWSPRINT_INK, true)
 	mtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mtop.add_child(mtitle)
 
 	var b_prev: Button = Button.new()
@@ -164,8 +166,9 @@ static func render_newspaper(
 	b_next.pressed.connect(func() -> void: on_select_issue.call(safe_idx - 1))
 	mtop.add_child(b_next)
 
-	var meta_row: HBoxContainer = HBoxContainer.new()
-	meta_row.add_theme_constant_override("separation", 16)
+	var meta_row := HFlowContainer.new()
+	meta_row.add_theme_constant_override("h_separation", 16)
+	meta_row.add_theme_constant_override("v_separation", 4)
 	mv.add_child(meta_row)
 	meta_row.add_child(UiWidgets.make_label("出版日期：%s" % String(ed.get("date", state.date_string())), 12, ThemeFactory.COL_NEWSPRINT_SUB, true))
 	meta_row.add_child(UiWidgets.make_label("时代专栏：%s" % String(ed.get("era", state.era_label())), 12, ThemeFactory.COL_NEWSPRINT_SUB))
@@ -185,6 +188,7 @@ static func render_newspaper(
 
 	if is_current_issue and state != null:
 		box.add_child(ReportCurtainView.build_curtain_card(state, _data, true))
+		V37DomesticWidgets.render_wind_rumors_strip(box, state, 4)
 
 	# v3.0 杂志双页横向对开布局（首屏 100% 呈现，告别超长垂直滚动报）
 	var spread_h: HBoxContainer = HBoxContainer.new()
@@ -366,7 +370,7 @@ static func render_monthly_gazette(
 	mv.add_child(top_body)
 	_add_lead_section(top_body, ed, ed_year, 19, Vector2(182, 68), 3)
 	if state != null:
-		top_body.add_child(_make_company_flash_card(state))
+		top_body.add_child(_make_company_flash_card(state, sum))
 
 	box.add_child(ReportCurtainView.build_curtain_card(state, data, true, on_open_panel, Callable(), sum))
 
@@ -471,10 +475,10 @@ static func render_monthly_gazette(
 	fh.add_child(b_full)
 
 	var b_rep: Button = Button.new()
-	b_rep.text = "总裁财务月报 (R)"
+	b_rep.text = "经营复盘 →"
 	b_rep.custom_minimum_size = Vector2(126, 36)
 	ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_NEWSPRINT_INK, 6)
-	b_rep.pressed.connect(func() -> void: on_open_panel.call("report", -1))
+	b_rep.pressed.connect(func() -> void: on_open_panel.call("report", 5))
 	fh.add_child(b_rep)
 
 	var sp: Control = Control.new()
@@ -556,8 +560,8 @@ static func _company_rating(state: GameState, net_v: int) -> Array:
 	var hist: Array = state.history
 	if hist.size() >= 2:
 		var prev_sum: Dictionary = hist[hist.size() - 2] as Dictionary
-		prev_net = int(prev_sum.get("gross_profit", 0)) + int(prev_sum.get("other_operating_rev", 0)) - int(prev_sum.get("fixed_cost", 0)) - int(prev_sum.get("operating_expense", 0))
-		has_prev = true
+		prev_net = Review.profit(prev_sum)
+		has_prev = Review.has_profit(prev_sum)
 	var mom_pct: float = 0.0
 	if has_prev and prev_net != 0:
 		mom_pct = (float(net_v) - float(prev_net)) / absf(float(prev_net)) * 100.0
@@ -578,40 +582,38 @@ static func _company_rating(state: GameState, net_v: int) -> Array:
 	return ["中", "环比回落 %.1f%%，盈利承压" % mom_pct]
 
 
-static func _make_company_flash_card(state: GameState) -> PanelContainer:
+static func _make_company_flash_card(state: GameState, snapshot: Dictionary = {}) -> PanelContainer:
 	# 本月我司经营快报卡（设计稿 #10 报头右上）：上月总营收 / 双轨支出 / 月净利（金色大数字）/ 经营评级
 	var card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_CRIMSON, 12, 10)
 	card.custom_minimum_size = Vector2(238, 0)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)
-	v.add_child(UiWidgets.make_label("■ 本月我司经营快报", 13, ThemeFactory.COL_NEWSPRINT_CRIMSON, true))
-	var sum: Dictionary = state.last_month_summary
+	var sum: Dictionary = snapshot if not snapshot.is_empty() else state.last_month_summary
+	v.add_child(UiWidgets.make_label("■ %s 经营快报" % sum.get("date", "开业"), 13, ThemeFactory.COL_NEWSPRINT_CRIMSON, true))
 	if sum.is_empty():
 		var wait_lbl: Label = UiWidgets.make_label("首月尚未结算，本期暂无可披露的经营数据。", 12, ThemeFactory.COL_NEWSPRINT_SUB)
 		wait_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(wait_lbl)
 		return card
-	var rev_v: int = int(sum.get("revenue", 0))
+	var rev_v := Review.revenue(sum)
 	var fixed_v: int = int(sum.get("fixed_cost", 0))
 	var opex_v: int = int(sum.get("operating_expense", 0))
-	var gp_v: int = int(sum.get("gross_profit", 0))
-	var other_v: int = int(sum.get("other_operating_rev", 0))
-	var cogs_v: int = maxi(0, rev_v - gp_v)
-	var net_v: int = gp_v + other_v - fixed_v - opex_v
+	var cogs_v := int(sum.get("sales_cogs", maxi(0, int(sum.get("sales_revenue", 0)) - int(sum.get("gross_profit", 0)))))
+	var net_v := Review.profit(sum)
 	var spend_v: int = fixed_v + opex_v
 	_add_flash_row(v, "上月总营收", ("+" if rev_v > 0 else "") + ThemeFactory.fmt_compact_money(rev_v), ThemeFactory.COL_GREEN_DARK)
 	if cogs_v > 0:
-		_add_flash_row(v, "销售进货成本", "-" + ThemeFactory.fmt_compact_money(cogs_v), ThemeFactory.COL_NEWSPRINT_SUB)
+		_add_flash_row(v, "已售商品成本", "-" + ThemeFactory.fmt_compact_money(cogs_v), ThemeFactory.COL_NEWSPRINT_SUB)
 	var spend_txt: String = ThemeFactory.fmt_compact_money(spend_v)
 	if spend_v > 0:
 		spend_txt = "-" + spend_txt
-	_add_flash_row(v, "双轨固定+运营支出", spend_txt, ThemeFactory.COL_NEWSPRINT_CRIMSON)
+	_add_flash_row(v, "固定与运营支出", spend_txt, ThemeFactory.COL_NEWSPRINT_CRIMSON)
 	# 月净利：金色大数字（设计稿视觉焦点）
 	var net_row: HBoxContainer = HBoxContainer.new()
 	net_row.add_theme_constant_override("separation", 6)
 	v.add_child(net_row)
-	var net_key: Label = UiWidgets.make_label("月净利", 13, ThemeFactory.COL_NEWSPRINT_INK, true)
+	var net_key: Label = UiWidgets.make_label("营业净利", 13, ThemeFactory.COL_NEWSPRINT_INK, true)
 	net_key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	net_row.add_child(net_key)
 	var is_net_neg: bool = net_v < 0
@@ -628,7 +630,7 @@ static func _make_company_flash_card(state: GameState) -> PanelContainer:
 		true
 	))
 	net_row.add_child(net_pill)
-	var cash_lbl: Label = UiWidgets.make_label("• 现金结余：%s" % ThemeFactory.fmt_compact_money(state.cash), 12, ThemeFactory.COL_NEWSPRINT_SUB)
+	var cash_lbl: Label = UiWidgets.make_label("• 月末现金 %s" % ThemeFactory.fmt_compact_money(int(sum.get("cash_end", state.cash))), 12, ThemeFactory.COL_NEWSPRINT_SUB)
 	cash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(cash_lbl)
 	var rk: Array = _company_rating(state, net_v)

@@ -82,6 +82,18 @@ const LEGEND_REALWORLD_PROFILES: Dictionary = {
 	"谢长风": {"alma_mater": "京城微电子研究所", "specialty_cats": [16, 15], "specialty_label": "自主处理器 · 服务器架构"},
 	"季书瑶": {"alma_mater": "燕京大学商学院", "specialty_cats": [1, 16], "specialty_label": "科创 IPO · 产业并购"},
 	"陆星河": {"alma_mater": "江南大学荣誉学院", "specialty_cats": [20, 6], "specialty_label": "基础大模型 · AI 智能体"},
+	"艾伦·卡特": {"alma_mater": "五大湖州立大学电机系", "specialty_cats": [16, 20], "specialty_label": "处理器版图 · 硅谷芯片蓝图"},
+	"格蕾丝·陈": {"alma_mater": "伯克湾大学计算机系", "specialty_cats": [17, 3], "specialty_label": "浏览器内核 · 渲染引擎"},
+	"马库斯·霍尔": {"alma_mater": "西海岸连锁零售一线老兵", "specialty_cats": [18, 7], "specialty_label": "北美连锁渠道 · 退货率管控"},
+	"维多利亚·斯特林": {"alma_mater": "东岸理工学院金融工程系", "specialty_cats": [1, 19], "specialty_label": "资本市场 · 反做空攻防"},
+	"维克多·奈尔": {"alma_mater": "斯坦湾大学计算机系", "specialty_cats": [19, 17], "specialty_label": "分布式协议 · 一致性存储"},
+	"埃琳娜·罗西": {"alma_mater": "北意大利工学院管理工程系", "specialty_cats": [5, 1], "specialty_label": "欧洲合规 · 工业渠道"},
+	"丹尼尔·金": {"alma_mater": "东岸理工学院材料与电子系", "specialty_cats": [9, 15], "specialty_label": "板级工艺 · 跨洋接力量产"},
+	"莎拉·米勒": {"alma_mater": "西北海岸大学法学院", "specialty_cats": [1, 5], "specialty_label": "企业重组 · 危机并购谈判"},
+	"大卫·奥康纳": {"alma_mater": "伯克湾大学计算机系（肄业）", "specialty_cats": [19, 3], "specialty_label": "开源云调度 · 海外数字部署"},
+	"林凯文": {"alma_mater": "斯坦湾大学商学院", "specialty_cats": [18, 7], "specialty_label": "海外仓配 · 黑五大促"},
+	"索菲亚·沃尔科娃": {"alma_mater": "涅瓦河数理学院数学系", "specialty_cats": [20, 6], "specialty_label": "大模型训练 · 推理压缩"},
+	"诺亚·布鲁克斯": {"alma_mater": "五大湖州立大学微电子系", "specialty_cats": [20, 16], "specialty_label": "先进封装 · 多芯片互连"},
 }
 
 
@@ -180,7 +192,8 @@ static func grant_equity_incentive(state: GameState, talent_id: int) -> Dictiona
 
 static func effective_poach_min_rep(state: GameState) -> int:
 	var disc: int = int(EstateSim.office_tier_bonuses(state).get("poach_rep_discount", 0))
-	return maxi(14, POACH_MIN_REP - disc)
+	var perk_disc: int = int(state.founder_talent().get("poach_rep_disc", 0))
+	return maxi(0, POACH_MIN_REP - disc - perk_disc)
 
 
 static func poach_min_rep_for_talent(state: GameState, t: Dictionary) -> int:
@@ -200,7 +213,9 @@ static func poach_min_rep_for_talent(state: GameState, t: Dictionary) -> int:
 
 static func poach_employer_info(state: GameState, t: Dictionary) -> Dictionary:
 	var emp_cid: int = int(t.get("employer_cid", 0))
-	var emp_name: String = String(t.get("employer_name", "中关村友商"))
+	var emp_name: String = String(t.get("employer_name", "")).strip_edges()
+	if emp_name.is_empty() and emp_cid > 0:
+		emp_name = "中关村友商"
 	var tid: int = int(t.get("id", -1))
 	var is_acquired: bool = emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid))
 	var infiltrated: bool = state.poach_discount_ids.has(str(tid))
@@ -299,7 +314,13 @@ static func get_poach_state_for_dict(state: GameState, t: Dictionary) -> Diction
 		elif will_v >= 25:
 			fb = "“%s 对我不薄，咱们先保持联系，我还想再看看贵司的实力和布局。”" % emp_nm
 		else:
-			fb = "“我在 %s 干得好好的，没理由贸然跳槽。若无足够诚意，免开尊口。”" % emp_nm
+			var custom_q: String = String(t.get("quote", "")).strip_edges()
+			if not custom_q.is_empty():
+				fb = custom_q
+			elif emp_nm.is_empty():
+				fb = "“我现在自由身干得挺顺心，没必要仓促加入。若无足够诚意和舞台，免开尊口。”"
+			else:
+				fb = "“我在 %s 干得好好的，没理由贸然跳槽。若无足够诚意，免开尊口。”" % emp_nm
 	return {
 		"talent_id": talent_id,
 		"willingness": will_v,
@@ -316,12 +337,24 @@ static func get_poach_state_for_dict(state: GameState, t: Dictionary) -> Diction
 	}
 
 
-static func era_scaled_salary(state: GameState, t: Dictionary) -> int:
-	return _poach_scaled_salary(state, t)
+static func _is_sv_talent(t: Dictionary) -> bool:
+	return String(t.get("city", "")) == "sv" or String(t.get("region", "")) == "sv"
+
+
+static func _sv_sign_mult(state: GameState, t: Dictionary) -> float:
+	if not _is_sv_talent(t):
+		return 1.0
+	var m: float = SiliconValleySim.sv_sign_bonus_mult(state.year, state.month)
+	if String(state.strategic_vc.get("id", "")) == "vc_dunegeek" and String(state.strategic_vc.get("status", "")) in ["active", "exited_ipo"]:
+		m *= 0.70
+	return m
 
 
 static func _poach_scaled_salary(state: GameState, t: Dictionary) -> int:
 	var base_sal: int = int(t.get("monthly_salary", 600))
+	if _is_sv_talent(t):
+		var sv_b: int = int(t.get("sv_base_salary", base_sal))
+		return maxi(400, int(round(float(sv_b) * EstateSim.era_wage_mult(state.year) * SiliconValleySim.sv_wage_conv(state.year) / 100.0)) * 100)
 	return maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
 
 
@@ -333,7 +366,7 @@ static func poach_base_fee(state: GameState, t: Dictionary) -> int:
 	var emp_cid: int = int(t.get("employer_cid", 0))
 	var raw_talk: Dictionary = state.poach_talks.get(str(tid), {}) as Dictionary
 	var counters: int = int(raw_talk.get("counter_offers", 0))
-	var mult: float = float(POACH_SALARY_MULT) * (1.0 + float(counters) * 0.15)
+	var mult: float = float(POACH_SALARY_MULT) * (1.0 + float(counters) * 0.15) * _sv_sign_mult(state, t)
 	var fee: int = int(round(float(sal) * mult / 100.0)) * 100
 	if emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid)):
 		return maxi(1000, int(round(float(fee) * 0.30 / 100.0)) * 100)
@@ -600,6 +633,8 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 	if not data.talents_by_id.has(talent_id):
 		return {"ok": false, "msg": "人才库中未找到此人。"}
 	var t: Dictionary = data.talents_by_id[talent_id]
+	if _is_sv_talent(t) and not state.sv_opened:
+		return {"ok": false, "msg": "请先开通硅谷据点后再洽谈招募湾区人才。"}
 	if bool(t.get("free_agent", true)):
 		return hire_talent(state, data, talent_id, room)
 	if int(t.get("appear_year", 1984)) > state.year:
@@ -675,7 +710,12 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		"monthly_salary": int(prev["new_salary"]),
 		"legendary": bool(t.get("legendary", false)),
 		"former_company": emp_nm,
+		"region": "sv" if _is_sv_talent(t) else "zgc",
+		"city": "sv" if _is_sv_talent(t) else "zgc",
+		"sv_base_salary": int(t.get("sv_base_salary", t.get("monthly_salary", 0))) if _is_sv_talent(t) else 0,
 	}
+	if _is_sv_talent(t):
+		SiliconValleySim.record_bubble_deal(state, "talent_%d" % talent_id)
 	if package_tier == "partner":
 		member["esop_until_turn"] = state.turn_index + 12
 	var prof_h: Dictionary = talent_profile(member)
@@ -793,9 +833,13 @@ static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 
 
 static func market_candidates(state: GameState, data: DataLoader) -> Array:
-	# 海淀人才市场：仅收录自由职业/非传奇专才（传奇人物皆归属各自中关村公司，绝不蹲人才市场！）
+	# 海淀人才市场（开通硅谷后同步合入湾区自由专才；传奇人物归属各自公司）
 	var out: Array = []
-	for t in data.talents:
+	var pool: Array = []
+	pool.append_array(data.talents)
+	if state.sv_opened and not data.sv_talents.is_empty():
+		pool.append_array(data.sv_talents)
+	for t in pool:
 		var tid: int = int(t.get("id", -1))
 		if state.hired_talent_ids.has(str(tid)):
 			continue
@@ -813,9 +857,13 @@ static func market_candidates(state: GameState, data: DataLoader) -> Array:
 
 
 static func rival_legends(state: GameState, data: DataLoader) -> Array:
-	# 中关村友商名将录：所有在职传奇人物均绑定各自真实公司，需满足声望或猎头渗透后重金挖角
+	# 友商名将录（开通硅谷后合入 12 位湾区传奇，需满足声望或猎头渗透后挖角）
 	var out: Array = []
-	for t in data.talents:
+	var pool: Array = []
+	pool.append_array(data.talents)
+	if state.sv_opened and not data.sv_talents.is_empty():
+		pool.append_array(data.sv_talents)
+	for t in pool:
 		var tid: int = int(t.get("id", -1))
 		if state.hired_talent_ids.has(str(tid)):
 			continue
@@ -868,6 +916,8 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 		return {"ok": false, "msg": "办公工位已满（%d/%d），请先在大地图租楼或扩建。" % [state.staff.size(), cap]}
 
 	var t: Dictionary = data.talents_by_id[talent_id]
+	if _is_sv_talent(t) and not state.sv_opened:
+		return {"ok": false, "msg": "请先开通硅谷据点后再招募湾区人才。"}
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村（预计 %d 年登场）。" % [String(t.get("name", "")), int(t.get("appear_year", 1985))]}
 	var is_free: bool = bool(t.get("free_agent", true))
@@ -884,7 +934,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 			return {"ok": false, "msg": "【%s】现任【%s】核心骨干，无法直接一步挖走！请点击【密约洽谈挖角】分轮攻心并递交签约筹码。" % [
 				String(t.get("name", "")), emp_name
 			]}
-	var fee: int = sal if is_free else poach_base_fee(state, t)
+	var fee: int = maxi(200, int(round(float(sal) * _sv_sign_mult(state, t) / 100.0)) * 100) if is_free else poach_base_fee(state, t)
 	if state.cash < fee:
 		return {"ok": false, "msg": "%s需 ¥%d，当前现金不足。" % ["签约费用" if is_free else "重金挖角违约金", fee]}
 	state.cash -= fee
@@ -903,7 +953,12 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 		"monthly_salary": sal,
 		"legendary": bool(t.get("legendary", false)),
 		"former_company": emp_name if not is_free else "",
+		"region": "sv" if _is_sv_talent(t) else "zgc",
+		"city": "sv" if _is_sv_talent(t) else "zgc",
+		"sv_base_salary": int(t.get("sv_base_salary", t.get("monthly_salary", 0))) if _is_sv_talent(t) else 0,
 	}
+	if _is_sv_talent(t):
+		SiliconValleySim.record_bubble_deal(state, "talent_%d" % talent_id)
 	var prof_h: Dictionary = talent_profile(member)
 	member["alma_mater"] = String(prof_h.get("alma_mater", ""))
 	member["specialty_cats"] = prof_h.get("specialty_cats", [])
@@ -940,14 +995,19 @@ static func low_loyalty_staff(state: GameState, threshold: int = 60) -> Array:
 static func underpaid_staff_summary(state: GameState) -> Dictionary:
 	var list: Array = []
 	var add_sum: int = 0
-	for m_raw in state.staff:
-		var m: Dictionary = m_raw as Dictionary
+	# 月结已按原薪资计费。这里只预估本月还能批准的加薪及其对工资总额的影响。
+	for i in state.staff.size():
+		var m: Dictionary = state.staff[i]
+		if int(m.get("last_raise_turn", -99)) == state.turn_index:
+			continue
 		var mi: Dictionary = staff_mood_info(state, m)
 		if bool(mi["needs_raise"]):
 			var cur_s: int = int(m.get("monthly_salary", 600))
 			var tgt_s: int = maxi(cur_s + 100, int(mi["fair_salary"]))
-			list.append({"id": int(m.get("id", -1)), "target": tgt_s, "delta": tgt_s - cur_s})
-			add_sum += tgt_s - cur_s
+			var tid := int(m.get("id", -1))
+			var delta := _salary_with_stipend(state, tid, tgt_s) - effective_monthly_salary(state, m)
+			list.append({"id": tid, "index": i, "target": tgt_s, "delta": delta})
+			add_sum += delta
 	return {"list": list, "count": list.size(), "add_payroll": add_sum}
 
 
@@ -955,30 +1015,33 @@ static func raise_underpaid_to_market(state: GameState) -> Dictionary:
 	var sum_d: Dictionary = underpaid_staff_summary(state)
 	var list: Array = sum_d["list"] as Array
 	if list.is_empty():
-		return {"ok": false, "msg": "当前全员薪酬均匹配市场行情，暂无欠薪待调员工！"}
-	var cnt: int = 0
-	var add_p: int = 0
-	for item_raw in list:
-		var it: Dictionary = item_raw as Dictionary
-		var tid_u: int = int(it["id"])
-		var tgt_u: int = int(it["target"])
-		for m_raw in state.staff:
-			var m: Dictionary = m_raw as Dictionary
-			if int(m.get("id", -1)) == tid_u:
-				if int(m.get("last_raise_turn", -99)) == state.turn_index:
-					break
-				var old_u: int = int(m.get("monthly_salary", 600))
-				m["monthly_salary"] = tgt_u
-				m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
-				m["mood"] = mini(100, int(m.get("mood", 70)) + 24)
-				m["needs_raise"] = false
-				m["last_raise_turn"] = state.turn_index
-				cnt += 1
-				add_p += maxi(0, tgt_u - old_u)
-				break
-	if cnt <= 0:
-		return {"ok": false, "msg": "欠薪员工本月均已调过薪，建议举办全员团建安抚情绪！"}
-	return {"ok": true, "msg": "已一键按市场行情为 %d 名员工调薪（月薪合计 +%s），全员情绪 +24、忠诚 +14！" % [cnt, ThemeFactory.fmt_compact_money(add_p)], "count": cnt, "add_payroll": add_p}
+		return {"ok": false, "msg": "本月暂无待处理的加薪诉求。"}
+	for item in list:
+		var m: Dictionary = state.staff[item.index]
+		m["monthly_salary"] = item.target
+		m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
+		m["mood"] = mini(100, int(m.get("mood", 70)) + 24)
+		m["needs_raise"] = false
+		m["last_raise_turn"] = state.turn_index
+	var msg := "已为 %d 人加薪，月薪总额增加 %s。调薪员工情绪 +24、忠诚 +14。" % [list.size(), ThemeFactory.fmt_money(sum_d.add_payroll)]
+	return {"ok": true, "msg": msg, "count": list.size(), "add_payroll": sum_d.add_payroll}
+
+
+static func salary_raise_preview(state: GameState, member: Dictionary, pct: float) -> Dictionary:
+	var base := int(member.get("monthly_salary", 600))
+	var target := maxi(base + 100, roundi(base * (1.0 + pct)))
+	var delta := _salary_with_stipend(state, int(member.get("id", -1)), target) - effective_monthly_salary(state, member)
+	return {"target": target, "delta": delta}
+
+
+static func stabilization_preview(state: GameState, low_list: Array) -> Dictionary:
+	var count := 0
+	var delta := 0
+	for member in low_list:
+		if int(member.get("last_raise_turn", -99)) != state.turn_index:
+			count += 1
+			delta += int(salary_raise_preview(state, member, 0.12).delta)
+	return {"count": count, "delta": delta}
 
 
 static func stabilize_low_loyalty_staff(state: GameState, threshold: int = 60, pct: float = 0.12) -> Dictionary:
@@ -988,11 +1051,10 @@ static func stabilize_low_loyalty_staff(state: GameState, threshold: int = 60, p
 	var raised_cnt: int = 0
 	var add_payroll: int = 0
 	for m in low_list:
-		var old_s: int = int(m.get("monthly_salary", 600))
 		var r: Dictionary = raise_salary(state, int(m.get("id", -1)), pct)
 		if bool(r.get("ok", false)):
 			raised_cnt += 1
-			add_payroll += maxi(0, int(m.get("monthly_salary", old_s)) - old_s)
+			add_payroll += int(r.delta)
 	if raised_cnt <= 0:
 		return {"ok": false, "msg": "低忠诚员工本月均已调过薪，建议前往办公室一对一谈心或举办全员团建稳军心！"}
 	return {"ok": true, "msg": "已一键为 %d 名低忠诚员工加薪稳军心（月薪合计 +%s，忠诚度大幅回升）！" % [raised_cnt, ThemeFactory.fmt_compact_money(add_payroll)], "count": raised_cnt, "add_payroll": add_payroll}
@@ -1003,14 +1065,14 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 		if int(m.get("id", -1)) == talent_id:
 			if int(m.get("last_raise_turn", -99)) == state.turn_index:
 				return {"ok": false, "msg": "%s 本月已调过薪，请下月再议。" % String(m["name"])}
-			var old_s: int = int(m.get("monthly_salary", 600))
-			var new_s: int = maxi(old_s + 100, int(round(float(old_s) * (1.0 + pct))))
+			var preview := salary_raise_preview(state, m, pct)
+			var new_s := int(preview.target)
 			m["monthly_salary"] = new_s
 			m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
 			m["mood"] = mini(100, int(m.get("mood", 78)) + 24)
 			m["needs_raise"] = false
 			m["last_raise_turn"] = state.turn_index
-			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚升至 %d、情绪回升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"]), int(m["mood"])]}
+			return {"ok": true, "delta": preview.delta, "msg": "%s 底薪调至 ¥%d/月，含津贴月支出增加 ¥%d。忠诚 %d，情绪 %d。" % [String(m["name"]), new_s, preview.delta, int(m["loyalty"]), int(m["mood"])]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
 
@@ -1050,7 +1112,139 @@ static func _clear_talent_assignments(state: GameState, talent_id: int, new_room
 	if new_room.is_empty():
 		for rk in EXECUTIVE_ORDER:
 			if int(state.executives.get(rk, -1)) == talent_id:
+				ExecBriefSim.revoke_delegation(state, rk)
 				state.executives[rk] = -1
+		state.mentor_links.erase(str(talent_id))
+		for mk in state.mentor_links.keys().duplicate():
+			if int(state.mentor_links.get(mk, -1)) == talent_id:
+				state.mentor_links.erase(mk)
+
+
+static func mentor_candidates(state: GameState, mentor_id: int) -> Array:
+	var out: Array = []
+	if state == null:
+		return out
+	var mentor: Dictionary = {}
+	for m_v in state.staff:
+		if int((m_v as Dictionary).get("id", -1)) == mentor_id:
+			mentor = m_v as Dictionary
+			break
+	if mentor.is_empty():
+		return out
+	var room_s: String = String(mentor.get("room", "lab"))
+	for m_v in state.staff:
+		var md: Dictionary = m_v as Dictionary
+		var mid: int = int(md.get("id", -1))
+		if mid == mentor_id or String(md.get("room", "lab")) != room_s or int(md.get("age", 28)) >= 60:
+			continue
+		out.append(md)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ka: String = "tech_skill" if room_s == "lab" else "biz_skill"
+		return int(a.get(ka, 60)) > int(b.get(ka, 60))
+	)
+	return out
+
+
+static func designate_successor(state: GameState, mentor_id: int, apprentice_id: int) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "状态未就绪。"}
+	var mentor: Dictionary = {}
+	var app: Dictionary = {}
+	for m_v in state.staff:
+		var md: Dictionary = m_v as Dictionary
+		var mid: int = int(md.get("id", -1))
+		if mid == mentor_id:
+			mentor = md
+		elif mid == apprentice_id:
+			app = md
+	if mentor.is_empty():
+		return {"ok": false, "msg": "未找到该老将。"}
+	if int(mentor.get("age", 28)) < 60:
+		return {"ok": false, "msg": "员工年满 60 岁后可指定传帮带接班人。"}
+	if apprentice_id < 0:
+		state.mentor_links.erase(str(mentor_id))
+		return {"ok": true, "msg": "已取消【%s】的手动接班绑定（退休时仍将自动传承）。" % String(mentor.get("name", ""))}
+	if app.is_empty() or apprentice_id == mentor_id:
+		return {"ok": false, "msg": "请选择同部门年轻在职员工作为接班人。"}
+	if String(app.get("room", "")) != String(mentor.get("room", "")):
+		return {"ok": false, "msg": "接班人须与老将处于同一部门。"}
+	if int(app.get("age", 28)) >= 60:
+		return {"ok": false, "msg": "接班人须为未满 60 岁的年轻在职员工。"}
+	state.mentor_links[str(mentor_id)] = apprentice_id
+	return {"ok": true, "msg": "已指定【%s】为【%s】传帮带接班人（退休时额外 +3 技能传承）！" % [String(app.get("name", "")), String(mentor.get("name", ""))]}
+
+
+static func _apply_retirement_mentorship(state: GameState, mentor: Dictionary, skip_ids: Dictionary = {}) -> String:
+	var m_id: int = int(mentor.get("id", -1))
+	var room_s: String = String(mentor.get("room", "lab"))
+	var is_leg: bool = bool(mentor.get("legendary", false))
+	var is_partner: bool = int(mentor.get("affection", 40)) >= 80
+	var is_manual: bool = false
+	var target: Dictionary = {}
+	var bound_id: int = int(state.mentor_links.get(str(m_id), -1))
+	if bound_id >= 0 and not skip_ids.has(bound_id):
+		for m_v in state.staff:
+			var md: Dictionary = m_v as Dictionary
+			if int(md.get("id", -1)) == bound_id and String(md.get("room", "")) == room_s and int(md.get("age", 28)) < 62:
+				target = md
+				is_manual = true
+				break
+	if target.is_empty():
+		var cands: Array = mentor_candidates(state, m_id)
+		for c_v in cands:
+			var cd: Dictionary = c_v as Dictionary
+			if not skip_ids.has(int(cd.get("id", -1))) and int(cd.get("age", 28)) < 62:
+				target = cd
+				break
+	var gain_sk: int = mini(10, (7 if (is_leg or is_partner) else 4) + (3 if is_manual else 0))
+	var parts: Array[String] = []
+	var app_nm: String = ""
+	if not target.is_empty():
+		app_nm = String(target.get("name", "新锐"))
+		var sk_key: String = "tech_skill" if room_s == "lab" else "biz_skill"
+		var sk_lbl: String = "技术" if room_s == "lab" else "商务"
+		var old_v: int = int(target.get(sk_key, 60))
+		target[sk_key] = mini(99, old_v + gain_sk)
+		target["loyalty"] = mini(100, int(target.get("loyalty", 75)) + 8)
+		parts.append("传帮带：%s %s +%d（%d→%d）、忠诚 +8%s" % [
+			app_nm, sk_lbl, int(target[sk_key]) - old_v, old_v, int(target[sk_key]),
+			" [师徒精传]" if is_manual else ""
+		])
+		gain_sk = int(target[sk_key]) - old_v
+		var assignment := "负责渠道补货与续约"
+		if room_s == "lab":
+			assignment = "担任下一款新品主程"
+			for project in state.active_projects:
+				if int(project.get("lead_talent_id", -1)) in [-1, m_id]:
+					assignment = "接手「%s」主程" % String(project.get("name", "在研项目"))
+					break
+		parts.append("建议安排%s%s" % [app_nm, assignment])
+	var aura_s: String = ""
+	if is_leg or is_partner:
+		if room_s == "lab":
+			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+			aura_s = "永久研发 +1%"
+		elif room_s == "sales":
+			state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + 0.01)
+			aura_s = "永久销量 +1%"
+		else:
+			state.add_reputation(2)
+			aura_s = "声望额外 +2"
+		parts.append("元老底蕴：%s" % aura_s)
+	var rec: Dictionary = {
+		"name": String(mentor.get("name", "")),
+		"age": int(mentor.get("age", 62)),
+		"room": room_s,
+		"year": state.year,
+		"legendary": is_leg,
+		"successor": app_nm,
+		"gain": gain_sk if not target.is_empty() else 0,
+		"aura": aura_s,
+	}
+	state.retired_legacy.push_front(rec)
+	if state.retired_legacy.size() > 12:
+		state.retired_legacy.resize(12)
+	return (" " + " · ".join(parts) + "。") if not parts.is_empty() else ""
 
 
 static func reassign_room(state: GameState, talent_id: int, new_room: String) -> Dictionary:
@@ -1114,11 +1308,11 @@ static func executive_fit_info(member: Dictionary, role_key: String) -> Dictiona
 		"cto":
 			matched = (role == "software" or role == "hardware" or tech >= 88)
 		"coo":
-			matched = (role == "sales" or role == "mgmt" or biz >= 88)
+			matched = (role == "sales" or role == "mgmt" or role == "management" or biz >= 88)
 		"cfo":
 			var tb: Dictionary = legend_trait_bonus(member, "mgmt")
 			var has_fin_trait: bool = float(tb.get("credit_bonus", 0.0)) > 0.0 or float(tb.get("mgmt_cost_mult", 1.0)) > 1.0
-			matched = (role == "mgmt" or has_fin_trait or biz >= 85)
+			matched = (role == "mgmt" or role == "management" or has_fin_trait or biz >= 85)
 		_:
 			return {"matched": false, "scale": 0.0, "label": "未知席位", "effect_summary": ""}
 	var scale: float = 1.0 if matched else 0.6
@@ -1205,7 +1399,16 @@ static func effective_monthly_salary(state: GameState, member: Dictionary) -> in
 	var base: int = int(member.get("monthly_salary", 0))
 	if state == null or member.is_empty():
 		return base
+	if String(member.get("region", "")) == "sv" and int(member.get("sv_base_salary", 0)) > 0:
+		base = int(round(float(int(member["sv_base_salary"])) * EstateSim.era_wage_mult(state.year) * SiliconValleySim.sv_wage_conv(state.year) / 100.0)) * 100
 	var tid: int = int(member.get("id", -1))
+	var eff: int = _salary_with_stipend(state, tid, base)
+	if bool(member.get("expat_sv", false)):
+		eff = int(round(float(eff) * 1.15))
+	return eff
+
+
+static func _salary_with_stipend(state: GameState, tid: int, base: int) -> int:
 	if not executive_role_of(state, tid).is_empty():
 		return int(round(float(base) * (1.0 + EXECUTIVE_STIPEND_RATE)))
 	return base
@@ -1238,6 +1441,7 @@ static func appoint_executive(state: GameState, talent_id: int, role_key: String
 
 	# 若本人已任他职，自动移任（清空原席位）
 	if not old_role.is_empty():
+		ExecBriefSim.revoke_delegation(state, old_role)
 		state.executives[old_role] = -1
 
 	# 若目标席位已有人，自动换任并使被顶替者忠诚 -6（下限 20）
@@ -1251,9 +1455,10 @@ static func appoint_executive(state: GameState, talent_id: int, role_key: String
 				replaced_name = String(mpd.get("name", ""))
 				break
 
+	ExecBriefSim.revoke_delegation(state, role_key)
 	state.executives[role_key] = talent_id
 	var got_boost: bool = false
-	if int(target_m.get("last_exec_boost_turn", -99)) != state.turn_index:
+	if int(target_m.get("last_exec_boost_turn", -99)) != state.turn_index and (state.turn_index - int(target_m.get("last_exec_dismiss_turn", -99))) >= 3:
 		target_m["loyalty"] = mini(100, int(target_m.get("loyalty", 75)) + 12)
 		target_m["last_exec_boost_turn"] = state.turn_index
 		got_boost = true
@@ -1311,6 +1516,7 @@ static func dismiss_executive(state: GameState, role_key: String) -> Dictionary:
 	var tid: int = int(state.executives.get(role_key, -1))
 	if tid < 0:
 		return {"ok": false, "msg": "%s 席位当前空缺。" % short_title}
+	ExecBriefSim.revoke_delegation(state, role_key)
 	state.executives[role_key] = -1
 	var nm: String = "该高管"
 	var loy_after: int = 0
@@ -1319,6 +1525,7 @@ static func dismiss_executive(state: GameState, role_key: String) -> Dictionary:
 		if int(md.get("id", -1)) == tid:
 			nm = String(md.get("name", nm))
 			md["loyalty"] = maxi(20, int(md.get("loyalty", 75)) - 6)
+			md["last_exec_dismiss_turn"] = state.turn_index
 			loy_after = int(md["loyalty"])
 			break
 	return {
@@ -1372,6 +1579,17 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 		"mgmt_cost_mult": 1.0,
 		"tender_bonus": 0.0,
 		"credit_bonus": 0.0,
+		"sv_blueprint_speed": 0.0,
+		"no_ramp_penalty": false,
+		"region_custom_cost_mult": {},
+		"short_clear_mult": 1.0,
+		"tech_node_affinity": [],
+		"eu_fine_mult": 1.0,
+		"relay_quality_cap_bonus": 0,
+		"crisis_sign_fee_mult": 1.0,
+		"digital_deploy_cost_mult": 1.0,
+		"q4_overseas_bonus": 0.0,
+		"overseas_wh_build_mult": 1.0,
 	}
 	match nm:
 		"谢伯川":
@@ -1518,6 +1736,88 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 			if context == "" or context == "software" or context == "rd":
 				res["rd_quality"] = 6
 				res["rd_speed"] = 0.12
+		"艾伦·卡特":
+			res["has_trait"] = true
+			res["label"] = "芯片蓝图：硅谷芯片蓝图提速 +25% / 硬件主程品质 +4"
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 4
+				res["rd_speed"] = 0.06
+			if context == "" or context == "sv_rd":
+				res["sv_blueprint_speed"] = 0.25
+		"格蕾丝·陈":
+			res["has_trait"] = true
+			res["label"] = "天生免磨合：入职即满效率 / 软件主程品质 +4"
+			res["no_ramp_penalty"] = true
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 4
+				res["rd_speed"] = 0.08
+		"马库斯·霍尔":
+			res["has_trait"] = true
+			res["label"] = "北美渠道：北美区域定制半价 / 海外带货 +6%"
+			res["region_custom_cost_mult"] = {"na": 0.5}
+			if context == "" or context == "sales" or context == "overseas":
+				res["sales_mult_bonus"] = 0.06
+		"维多利亚·斯特林":
+			res["has_trait"] = true
+			res["label"] = "华尔街老兵：反做空清减效力 +20% / 授信 +5%"
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.20
+				res["credit_bonus"] = 0.05
+			if context == "" or context == "short_war":
+				res["short_clear_mult"] = 1.20
+		"维克多·奈尔":
+			res["has_trait"] = true
+			res["label"] = "分布式协议：互联/云品质 +5 / 云科技节点工期 -20%"
+			res["tech_node_affinity"] = ["sv_global_cloud", "cloud_arch"]
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.08
+		"埃琳娜·罗西":
+			res["has_trait"] = true
+			res["label"] = "欧洲合规：欧洲罚单减半 / 欧洲带货 +5%"
+			res["eu_fine_mult"] = 0.50
+			if context == "" or context == "sales" or context == "overseas":
+				res["sales_mult_bonus"] = 0.05
+		"丹尼尔·金":
+			res["has_trait"] = true
+			res["label"] = "接力工艺：跨洋接力品质上限 +1 / 硬件成本 -3%"
+			res["relay_quality_cap_bonus"] = 1
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 4
+				res["hw_cost_discount"] = 0.03
+		"莎拉·米勒":
+			res["has_trait"] = true
+			res["label"] = "危机谈判：2008 危机签字费六折 / 管理降本 ×1.3"
+			res["crisis_sign_fee_mult"] = 0.60
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.30
+		"大卫·奥康纳":
+			res["has_trait"] = true
+			res["label"] = "云部署：海外数字部署费 -30% / 云品质 +5"
+			res["digital_deploy_cost_mult"] = 0.70
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.06
+		"林凯文":
+			res["has_trait"] = true
+			res["label"] = "黑五操盘：Q4 海外实销 +8% / 海外仓建仓费 -20%"
+			res["q4_overseas_bonus"] = 0.08
+			res["overseas_wh_build_mult"] = 0.80
+			if context == "" or context == "sales" or context == "overseas":
+				res["sales_mult_bonus"] = 0.04
+		"索菲亚·沃尔科娃":
+			res["has_trait"] = true
+			res["label"] = "大模型研究：AI 品质 +6 / 提速 +10% / AI 节点工期 -20%"
+			res["tech_node_affinity"] = ["sv_ai_kernel", "ai_foundation"]
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 6
+				res["rd_speed"] = 0.10
+		"诺亚·布鲁克斯":
+			res["has_trait"] = true
+			res["label"] = "算力封装：2020+ 算力芯片成本 -6% / 硬件品质 +5"
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 5
+				res["hw_cost_discount"] = 0.06
 		_:
 			if is_leg:
 				res["has_trait"] = true
@@ -1535,6 +1835,44 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 					if context == "" or context == "mgmt":
 						res["mgmt_cost_mult"] = 1.20
 	return res
+
+
+static func team_sv_perks(state: GameState) -> Dictionary:
+	var out: Dictionary = {
+		"sv_blueprint_speed": 0.0,
+		"na_custom_half": false,
+		"eu_fine_mult": 1.0,
+		"relay_quality_cap_bonus": 0,
+		"digital_deploy_cost_mult": 1.0,
+		"q4_overseas_bonus": 0.0,
+		"overseas_wh_build_mult": 1.0,
+		"crisis_sign_fee_mult": 1.0,
+		"tech_node_affinity": [],
+	}
+	if state == null:
+		return out
+	var aff: Array = []
+	for m in state.staff:
+		var tb: Dictionary = legend_trait_bonus(m as Dictionary, "")
+		out["sv_blueprint_speed"] = maxf(float(out["sv_blueprint_speed"]), float(tb.get("sv_blueprint_speed", 0.0)))
+		var rcm: Dictionary = tb.get("region_custom_cost_mult", {}) as Dictionary
+		if float(rcm.get("na", 1.0)) < 0.99:
+			out["na_custom_half"] = true
+		out["eu_fine_mult"] = minf(float(out["eu_fine_mult"]), float(tb.get("eu_fine_mult", 1.0)))
+		out["relay_quality_cap_bonus"] = maxi(int(out["relay_quality_cap_bonus"]), int(tb.get("relay_quality_cap_bonus", 0)))
+		out["digital_deploy_cost_mult"] = minf(float(out["digital_deploy_cost_mult"]), float(tb.get("digital_deploy_cost_mult", 1.0)))
+		out["q4_overseas_bonus"] = maxf(float(out["q4_overseas_bonus"]), float(tb.get("q4_overseas_bonus", 0.0)))
+		out["overseas_wh_build_mult"] = minf(float(out["overseas_wh_build_mult"]), float(tb.get("overseas_wh_build_mult", 1.0)))
+		out["crisis_sign_fee_mult"] = minf(float(out["crisis_sign_fee_mult"]), float(tb.get("crisis_sign_fee_mult", 1.0)))
+		for nid in (tb.get("tech_node_affinity", []) as Array):
+			if not aff.has(String(nid)):
+				aff.append(String(nid))
+	out["tech_node_affinity"] = aff
+	return out
+
+
+static func has_sv_talent_perk(state: GameState, perk_key: String) -> bool:
+	return bool(team_sv_perks(state).get(perk_key, false))
 
 
 static func mgmt_bonus_summary(state: GameState) -> Dictionary:
@@ -1557,16 +1895,20 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 	if cnt > 0:
 		var mgmt_partners: int = NpcEventSim.partner_bonus_count(state, "mgmt")
 		var per_head_disc: float = 0.032 + clampf((avg_biz - 55.0) * 0.0008, 0.0, 0.032)
-		cost_discount = clampf(float(cnt) * per_head_disc * cost_mult + float(mgmt_partners) * 0.02, 0.0, 0.18)
+		# 相同客户与供应商的议价、招标线索会重叠。托管名额仍按实际人数增加。
+		var reach := 2.0 - 1.0 / float(cnt)
+		cost_discount = clampf(reach * per_head_disc * cost_mult + float(mgmt_partners) * 0.02, 0.0, 0.18)
 		if avg_biz >= 70.0:
 			loyalty_shield_mult = 0.5
 		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit + float(mgmt_partners) * 0.03, 0.0, 0.24)
-		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.22)
+		tender_bonus = clampf(reach * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.22)
 	var exec_b: Dictionary = executive_bonus_summary(state)
 	cost_discount = clampf(cost_discount + float(exec_b.get("fixed_cost_discount", 0.0)), 0.0, 0.24)
 	credit_bonus = clampf(credit_bonus + float(exec_b.get("credit_bonus", 0.0)), 0.0, 0.39)
 	var per_mgmt_cap: int = 4 if (cnt > 0 and avg_biz >= 72.0) else 3
-	var auto_ops_cap: int = 3 + cnt * per_mgmt_cap + int(exec_b.get("auto_ops_bonus", 0))
+	# 连锁总部共享进销存系统。业务扩大后逐步接手常规货品，保留管理岗的完整名额。
+	var network_slots := clampi(state.office_tier - 1, 0, 2) * clampi((state.year - 1985) / 5, 0, 3)
+	var auto_ops_cap: int = 3 + network_slots + cnt * per_mgmt_cap + int(exec_b.get("auto_ops_bonus", 0))
 	return {
 		"count": cnt,
 		"avg_biz": avg_biz,
@@ -1575,6 +1917,7 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 		"credit_bonus": credit_bonus,
 		"tender_bonus": tender_bonus,
 		"auto_ops_cap": auto_ops_cap,
+		"network_slots": network_slots,
 	}
 
 
@@ -1650,8 +1993,19 @@ static func run_auto_stabilize_if_enabled(state: GameState, events: Array) -> vo
 			"title": "全托管加薪稳忠",
 			"count": cnt_r,
 			"add_payroll": add_p,
-			"text": "全托管已自动为 %d 名低忠诚员工加薪 12%%（月薪合计 +%s），防止核心骨干流失。" % [cnt_r, ThemeFactory.fmt_compact_money(add_p)],
+			"text": "已为 %d 名低忠诚员工调薪，底薪上调 12%%，每人至少增加 ¥100。含津贴月薪合计增加 %s。" % [cnt_r, ThemeFactory.fmt_money(add_p)],
 		})
+
+
+static func remove_poached_talent(state: GameState, tid: int) -> void:
+	# 被挖角离职保留 hired_talent_ids（防止即刻回流可再招池）且不触发主动解聘的 -3 声望罚扣
+	for i in range(state.staff.size() - 1, -1, -1):
+		if int(state.staff[i].get("id", -1)) == tid:
+			state.staff.remove_at(i)
+			break
+	state.poach_discount_ids.erase(str(tid))
+	state.poach_talks.erase(str(tid))
+	_clear_talent_assignments(state, tid, "")
 
 
 static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
@@ -1663,6 +2017,12 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	var mgmt_b: Dictionary = mgmt_bonus_summary(state)
 	var mgmt_shield_mult: float = float(mgmt_b.get("loyalty_shield_mult", 1.0))
 
+	var retiring_this_tick: Dictionary = {}
+	if is_new_year:
+		for pre_m in state.staff:
+			var pm_d: Dictionary = pre_m as Dictionary
+			if int(pm_d.get("age", 28)) + 1 >= 62:
+				retiring_this_tick[int(pm_d.get("id", -1))] = true
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
@@ -1676,10 +2036,11 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 				var r_tid: int = int(m.get("id", -1))
 				retirees.append(r_tid)
 				var vac_r: Dictionary = _describe_vacated_roles(state, r_tid)
+				var legacy_note: String = _apply_retirement_mentorship(state, m, retiring_this_tick)
 				state.add_reputation(4)
-				var ret_txt: String = "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta), String(vac_r["note"])]
+				var ret_txt: String = "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。%s%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta), String(vac_r["note"]), legacy_note]
 				if bool(m.get("legendary", false)):
-					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, String(vac_r["note"])])
+					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, String(vac_r["note"]) + legacy_note])
 				state.add_inbox_message("talent", "功勋荣退", "%s 光荣退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], ret_txt, "gold", String(vac_r["panel"]), int(vac_r["arg"]), String(vac_r["label"]))
 				events.append({
 					"type": "staff_retired",
@@ -1691,7 +2052,7 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 			elif int(m["age"]) >= 60:
 				var rem_y: int = maxi(1, 62 - int(m["age"]))
 				state.add_inbox_message("talent", "临近退休", "%s 临近退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], "在职老将 %s 已年满 %d 岁，预计 %d 年后退休，建议提前物色接班人做好传帮带。" % [String(m.get("name", "")), int(m["age"]), rem_y], "info")
-		# 动态情绪与市场薪酬公平度结算（冲刺赶工/欠薪/低薪都会拉低情绪并触发加薪诉求，反向影响忠诚与被挖风险）
+		# 基础月薪与市场行情的差距影响加薪诉求，赶工和现金为负会额外降低情绪。
 		var cur_mood: int = clampi(int(m.get("mood", 78)), 0, 100)
 		var cur_sal_m: int = int(m.get("monthly_salary", 600))
 		var fair_sal_m: int = expected_fair_salary(state, m)
@@ -1747,7 +2108,8 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		loy = clampi(loy + drift, 10, 100)
 		m["loyalty"] = loy
 		var poach_prob: float = (0.18 if is_leg else 0.10) * (1.25 if NpcEventSim.staff_archetype(m) == "ambitious_star" else 1.0)
-		if loy < 48 and rng.randf() < poach_prob:
+		var protected_m: bool = (aff >= 80 or esop_active or is_exec)
+		if (not protected_m) and loy < 48 and rng.randf() < poach_prob:
 			var l_tid: int = int(m.get("id", -1))
 			leavers.append(l_tid)
 			var vac_l: Dictionary = _describe_vacated_roles(state, l_tid)
@@ -1767,4 +2129,4 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 				break
 		_clear_talent_assignments(state, rtid, "")
 	for tid in leavers:
-		fire_talent(state, tid)
+		remove_poached_talent(state, tid)

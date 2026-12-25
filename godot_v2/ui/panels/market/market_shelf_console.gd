@@ -71,7 +71,7 @@ static func render_kpi_strip(
 	var margin_pct: int = int(round(float(gross_profit) / float(maxi(1, sales_revenue)) * 100.0)) if sales_revenue > 0 else 0
 
 	var strip: PanelContainer = PanelContainer.new()
-	strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	strip.mouse_filter = Control.MOUSE_FILTER_PASS
 	strip.tooltip_text = "货架总货值：在售自研与代理现货的库存成本合计\n上月销售毛利：自研与代理上月售出的毛利（与单品「月毛利」同口径）\n综合毛利率：上月毛利 ÷ 上月销售额\n总现货 %d · 累计营收 %s · 月广宣 %s" % [
 		tot_stock, ThemeFactory.fmt_compact_money(tot_rev_all), ThemeFactory.fmt_compact_money(tot_ad_cost)
 	]
@@ -103,7 +103,7 @@ static func render_kpi_strip(
 		var mode_fg: Color = ThemeFactory.COL_TEXT_SUB if cur_mode == 0 else (ThemeFactory.COL_AGENCY_DARK if cur_mode == 3 else ThemeFactory.COL_GREEN_DARK)
 		var mode_txt: String = "托管·%s (%d/%d)" % [_mode_name(cur_mode), mini(tot_m, cap_m), cap_m]
 		var mode_b: PanelContainer = UiWidgets.make_badge(mode_txt, mode_bg, mode_fg)
-		mode_b.mouse_filter = Control.MOUSE_FILTER_STOP
+		mode_b.mouse_filter = Control.MOUSE_FILTER_PASS
 		mode_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mode_b.tooltip_text = "管理部托管上限：基础 3 款 + 每名管理部员工扩充 3–4 款。当前在售 %d 款%s。可在左侧「批量操作 ▾」切换 4 档托管。" % [
 			tot_m, ("，有 %d 款超出上限需手动照看或增招管理部人才" % ov_m) if ov_m > 0 else "，全部在托管覆盖范围内"
@@ -160,7 +160,7 @@ static func make_batch_menu(
 	on_notify: Callable,
 	on_view_ad_map: Callable
 ) -> MenuButton:
-	var plan: Dictionary = MarketSim.bulk_restock_plan(state)
+	var plan: Dictionary = MarketSim.bulk_restock_plan(state, false, data)
 	var low_cnt: int = int(plan.get("count", 0))
 	var plan_cost: int = int(plan.get("total_cost", 0))
 	var attn_sum: Dictionary = MarketSim.agency_attention_summary(state, data)
@@ -185,7 +185,7 @@ static func make_batch_menu(
 			"disabled": not can_restock,
 		})
 	else:
-		items.append({"id": "bulk_restock", "label": "全货架库存已齐", "disabled": true})
+		items.append({"id": "bulk_restock", "label": "暂无可批量补货的商品", "disabled": true})
 
 	items.append({"id": "opt_prices", "label": "批量应用建议价"})
 
@@ -209,7 +209,15 @@ static func make_batch_menu(
 			"disabled": not can_expo,
 		})
 
-	items.append({"separator": true, "label": "智能托管（覆盖 %d/%d 款）" % [mini(int(cov_m.get("total_active", 0)), int(cov_m.get("cap", 3))), int(cov_m.get("cap", 3))]})
+	var active_n: int = int(cov_m.get("total_active", 0))
+	var cap_n: int = int(cov_m.get("cap", 3))
+	var over_n: int = int(cov_m.get("overflow", 0))
+	var cov_lbl: String = (
+		("智能托管（托管 %d/%d 款 · %d 款待手动）" % [mini(active_n, cap_n), active_n, over_n])
+		if over_n > 0
+		else ("智能托管（在售 %d 款 · 上限 %d 款）" % [active_n, cap_n])
+	)
+	items.append({"separator": true, "label": cov_lbl})
 	var mode_entries: Array = [
 		{"id": "mode_0", "m": 0, "lbl": "手动模式（全亲自运营）"},
 		{"id": "mode_1", "m": 1, "lbl": "自动补货（1档·保留现金垫）"},
@@ -234,7 +242,7 @@ static func make_batch_menu(
 	var mb: MenuButton = UiWidgets.make_batch_menu_button("批量操作 ▾", items, func(action_id: String) -> void:
 		match action_id:
 			"bulk_restock":
-				on_notify.call(MarketSim.execute_bulk_restock(state), "cash")
+				on_notify.call(MarketSim.execute_bulk_restock(state, data), "cash")
 			"opt_prices":
 				on_notify.call(MarketSim.optimize_all_prices(state, data), "click")
 			"renew_expiring":

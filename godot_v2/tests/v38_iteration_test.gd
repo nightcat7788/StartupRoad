@@ -1,0 +1,951 @@
+extends SceneTree
+
+# v3.8.0 ("聚链成局 · 智造远航") Black-Box Acceptance & Regression Suite
+# Written against SPEC.md §5.2 and docs/design/v3.8-*.md:
+# 1. Quarterly Strategic Mandate (parity, unlock gates, quarter-lock/rollover, G&A, R&D speed, float acc, payroll, export cap, inst_trust cap 80 & recovery, quarter-end tracking)
+# 2. Product Service Pack (SP cost, one-time v38_free_sp_voucher, score cap 99, bug_risk cut, 6m cooldown, sp_life_bonus <= 12 in product_max_life + MarketSim, SaaS churn, legacy sp_patched migration, release_maintenance_patch delegation, sv_joint_signed)
+# 3. Cross-Border Global ODM Contracts (1996+ & factory & export gate, node filtering on overseas_companies, max 2 concurrent, Month-T reservation BEFORE factory_used_this_month reset, shortage ledger other_cash_net==0, completion & chronicle)
+# 4. 7 Historical Events (1991-04..2023-10), 6 set_flag effects, 3 new achievements (23 -> 26, 4-stage progress, zero !/banned trademarks)
+# 5. Save/Load Round-Trip & v3.7.0 Backward Compatibility
+# 6. Art (7 v38 SVG icons, 2 v38 banners, ThemeFactory tokens, GameFeelConfig, 3D factory_yield_level >= 2 signature), Responsive Desktop & Mobile UI Layout (ReportPanel, ExecBriefPanel, FinancePanel, ResearchPanel), and perf-baseline.json 3.8.0 check
+
+const SAFE_INSETS := Vector4(44, 32, 18, 28)
+const BANNED_TRADEMARKS := [
+	"金山文稿", "WordStar", "CCDOS", "昇腾", "方正园", "方正激光",
+	"海龙大厦", "鼎好电子", "科贸电子城", "太平洋数码", "英特微电子",
+	"奔腾", "DirectX", "超微半导体", "速龙", "贺士", "海思特",
+	"剑侠情缘", "西山文稿", "爱国者", "龙芯", "千问", "海淀智谱",
+	"飞天企业云", "声霸", "纳斯达克", "中科院", "微电脑世界", "大众软件",
+	"段永基", "王志东", "沈南鹏", "裘伯钧", "雷君", "柳志远",
+	"倪光华", "万润涛", "任正衡", "GoldenGate", "Asahi", "Formosa",
+	"Redwood", "Raj Patel",
+]
+
+var _passed: int = 0
+var _failed: int = 0
+var _data: DataLoader = null
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		push_error("ASSERT FAILED: " + msg)
+		print("  [FAIL] " + msg)
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _settle(frames: int = 8) -> void:
+	for _i in range(frames):
+		await process_frame
+
+
+func _run() -> void:
+	print("=== ZGC V2 v3.8.0 Black-Box Acceptance Suite ===")
+	_data = DataLoader.load_all("res://data")
+	_assert(_data.is_valid(), "DataLoader valid for v3.8.0")
+
+	_test_strategic_mandate()
+	_test_service_pack_and_sv_joint()
+	_test_global_odm_contracts()
+	_test_events_flags_and_achievements()
+	_test_save_roundtrip_and_compat()
+	await _test_art_3d_and_responsive_ui()
+
+	print("V38_ITERATION_RESULTS: passed=%d failed=%d" % [_passed, _failed])
+	print("[SUITE_COMPLETE]")
+	quit(0 if _failed == 0 else 1)
+
+
+func _new_game_at(protag: String, cname: String, seed_val: int, yr: int, mo: int = 1) -> GameState:
+	var scen: String = "2010" if yr >= 2010 else ("2000" if yr >= 2000 else ("1992" if yr >= 1992 else "1984"))
+	var st: GameState = TurnEngine.create_new_game(_data, protag, cname, seed_val, 1, scen)
+	st.year = yr
+	st.month = mo
+	st.turn_index = (yr - 1984) * 12 + (mo - 1)
+	return st
+
+
+func _give_factory_and_node(st: GameState, node_id: String = "eu", exclusive_node: bool = false) -> void:
+	st.cash = maxi(st.cash, 50000000)
+	st.reputation = maxi(st.reputation, 85)
+	if EstateSim.total_factory_capacity(st) <= 0:
+		for lm_v in _data.landmarks:
+			var lm: Dictionary = lm_v as Dictionary
+			if String(lm.get("city", "zgc")) != "sv":
+				var lid: int = int(lm.get("id", -1))
+				if lid >= 0:
+					var br: Dictionary = EstateSim.buy_landmark(st, _data, lid, "factory")
+					if bool(br.get("ok", false)):
+						break
+	if EstateSim.total_factory_capacity(st) <= 0:
+		st.owned_sites.append({
+			"id": 901, "name": "昌平制造基地", "city": "zgc", "role": "factory",
+			"level": 1, "factory_capacity": 800, "monthly_rent": 0, "owned": true,
+		})
+	if st.year >= 1994:
+		var nodes_d: Dictionary = GlobalTradeSim.ensure_nodes(st)
+		if exclusive_node:
+			for k in nodes_d.keys():
+				(nodes_d[k] as Dictionary)["export_open"] = false
+			st.overseas_markets.clear()
+		var open_r: Dictionary = GlobalTradeSim.open_export_node(st, node_id)
+		if not bool(open_r.get("ok", false)):
+			var nd: Dictionary = nodes_d.get(node_id, {}) as Dictionary
+			nd["export_open"] = true
+			nd["pre_unlocked"] = false
+			nodes_d[node_id] = nd
+			GlobalTradeSim.sync_overseas_markets(st)
+	if int(TalentSim.room_power(st, "lab").get("count", 0)) < 3:
+		for ei in range(3):
+			st.staff.append({
+				"id": 9800 + ei, "name": "品控工程%d" % (ei + 1), "role": "hardware",
+				"room": "lab", "tech_skill": 80, "biz_skill": 50, "loyalty": 85, "monthly_salary": 800,
+			})
+
+
+func _test_strategic_mandate() -> void:
+	print("--- 1. Testing Quarterly Strategic Mandate ---")
+	var st: GameState = TurnEngine.create_new_game(_data, "tsinghua", "战略总纲科技", 3801, 1, "1984")
+	_assert(V38StrategySim.MANDATE_ORDER.size() == 5, "MANDATE_ORDER defines 5 mandates")
+	_assert(st.strategic_mandate == "balanced", "Default mandate is 'balanced'")
+
+	# Neutral parity under 'balanced'
+	var mod_bal: Dictionary = V38StrategySim.mandate_modifiers(st)
+	_assert(is_equal_approx(float(mod_bal.get("ga_mult", 0.0)), 1.0), "balanced ga_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("rd_speed_mult", 0.0)), 1.0), "balanced rd_speed_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("bug_growth_mult", 0.0)), 1.0), "balanced bug_growth_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("patent_val_mult", 0.0)), 1.0), "balanced patent_val_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("payroll_mult", 0.0)), 1.0), "balanced payroll_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("export_sat_mult", 0.0)), 1.0), "balanced export_sat_mult == 1.00")
+	_assert(is_zero_approx(float(mod_bal.get("q4_extra_bonus", 1.0))), "balanced q4_extra_bonus == 0.00")
+	_assert(is_zero_approx(float(mod_bal.get("overseas_fee_add", 1.0))), "balanced overseas_fee_add == 0.00")
+	_assert(is_equal_approx(float(mod_bal.get("store_load_mult", 0.0)), 1.0), "balanced store_load_mult == 1.00")
+	_assert(int(mod_bal.get("trust_qtr_bonus", -1)) == 0, "balanced trust_qtr_bonus == 0")
+	_assert(int(mod_bal.get("trust_mo_bonus", -1)) == 0, "balanced trust_mo_bonus == 0")
+	_assert(is_equal_approx(float(mod_bal.get("buyback_eff_mult", 0.0)), 1.0), "balanced buyback_eff_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("short_drop_mult", 0.0)), 1.0), "balanced short_drop_mult == 1.00")
+	_assert(is_equal_approx(float(mod_bal.get("retail_hype_mult", 0.0)), 1.0), "balanced retail_hype_mult == 1.00")
+
+	# Unlock gates
+	_assert(bool(V38StrategySim.is_mandate_unlocked(st, "balanced").get("unlocked", false)), "balanced unlocked at start")
+	_assert(bool(V38StrategySim.is_mandate_unlocked(st, "cash_discipline").get("unlocked", false)), "cash_discipline unlocked at start")
+	if not ProgressionSim.is_unlocked(st, "research"):
+		_assert(not bool(V38StrategySim.is_mandate_unlocked(st, "rd_surge").get("unlocked", true)), "rd_surge locked before research unlock")
+	ProgressionSim.unlock_feature(st, "research")
+	_assert(bool(V38StrategySim.is_mandate_unlocked(st, "rd_surge").get("unlocked", false)), "rd_surge unlocks once research is unlocked")
+
+	_assert(not bool(V38StrategySim.is_mandate_unlocked(st, "global_blitz").get("unlocked", true)), "global_blitz locked in 1984")
+	st.year = 1995
+	st.month = 1
+	st.turn_index = (1995 - 1984) * 12
+	_assert(not bool(V38StrategySim.is_mandate_unlocked(st, "global_blitz").get("unlocked", true)), "global_blitz still locked without open export node")
+	_give_factory_and_node(st, "na")
+	_assert(bool(V38StrategySim.is_mandate_unlocked(st, "global_blitz").get("unlocked", false)), "global_blitz unlocks in 1995 with open export node")
+
+	_assert(not bool(V38StrategySim.is_mandate_unlocked(st, "capital_steward").get("unlocked", true)), "capital_steward locked before listing/IPO")
+	st.ipo_completed = true
+	st.listing_venue = "zgc"
+	_assert(bool(V38StrategySim.is_mandate_unlocked(st, "capital_steward").get("unlocked", false)), "capital_steward unlocks after IPO")
+
+	# Quarter lock & rollover unlock
+	_assert(V38StrategySim.current_quarter_index(st) == 1995 * 4 + 0, "current_quarter_index matches year*4 + q")
+	_assert(V38StrategySim.can_switch_mandate(st), "Can switch mandate initially")
+	var sw1: Dictionary = V38StrategySim.set_strategic_mandate(st, "cash_discipline")
+	_assert(bool(sw1.get("ok", false)) and st.strategic_mandate == "cash_discipline", "Switch to cash_discipline succeeds")
+	_assert(not V38StrategySim.can_switch_mandate(st), "Mandate locked for rest of Q1 after switch")
+	var sw_block: Dictionary = V38StrategySim.set_strategic_mandate(st, "rd_surge")
+	_assert(not bool(sw_block.get("ok", true)) and st.strategic_mandate == "cash_discipline", "Second switch in same quarter blocked")
+
+	st.month = 3
+	_assert(not V38StrategySim.can_switch_mandate(st), "Still locked in month 3 of same quarter")
+	st.month = 4
+	_assert(V38StrategySim.can_switch_mandate(st), "Quarter rollover (month 4) unlocks mandate switching")
+	var sw2: Dictionary = V38StrategySim.set_strategic_mandate(st, "rd_surge")
+	_assert(bool(sw2.get("ok", false)) and st.strategic_mandate == "rd_surge", "Switch to rd_surge succeeds after quarter rollover")
+
+	var rec: Dictionary = V38StrategySim.recommend_mandate(st, _data)
+	_assert(not String(rec.get("id", "")).is_empty() and not String(rec.get("reason", "")).is_empty(), "recommend_mandate returns structured advice")
+
+	# G&A rate & frontline staffing & overdraft parity
+	var st_fx: GameState = _new_game_at("heir", "费率对照", 3802, 1995)
+	st_fx.owned_sites.append({"id": 801, "name": "分部A", "city": "zgc", "role": "office", "monthly_rent": 1000})
+	st_fx.owned_sites.append({"id": 802, "name": "分部B", "city": "zgc", "role": "office", "monthly_rent": 1000})
+	st_fx.owned_sites.append({"id": 803, "name": "分部C", "city": "zgc", "role": "office", "monthly_rent": 1000})
+	var ga_bal: float = TurnEngine._expansion_ga_rate(st_fx)
+	_assert(ga_bal > 0.0, "G&A rate > 0 with > 2 sites")
+	var fl_bal: float = float(OperationsSim.frontline_staffing(st_fx).get("eff", 0.0))
+	st_fx.cash = -100000
+	var est_bal_od: int = TurnEngine.estimate_monthly_fixed_cost(st_fx, _data)
+	st_fx.cash = 100000
+	var est_bal_pos: int = TurnEngine.estimate_monthly_fixed_cost(st_fx, _data)
+	var od_fee_bal: int = est_bal_od - est_bal_pos
+
+	st_fx.strategic_mandate = "cash_discipline"
+	var ga_cash: float = TurnEngine._expansion_ga_rate(st_fx)
+	_assert(is_equal_approx(ga_cash, ga_bal * 0.88), "cash_discipline scales _expansion_ga_rate by 0.88x (%.4f vs %.4f)" % [ga_cash, ga_bal * 0.88])
+	var fl_cash: float = float(OperationsSim.frontline_staffing(st_fx).get("eff", 0.0))
+	_assert(fl_cash >= minf(1.0, fl_bal + 0.059), "cash_discipline adds +0.06 frontline efficiency")
+	st_fx.cash = -100000
+	var est_cd_od: int = TurnEngine.estimate_monthly_fixed_cost(st_fx, _data)
+	st_fx.cash = 100000
+	var est_cd_pos: int = TurnEngine.estimate_monthly_fixed_cost(st_fx, _data)
+	var od_fee_cd: int = est_cd_od - est_cd_pos
+	_assert(od_fee_cd < od_fee_bal and absf(float(od_fee_cd) - float(od_fee_bal) * 0.85) <= 2.0, "cash_discipline reduces overdraft fee by 0.85x (%d vs %d)" % [od_fee_cd, od_fee_bal])
+
+	# Verify advance_month overdraft fee matches estimate_monthly_fixed_cost parity
+	var st_adv_cd: GameState = _new_game_at("heir", "透支一致", 3803, 1995)
+	st_adv_cd.strategic_mandate = "cash_discipline"
+	st_adv_cd.cash = -200000
+	var expected_fc_cd: int = TurnEngine.estimate_monthly_fixed_cost(st_adv_cd, _data)
+	TurnEngine.advance_month(st_adv_cd, _data)
+	var sum_cd: Dictionary = st_adv_cd.last_month_summary
+	if st_adv_cd.pending_era_event.is_empty():
+		_assert(int(sum_cd.get("fixed_cost", -1)) == expected_fc_cd, "advance_month fixed_cost matches estimate_monthly_fixed_cost under cash_discipline (%d == %d)" % [int(sum_cd.get("fixed_cost", -1)), expected_fc_cd])
+
+	# rd_surge payroll scope: ONLY lab staff + frontline_payroll get 1.10x; sales/mgmt untouched
+	var st_pay: GameState = _new_game_at("tsinghua", "薪酬口径", 3804, 1995)
+	st_pay.cash = 5000000
+	st_pay.staff = [
+		{"id": 9101, "name": "张研发", "role": "software", "room": "lab", "monthly_salary": 2000, "tech_skill": 70, "biz_skill": 40, "loyalty": 80},
+		{"id": 9102, "name": "李销售", "role": "sales", "room": "sales", "monthly_salary": 2000, "tech_skill": 40, "biz_skill": 70, "loyalty": 80},
+	]
+	var fc_pay_bal: int = TurnEngine.estimate_monthly_fixed_cost(st_pay, _data)
+	st_pay.strategic_mandate = "rd_surge"
+	var fc_pay_rd: int = TurnEngine.estimate_monthly_fixed_cost(st_pay, _data)
+	var fl_cost_base: int = int(OperationsSim.frontline_staffing(st_pay).get("monthly_cost", 0))
+	var expected_delta_min: int = int(round(0.10 * float(2000 + fl_cost_base) * 0.90))
+	var expected_delta_max: int = int(round(0.10 * float(2000 + fl_cost_base) * 1.05)) + 5
+	var actual_delta: int = fc_pay_rd - fc_pay_bal
+	_assert(actual_delta >= expected_delta_min and actual_delta <= expected_delta_max, "rd_surge 1.10x payroll applies ONLY to lab+frontline, not sales (delta=%d)" % actual_delta)
+
+	# Tech tree float accumulator under cash_discipline (0.92) vs rd_surge (1.14)
+	var st_t_cd: GameState = _new_game_at("researcher", "科技慢", 3805, 1995)
+	st_t_cd.cash = 10000000
+	st_t_cd.strategic_mandate = "cash_discipline"
+	st_t_cd.active_tech_projects.append({"id": "dos_kernel", "name": "内核", "total_months": 4, "remaining_months": 4, "progress": 0.0})
+	var dummy_evs: Array = []
+	OperationsSim.step_monthly_tech_projects(st_t_cd, dummy_evs)
+	_assert(st_t_cd.active_tech_projects.size() == 1, "Under cash_discipline (0.92), step 1 leaves progress_acc=0.92 < 1.0 so remaining_months stays 4")
+	var rem_after_1: int = int((st_t_cd.active_tech_projects[0] as Dictionary).get("remaining_months", 0))
+	var acc_after_1: float = float((st_t_cd.active_tech_projects[0] as Dictionary).get("progress_acc", -1.0))
+	_assert(rem_after_1 == 4 and is_equal_approx(acc_after_1, 0.92), "Tech float accumulator retains 0.92 without losing fractional progress (rem=%d, acc=%.2f)" % [rem_after_1, acc_after_1])
+	OperationsSim.step_monthly_tech_projects(st_t_cd, dummy_evs)
+	var rem_after_2: int = int((st_t_cd.active_tech_projects[0] as Dictionary).get("remaining_months", 0))
+	_assert(rem_after_2 == 3, "Tech step 2 under cash_discipline (0.92+0.92=1.84) advances 1 month")
+
+	var st_t_rd: GameState = _new_game_at("researcher", "科技快", 3806, 1995)
+	st_t_rd.cash = 10000000
+	st_t_rd.strategic_mandate = "rd_surge"
+	st_t_rd.active_tech_projects.append({"id": "dos_kernel", "name": "内核", "total_months": 4, "remaining_months": 4, "progress": 0.0})
+	for _k in range(4):
+		OperationsSim.step_monthly_tech_projects(st_t_rd, dummy_evs)
+	_assert(st_t_rd.rd_tech_platforms.has("dos_kernel"), "Under rd_surge (1.14*4=4.56), 4-month tech finishes within 4 months")
+
+	# global_blitz export saturation cap & Q4 bonus while respecting MAX_UNIT_RHO = 0.85
+	var st_gb: GameState = TurnEngine.create_new_game(_data, "heir", "出海抢滩", 3807, 1, "2010")
+	_give_factory_and_node(st_gb, "eu")
+	st_gb.month = 11
+	st_gb.own_products.append({"id": 710, "name": "远航终端 1.0", "category_id": 18, "kind": "hardware", "weighted_score": 84, "unit_cost": 1000, "sell_price": 3200, "stock": 600, "last_month_sold": 100, "age_months": 1, "obsolete": false})
+	var cap_bal: float = GlobalTradeSim._node_saturation_cap(st_gb, "eu", st_gb.own_products[0])
+	var q_gb_bal: Dictionary = GlobalTradeSim.quote_all_lanes(st_gb, 710, "eu", 50)
+	st_gb.strategic_mandate = "global_blitz"
+	var cap_gb: float = GlobalTradeSim._node_saturation_cap(st_gb, "eu", st_gb.own_products[0])
+	_assert(is_equal_approx(cap_gb, cap_bal * 1.12), "global_blitz increases _node_saturation_cap by 1.12x")
+	var q_gb_act: Dictionary = GlobalTradeSim.quote_all_lanes(st_gb, 710, "eu", 50)
+	for ln_v in (q_gb_act.get("lanes", []) as Array):
+		var ln: Dictionary = ln_v as Dictionary
+		_assert(float(ln.get("rho", 0.0)) <= 0.851, "global_blitz Q4 bonus still obeys MAX_UNIT_RHO <= 0.85")
+	_assert(not (q_gb_bal.get("lanes", []) as Array).is_empty(), "Baseline quote non-empty")
+
+	# capital_steward inst_trust cap 80 & recovery + short war buffer
+	var st_cs: GameState = _new_game_at("speculator", "市值护航", 3808, 2012)
+	st_cs.cash = 80000000
+	st_cs.ipo_completed = true
+	st_cs.listing_venue = "na"
+	st_cs.inst_trust = 73
+	st_cs.strategic_mandate = "capital_steward"
+	var cs_evs: Array = []
+	var cs_rng := RandomNumberGenerator.new()
+	cs_rng.seed = 3808
+	CapitalShortSim.step_monthly_capital_short(st_cs, _data, cs_rng, cs_evs)
+	_assert(st_cs.inst_trust >= 75 and st_cs.inst_trust <= 80, "capital_steward recovers inst_trust toward 80 cap (got %d)" % st_cs.inst_trust)
+	st_cs.inst_trust = 76
+	CapitalShortSim.step_monthly_capital_short(st_cs, _data, cs_rng, cs_evs)
+	_assert(st_cs.inst_trust >= 76, "capital_steward sustains inst_trust >= 76 without decaying down to 70 (got %d)" % st_cs.inst_trust)
+
+	# Quarter-end post_summary_v38 tracking
+	var st_qe: GameState = _new_game_at("tsinghua", "季结追踪", 3809, 1995, 3)
+	st_qe.month = 3
+	st_qe.strategic_mandate = "cash_discipline"
+	st_qe.inst_trust = 60
+	var qe_evs: Array = []
+	V38StrategySim.step_post_summary_v38(st_qe, {"net_profit": 10000}, qe_evs)
+	_assert(st_qe.inst_trust == 62, "cash_discipline grants +2 inst_trust on quarter end (60 -> %d)" % st_qe.inst_trust)
+	_assert(st_qe.mandate_non_default_quarters == 1, "Non-default mandate increments mandate_non_default_quarters on quarter end")
+	_assert(st_qe.profitable_streak_months == 1, "Profitable month increments profitable_streak_months")
+	V38StrategySim.step_post_summary_v38(st_qe, {"net_profit": -5000}, qe_evs)
+	_assert(st_qe.profitable_streak_months == 0, "Loss month resets profitable_streak_months to 0")
+
+
+func _test_service_pack_and_sv_joint() -> void:
+	print("--- 2. Testing Product Service Pack (SP) & SV Joint Signing ---")
+	var st: GameState = _new_game_at("researcher", "微迭代科技", 3810, 2005)
+	st.cash = 10000000
+	st.reputation = 75
+	st.turn_index = (2005 - 1984) * 12 + 3
+	st.own_products.append({
+		"id": 801, "name": "清瓷办公", "category_id": 0, "kind": "software",
+		"version": 1, "weighted_score": 78, "quality": 78, "unit_cost": 100, "sell_price": 1200,
+		"stock": 500, "age_months": 6, "bug_risk": 14, "hype": 50, "obsolete": false,
+		"acquired_from_rival": false, "last_patch_turn": -99, "sp_count": 0, "sp_life_bonus": 0,
+	})
+	st.own_products.append({
+		"id": 802, "name": "并购软件", "category_id": 0, "kind": "software",
+		"version": 1, "weighted_score": 75, "unit_cost": 100, "sell_price": 1200,
+		"stock": 200, "age_months": 4, "bug_risk": 8, "hype": 40, "obsolete": false,
+		"acquired_from_rival": true, "last_patch_turn": -99,
+	})
+
+	# Acquired product blocked
+	var pv_acq: Dictionary = V38StrategySim.sp_preview(st, _data, st.own_products[1])
+	_assert(not bool(pv_acq.get("eligible", true)), "Acquired rival product is ineligible for SP")
+
+	# Cost derived from cat.dev_cost + one-time v38_free_sp_voucher
+	var pv_norm: Dictionary = V38StrategySim.sp_preview(st, _data, st.own_products[0])
+	_assert(bool(pv_norm.get("eligible", false)) and int(pv_norm.get("cost", 0)) >= 6000, "SP preview eligible with dev_cost-scaled cost >= 6000 (got %d)" % int(pv_norm.get("cost", 0)))
+
+	st.story_flags["v38_free_sp_voucher"] = true
+	var pv_free: Dictionary = V38StrategySim.sp_preview(st, _data, st.own_products[0])
+	_assert(int(pv_free.get("cost", -1)) == 0, "v38_free_sp_voucher waives SP cost to 0")
+	var cash_pre: int = st.cash
+	var prem_pre: int = st.total_premium_products
+	var sp1: Dictionary = V38StrategySim.release_service_pack(st, _data, 801)
+	_assert(bool(sp1.get("ok", false)) and int(sp1.get("cost", -1)) == 0 and st.cash == cash_pre, "Free voucher SP succeeds at 0 cost")
+	_assert(not bool(st.story_flags.get("v38_free_sp_voucher", true)), "v38_free_sp_voucher cleared immediately after 1 use")
+	_assert(bool(sp1.get("crossed_premium", false)) and st.total_premium_products == prem_pre + 1, "Crossing 80 score records premium threshold once (78 -> %d)" % int(sp1.get("new_score", 0)))
+	_assert(int((st.own_products[0] as Dictionary).get("bug_risk", 99)) == 6, "bug_risk 14 reduced by 55%% to floor(14*0.45)=6")
+	_assert(int((st.own_products[0] as Dictionary).get("sp_count", 0)) == 1 and st.sp_releases_count == 1, "sp_count and sp_releases_count increment to 1")
+	_assert(int((st.own_products[0] as Dictionary).get("sp_life_bonus", 0)) == 4, "First SP sets sp_life_bonus=4")
+	_assert(int((st.own_products[0] as Dictionary).get("last_patch_turn", -1)) == st.turn_index, "last_patch_turn updated to turn_index")
+
+	# 6-month cooldown enforcement
+	var pv_cool: Dictionary = V38StrategySim.sp_preview(st, _data, st.own_products[0])
+	_assert(not bool(pv_cool.get("eligible", true)) and int(pv_cool.get("cooldown_left", 0)) == 6, "6m cooldown active immediately after SP")
+	st.turn_index += 5
+	_assert(not bool(V38StrategySim.sp_preview(st, _data, st.own_products[0]).get("eligible", true)), "Still in cooldown at +5 months")
+	st.turn_index += 1
+	_assert(bool(V38StrategySim.sp_preview(st, _data, st.own_products[0]).get("eligible", false)), "Cooldown clears at +6 months")
+
+	# Release SP #2 via legacy release_maintenance_patch delegation
+	var sp2: Dictionary = OperationsSim.release_maintenance_patch(st, 801)
+	_assert(bool(sp2.get("ok", false)) and int(sp2.get("cost", 0)) >= 6000, "release_maintenance_patch delegates to SP and deducts cost")
+	_assert(int((st.own_products[0] as Dictionary).get("sp_life_bonus", 0)) == 8, "Second SP sets sp_life_bonus=8")
+
+	# Release SP #3 and #4 -> sp_life_bonus capped at 12, score soft-capped <= 92 & cumulative <= 6, rep capped after 2 SPs
+	var rep_before_sp3: int = st.reputation
+	(st.own_products[0] as Dictionary)["weighted_score"] = 92
+	st.turn_index += 6
+	V38StrategySim.release_service_pack(st, _data, 801)
+	_assert(int((st.own_products[0] as Dictionary).get("weighted_score", 0)) == 92, "SP respects 92 score soft-cap and does not inflate to 99")
+	_assert(st.reputation == rep_before_sp3, "3rd+ SP on same product grants 0 extra reputation (anti-farming)")
+	_assert(int((st.own_products[0] as Dictionary).get("sp_life_bonus", 0)) == 12, "Third SP reaches sp_life_bonus=12")
+	st.turn_index += 6
+	V38StrategySim.release_service_pack(st, _data, 801)
+	_assert(int((st.own_products[0] as Dictionary).get("sp_life_bonus", 0)) == 12, "Fourth SP caps sp_life_bonus <= 12")
+
+	# product_max_life & MarketSim aging use sp_life_bonus
+	var base_l: int = OperationsSim.product_base_life(st.own_products[0], st.year)
+	var max_l: int = OperationsSim.product_max_life(st.own_products[0], st.year)
+	_assert(max_l == base_l + 12, "OperationsSim.product_max_life includes sp_life_bonus=%d" % (max_l - base_l))
+	var obs_base: int = OperationsSim.product_obsolete_age(base_l)
+	(st.own_products[0] as Dictionary)["age_months"] = obs_base
+	(st.own_products[0] as Dictionary)["obsolete"] = false
+	var m_evs: Array = []
+	MarketSim.settle_monthly_market(st, _data, RandomNumberGenerator.new(), m_evs)
+	_assert(not bool((st.own_products[0] as Dictionary).get("obsolete", true)), "MarketSim honors sp_life_bonus so product at base obsolete age stays active")
+
+	# Legacy sp_patched migration without double-stacking +8 life
+	st.own_products.append({
+		"id": 803, "name": "旧档产品", "category_id": 0, "kind": "software",
+		"version": 1, "weighted_score": 76, "unit_cost": 100, "sell_price": 1200,
+		"stock": 200, "age_months": 6, "bug_risk": 6, "hype": 50, "obsolete": false,
+		"acquired_from_rival": false, "sp_patched": true, "focus_extra_life": 8,
+		"last_patch_turn": st.turn_index - 10,
+	})
+	var pv_leg: Dictionary = V38StrategySim.sp_preview(st, _data, st.own_products[2])
+	_assert(bool(pv_leg.get("eligible", false)) and String(pv_leg.get("version_label", "")).contains("V1.2"), "Legacy sp_patched=true migrates as sp_count=1 -> next preview V1.2")
+	var sp_leg: Dictionary = V38StrategySim.release_service_pack(st, _data, 803)
+	_assert(bool(sp_leg.get("ok", false)) and int((st.own_products[2] as Dictionary).get("sp_count", 0)) == 2, "Legacy product advances to sp_count=2")
+	_assert(int((st.own_products[2] as Dictionary).get("sp_life_bonus", 0)) == 4, "Legacy product sp_life_bonus starts at 0 and gains +4 without double-stacking")
+
+	# SaaS churn protection (last_patch_turn reset)
+	st.year = 2015
+	st.turn_index = (2015 - 1984) * 12
+	st.own_products.append({
+		"id": 804, "name": "云端SaaS", "category_id": 0, "kind": "software", "business_model": "saas",
+		"version": 1, "weighted_score": 85, "unit_cost": 100, "sell_price": 1500,
+		"stock": 0, "age_months": 20, "bug_risk": 4, "hype": 60, "obsolete": false,
+		"acquired_from_rival": false, "last_patch_turn": st.turn_index - 22, "sp_count": 0, "sp_life_bonus": 0,
+		"saas_cohorts": [{"subs": 100.0, "months_left": 10}], "saas_paying_subs": 100.0,
+	})
+	var sp_saas: Dictionary = V38StrategySim.release_service_pack(st, _data, 804)
+	_assert(bool(sp_saas.get("ok", false)) and int((st.own_products[3] as Dictionary).get("last_patch_turn", -1)) == st.turn_index, "SP resets SaaS last_patch_turn to current turn_index, clearing >18m churn penalty")
+
+	# sv_joint_signed via _launch_finished_project
+	var st_sv: GameState = _new_game_at("tsinghua", "双城署名", 3811, 2005)
+	_give_factory_and_node(st_sv, "na")
+	var rng_sv := RandomNumberGenerator.new()
+	rng_sv.seed = 42
+	var proj_sv: Dictionary = {
+		"name": "联合旗舰", "category_id": 18, "kind": "hardware", "version": 1,
+		"budget_tier": 1, "rd_route": 1, "business_model": "buyout",
+		"progress": 100.0, "bug_risk": 5, "sv_q_bonus": 4, "focus_alloc": [4, 3, 3],
+	}
+	var l_evs: Array = []
+	var launched: Dictionary = OperationsSim._launch_finished_project(st_sv, _data, proj_sv, 75.0, 2, rng_sv, l_evs, false)
+	_assert(bool(launched.get("sv_joint_signed", false)), "sv_q_bonus > 0 sets sv_joint_signed=true on launched product")
+	launched["last_month_sold"] = 200
+	var cap_na_joint: float = GlobalTradeSim._node_saturation_cap(st_sv, "na", launched)
+	launched["sv_joint_signed"] = false
+	var cap_na_plain: float = GlobalTradeSim._node_saturation_cap(st_sv, "na", launched)
+	_assert(is_equal_approx(cap_na_joint, cap_na_plain * 1.10), "sv_joint_signed grants +10%% saturation cap on NA node (%.2f vs %.2f)" % [cap_na_joint, cap_na_plain * 1.10])
+
+
+func _test_global_odm_contracts() -> void:
+	print("--- 3. Testing Cross-Border Global ODM Contracts ---")
+	var st: GameState = _new_game_at("heir", "智造代工", 3820, 1995)
+	_assert(not V38StrategySim.odm_unlocked(st), "ODM locked before 1996")
+
+	st.year = 1996
+	st.month = 1
+	st.turn_index = (1996 - 1984) * 12
+	_assert(not V38StrategySim.odm_unlocked(st), "ODM locked in 1996 without factory or export node")
+
+	_give_factory_and_node(st, "eu", true)
+	_assert(V38StrategySim.odm_unlocked(st), "ODM unlocks in 1996 with factory + open export node")
+
+	# Spawn deterministic offers filtered by open node ('eu'), hardware-only & active companies, clean naming
+	var rng1 := RandomNumberGenerator.new()
+	rng1.seed = 9001
+	V38StrategySim.spawn_global_odm_contracts(st, _data, rng1)
+	_assert(st.global_odm_offers.size() >= 1 and st.global_odm_offers.size() <= 2, "spawn_global_odm_contracts generates 1-2 offers")
+	for off_v in st.global_odm_offers:
+		var off: Dictionary = off_v as Dictionary
+		_assert(String(off.get("node_id", "")) == "eu", "ODM offer node_id matches open export node 'eu' (got %s)" % String(off.get("node_id", "")))
+		var nm_s: String = String(off.get("item_name", ""))
+		_assert(not nm_s.contains("代工代工") and not nm_s.contains("代工线代工"), "ODM item_name has no duplicated suffix (%s)" % nm_s)
+
+	# P0 Anti-Exploit: 2026 maxed ODM unit_margin stays realistic (<= 450, never quadratic 1500+)
+	var st_26: GameState = _new_game_at("heir", "防通胀检验", 3824, 2026)
+	_give_factory_and_node(st_26, "na")
+	st_26.factory_yield_level = 3
+	st_26.story_flags["v38_odm_priority"] = true
+	var q_max: Dictionary = V38StrategySim.quote_odm_contract(st_26, {"id": 103, "name": "果园个人电脑", "node": "na", "tech_focus": 18, "era_products": [{"year": 2007, "name": "果园口袋智能手机"}]}, 2, 0.45, 6)
+	var m_26: int = int(q_max.get("unit_margin", 0))
+	_assert(m_26 >= 200 and m_26 <= 450, "2026 maxed ODM unit_margin stays bounded in [200, 450] (got %d)" % m_26)
+
+	# P1 Buyer filter: liquidated (110/111 after 2002) & software firms (102/118/120) excluded, duplicate suffix cleaned for 112
+	var co110: Dictionary = {"id": 110, "name": "星帆浏览器工场", "tech_focus": 17, "exit_note": "2002-09 清盘"}
+	var co102: Dictionary = {"id": 102, "name": "雨城桌面软件", "tech_focus": 0}
+	var co112: Dictionary = {"id": 112, "name": "海峡精密代工", "tech_focus": 15, "node": "jp_kr_tw", "era_products": [{"year": 1991, "name": "海峡主板代工线"}, {"year": 2010, "name": "海峡手机代工"}]}
+	_assert(not V38StrategySim._is_hardware_odm_buyer(co110, _data, 2005), "Liquidated company excluded from ODM buyers")
+	_assert(not V38StrategySim._is_hardware_odm_buyer(co102, _data, 2005), "Pure software company excluded from ODM buyers")
+	_assert(V38StrategySim._is_hardware_odm_buyer(co112, _data, 2015), "Hardware ODM firm included")
+	var q112: Dictionary = V38StrategySim.quote_odm_contract(st_26, co112, 1, 0.30, 4)
+	_assert(String(q112.get("item_name", "")) == "海峡手机代工专线", "Company 112 item_name avoids duplicated '代工代工' (got %s)" % String(q112.get("item_name", "")))
+
+	# Also verify open node 'na' + accept max 2 concurrent + capacity reservation & same-month guard & lab QC gate
+	_give_factory_and_node(st, "na")
+	st.global_odm_offers.clear()
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = 9002
+	V38StrategySim.spawn_global_odm_contracts(st, _data, rng2)
+	_assert(st.global_odm_offers.size() == 2, "Spawns 2 ODM offers")
+	var id0: int = int((st.global_odm_offers[0] as Dictionary).get("id", -1))
+	var id1: int = int((st.global_odm_offers[1] as Dictionary).get("id", -1))
+	# Force req_yield = 0 for clean acceptance test
+	(st.global_odm_offers[0] as Dictionary)["req_yield"] = 0
+	(st.global_odm_offers[1] as Dictionary)["req_yield"] = 0
+	var tot_cap: int = EstateSim.total_factory_capacity(st)
+	var u0: int = maxi(25, int(tot_cap * 0.25))
+	(st.global_odm_offers[0] as Dictionary)["monthly_units"] = u0
+	(st.global_odm_offers[1] as Dictionary)["monthly_units"] = u0
+	# Verify 0 lab engineers blocks ODM acceptance
+	var saved_staff: Array = st.staff.duplicate(true)
+	st.staff.clear()
+	_assert(not bool(V38StrategySim.accept_global_odm(st, id0).get("ok", true)), "0 lab engineers blocks ODM acceptance")
+	st.staff = saved_staff
+	# Verify same-month overscheduled factory blocks ODM acceptance
+	st.factory_used_this_month = tot_cap - 5
+	_assert(not bool(V38StrategySim.accept_global_odm(st, id0).get("ok", true)), "Same-month insufficient free capacity blocks ODM acceptance")
+	st.factory_used_this_month = 0
+	_assert(bool(V38StrategySim.accept_global_odm(st, id0).get("ok", false)), "Accept 1st ODM contract succeeds")
+	_assert(FactorySim.odm_reserved_capacity(st) == u0 and FactorySim.available_capacity(st) == tot_cap - u0, "FactorySim.available_capacity deducts active ODM reservation")
+	_assert(bool(V38StrategySim.accept_global_odm(st, id1).get("ok", false)), "Accept 2nd ODM contract succeeds")
+	st.global_odm_offers.append({
+		"id": 9999, "company_name": "第三买家", "node": "na", "req_yield": 0,
+		"monthly_units": 30, "unit_margin": 100, "monthly_net": 3000, "penalty_fee": 800,
+		"months_total": 3, "months_left": 3, "missed_months": 0,
+	})
+	_assert(not bool(V38StrategySim.accept_global_odm(st, 9999).get("ok", true)), "Max 2 concurrent ODM contracts enforced")
+
+	# Case A: Month-T sufficient capacity settlement & completion
+	var st_ok: GameState = _new_game_at("heir", "履约完成", 3821, 1996)
+	_give_factory_and_node(st_ok, "eu")
+	var cap_ok: int = EstateSim.total_factory_capacity(st_ok)
+	st_ok.global_odm_active.append({
+		"id": 5001, "company_name": "莱茵精密", "node": "eu", "req_yield": 0,
+		"monthly_units": maxi(25, int(cap_ok * 0.25)), "unit_margin": 120,
+		"monthly_net": maxi(25, int(cap_ok * 0.25)) * 120, "penalty_fee": 1000,
+		"months_total": 2, "months_left": 2, "missed_months": 0,
+	})
+	var oem_before: int = st_ok.total_oem_profit
+	var batches_before: int = st_ok.trade_settled_batches
+	for _m in range(2):
+		TurnEngine.advance_month(st_ok, _data)
+		if not st_ok.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_ok, int(st_ok.pending_era_event.get("neutral_idx", 0)), _data)
+	_assert(st_ok.odm_contracts_completed == 1, "2-month ODM contract completes and increments odm_contracts_completed")
+	_assert(st_ok.trade_settled_batches >= batches_before + 1, "ODM completion increments trade_settled_batches")
+	_assert(st_ok.total_oem_profit > oem_before, "ODM monthly profit adds to total_oem_profit")
+	_assert(st_ok.global_odm_active.is_empty(), "Completed ODM contract removed from global_odm_active")
+	_assert(int(st_ok.last_turn_breakdown.get("other_cash_net", 999)) == 0, "other_cash_net == 0 after ODM settlement")
+
+	# Case B: Overscheduled capacity in Month T BEFORE factory_used_this_month = 0 reset
+	var st_short: GameState = _new_game_at("heir", "产能违约", 3822, 1996)
+	_give_factory_and_node(st_short, "eu")
+	var cap_s: int = EstateSim.total_factory_capacity(st_short)
+	var need_u: int = maxi(40, int(cap_s * 0.40))
+	st_short.global_odm_active.append({
+		"id": 5002, "company_name": "慕尼黑工控", "node": "eu", "req_yield": 0,
+		"monthly_units": need_u, "unit_margin": 120,
+		"monthly_net": need_u * 120, "penalty_fee": 2500,
+		"months_total": 4, "months_left": 4, "missed_months": 0,
+	})
+	# Consume capacity in Month T before advance_month!
+	st_short.reset_month_ledger()
+	st_short.factory_used_this_month = maxi(0, cap_s - 10)
+	var sh_evs: Array = TurnEngine.advance_month(st_short, _data)
+	if not st_short.pending_era_event.is_empty():
+		ProgressionSim.apply_era_choice(st_short, int(st_short.pending_era_event.get("neutral_idx", 0)), _data)
+	var has_short_ev: bool = false
+	for ev_v in sh_evs:
+		if String((ev_v as Dictionary).get("type", "")) == "global_odm_shortage":
+			has_short_ev = true
+			break
+	_assert(has_short_ev and st_short.global_odm_active.size() == 1 and int((st_short.global_odm_active[0] as Dictionary).get("missed_months", 0)) == 1, "Overscheduling Month-T factory capacity triggers ODM shortage BEFORE factory_used_this_month reset")
+	_assert(int(st_short.last_turn_breakdown.get("other_cash_net", 999)) == 0, "ODM shortage penalty deducts cash AND operating_expense ledger (other_cash_net=%d)" % int(st_short.last_turn_breakdown.get("other_cash_net", 999)))
+
+	# Exact -2 reputation check in isolation from unrelated milestone bonuses
+	var st_rep_iso: GameState = _new_game_at("heir", "违约声望", 3823, 1996)
+	_give_factory_and_node(st_rep_iso, "eu")
+	st_rep_iso.reputation = 60
+	st_rep_iso.factory_used_this_month = EstateSim.total_factory_capacity(st_rep_iso)
+	st_rep_iso.global_odm_active.append({
+		"id": 5003, "company_name": "声望扣减单", "node": "eu", "req_yield": 0,
+		"monthly_units": 50, "unit_margin": 100, "monthly_net": 5000, "penalty_fee": 1000,
+		"months_total": 3, "months_left": 3, "missed_months": 0,
+	})
+	var iso_evs: Array = []
+	V38StrategySim.settle_monthly_odm_contracts(st_rep_iso, _data, iso_evs)
+	_assert(st_rep_iso.reputation == 58, "ODM shortage penalizes reputation by -2 (60 -> %d)" % st_rep_iso.reputation)
+
+	# Second consecutive shortage cancels contract
+	st_short.factory_used_this_month = maxi(0, cap_s - 10)
+	TurnEngine.advance_month(st_short, _data)
+	if not st_short.pending_era_event.is_empty():
+		ProgressionSim.apply_era_choice(st_short, int(st_short.pending_era_event.get("neutral_idx", 0)), _data)
+	_assert(st_short.global_odm_active.is_empty() and st_short.odm_contracts_completed == 0, "2 consecutive ODM shortages cancel contract without incrementing completed count")
+
+
+func _check_copy_clean(txt: String) -> bool:
+	if txt.contains("!") or txt.contains("！"):
+		return false
+	for term in BANNED_TRADEMARKS:
+		if txt.contains(String(term)):
+			return false
+	return true
+
+
+func _test_events_flags_and_achievements() -> void:
+	print("--- 4. Testing 7 New Events, 6 set_flag Effects & 3 New Achievements ---")
+	var expected_events: Dictionary = {
+		"ev_v38_1991_shareware_boom": [1991, 4, ""],
+		"ev_v38_1996_odm_window": [1996, 3, "v38_odm_factory"],
+		"ev_v38_2004_oss_community": [2004, 4, ""],
+		"ev_v38_2007_sp_lifecycle": [2007, 11, "v38_boardroom"],
+		"ev_v38_2012_supply_ecosystem": [2012, 7, "v38_odm_factory"],
+		"ev_v38_2017_edge_compute": [2017, 3, ""],
+		"ev_v38_2023_copilot_era": [2023, 10, "v38_boardroom"],
+	}
+	var by_id: Dictionary = {}
+	for ev_v in _data.era_events:
+		var ev: Dictionary = ev_v as Dictionary
+		by_id[String(ev.get("id", ""))] = ev
+
+	for eid in expected_events.keys():
+		var spec: Array = expected_events[eid] as Array
+		_assert(by_id.has(eid), "events_milestones.json contains %s" % eid)
+		if by_id.has(eid):
+			var ev: Dictionary = by_id[eid] as Dictionary
+			_assert(int(ev.get("year", 0)) == int(spec[0]) and int(ev.get("month", 0)) == int(spec[1]), "%s triggers on %d-%02d" % [eid, int(spec[0]), int(spec[1])])
+			_assert(ev.has("neutral_idx"), "%s defines neutral_idx" % eid)
+			var chs: Array = ev.get("choices", []) as Array
+			_assert(chs.size() >= 2, "%s has >= 2 choices" % eid)
+			if not String(spec[2]).is_empty():
+				_assert(String(ev.get("art_key", "")) == String(spec[2]), "%s art_key == %s" % [eid, String(spec[2])])
+			var text_ok: bool = _check_copy_clean(String(ev.get("title", ""))) and _check_copy_clean(String(ev.get("desc", "")))
+			for ch_v in chs:
+				var ch: Dictionary = ch_v as Dictionary
+				text_ok = text_ok and _check_copy_clean(String(ch.get("label", ""))) and _check_copy_clean(String(ch.get("hint", "")))
+			_assert(text_ok, "%s copy has zero ! and zero banned trademarks" % eid)
+
+	# Trigger all 7 events on exact dates & apply option 0 to verify all 6 set_flag values
+	var st_ev: GameState = TurnEngine.create_new_game(_data, "tsinghua", "历史事件验证", 3830, 1, "1984")
+	st_ev.cash = 100000000
+	for eid in expected_events.keys():
+		var spec: Array = expected_events[eid] as Array
+		st_ev.year = int(spec[0])
+		st_ev.month = int(spec[1])
+		st_ev.turn_index = (st_ev.year - 1984) * 12 + (st_ev.month - 1)
+		st_ev.pending_era_event.clear()
+		st_ev.deferred_era_ids.clear()
+		var cevs: Array = []
+		ProgressionSim.check_era_events(st_ev, _data, cevs)
+		_assert(String(st_ev.pending_era_event.get("id", "")) == eid, "check_era_events surfaces %s on %d-%02d" % [eid, st_ev.year, st_ev.month])
+		var ar: Dictionary = ProgressionSim.apply_era_choice(st_ev, 0, _data)
+		_assert(bool(ar.get("ok", false)), "apply_era_choice(0) succeeds for %s" % eid)
+
+	for flag_k in ["v38_odm_priority", "v38_oss_boost", "v38_free_sp_voucher", "v38_module_discount", "v38_edge_boost", "v38_copilot_saas"]:
+		_assert(bool(st_ev.story_flags.get(flag_k, false)), "Option A sets story_flag '%s'" % flag_k)
+
+	# Verify set_flag gameplay effects:
+	# (a) v38_odm_priority: +10% unit_margin
+	var st_flag: GameState = _new_game_at("heir", "旗标数值", 3831, 2015)
+	_give_factory_and_node(st_flag, "eu")
+	var r_a := RandomNumberGenerator.new()
+	r_a.seed = 777
+	V38StrategySim.spawn_global_odm_contracts(st_flag, _data, r_a)
+	var m_base: int = int((st_flag.global_odm_offers[0] as Dictionary).get("unit_margin", 0))
+	st_flag.global_odm_offers.clear()
+	st_flag.story_flags["v38_odm_priority"] = true
+	var r_b := RandomNumberGenerator.new()
+	r_b.seed = 777
+	V38StrategySim.spawn_global_odm_contracts(st_flag, _data, r_b)
+	var m_prio: int = int((st_flag.global_odm_offers[0] as Dictionary).get("unit_margin", 0))
+	_assert(m_prio > m_base, "v38_odm_priority boosts ODM unit_margin (%d > %d)" % [m_prio, m_base])
+
+	# (b) v38_oss_boost: -8% software dev_cost & +10% tech tree speed
+	var dev_plain: int = OperationsSim.estimate_project_cost(st_flag, _data, 0, 1, 1)
+	st_flag.story_flags["v38_oss_boost"] = true
+	var dev_oss: int = OperationsSim.estimate_project_cost(st_flag, _data, 0, 1, 1)
+	_assert(dev_oss < dev_plain, "v38_oss_boost reduces software dev_cost (%d < %d)" % [dev_oss, dev_plain])
+	st_flag.active_tech_projects.append({"id": "dos_kernel", "name": "内核", "total_months": 4, "remaining_months": 4, "progress": 0.0})
+	var t_evs: Array = []
+	OperationsSim.step_monthly_tech_projects(st_flag, t_evs)
+	_assert(float((st_flag.active_tech_projects[0] as Dictionary).get("progress_acc", 0.0)) >= 0.09, "v38_oss_boost applies 1.10x to tech tree accumulator (rem=3, acc~0.10)")
+
+	# (c) v38_module_discount: -8% factory yield upgrade cost & -5% hardware restock cost
+	var y_plain: int = int(FactorySim.factory_yield_info(st_flag).get("next_cost", 0))
+	var hw_prod: Dictionary = {"id": 880, "category_id": 18, "kind": "hardware", "weighted_score": 80, "base_price": 3000, "unit_cost": 1200}
+	var rc_plain: int = int(OperationsSim.restock_unit_cost(st_flag, hw_prod).get("unit_cost", 0))
+	st_flag.story_flags["v38_module_discount"] = true
+	var y_disc: int = int(FactorySim.factory_yield_info(st_flag).get("next_cost", 0))
+	var rc_disc: int = int(OperationsSim.restock_unit_cost(st_flag, hw_prod).get("unit_cost", 0))
+	_assert(y_disc < y_plain, "v38_module_discount lowers factory yield upgrade cost (%d < %d)" % [y_disc, y_plain])
+	_assert(rc_disc < rc_plain, "v38_module_discount lowers hardware restock_unit_cost (%d < %d)" % [rc_disc, rc_plain])
+
+	# (d) v38_edge_boost: +12% R&D speed for cat_id in [5, 6, 20]
+	var st_edge: GameState = _new_game_at("researcher", "端侧加速", 3832, 2018)
+	st_edge.staff.append({"id": 9201, "name": "边端主程", "role": "software", "room": "lab", "tech_skill": 80, "biz_skill": 50, "loyalty": 85, "monthly_salary": 1000})
+	var edge_proj: Dictionary = {"category_id": 20, "kind": "software", "rd_route": 1, "budget_tier": 1, "work_pace": 1, "total_months": 10, "progress": 0.0}
+	var step_plain: float = float(OperationsSim.estimate_project_monthly_step(st_edge, _data, edge_proj).get("step_pct", 0.0))
+	st_edge.story_flags["v38_edge_boost"] = true
+	var step_edge: float = float(OperationsSim.estimate_project_monthly_step(st_edge, _data, edge_proj).get("step_pct", 0.0))
+	_assert(step_plain > 0.0 and step_edge > step_plain * 1.10, "v38_edge_boost accelerates cat 20 R&D speed by ~12%% (%.2f vs %.2f)" % [step_edge, step_plain])
+
+	# (e) v38_copilot_saas: -1.0pp SaaS monthly churn (floor 0.04)
+	var st_cop: GameState = _new_game_at("tsinghua", "智能体留存", 3833, 2023)
+	st_cop.own_products.append({
+		"id": 890, "name": "智能体云", "category_id": 0, "kind": "software", "business_model": "saas",
+		"version": 1, "weighted_score": 88, "unit_cost": 100, "sell_price": 2000, "stock": 0,
+		"age_months": 5, "bug_risk": 2, "hype": 80, "obsolete": false, "last_patch_turn": st_cop.turn_index,
+		"saas_cohorts": [{"subs": 1000.0, "months_left": 10}], "saas_paying_subs": 1000.0,
+	})
+	var m_e: Array = []
+	MarketSim.settle_monthly_market(st_cop, _data, RandomNumberGenerator.new(), m_e)
+	var subs_no_cop: float = float((st_cop.own_products[0] as Dictionary).get("saas_paying_subs", 0.0))
+	(st_cop.own_products[0] as Dictionary)["saas_cohorts"] = [{"subs": 1000.0, "months_left": 10}]
+	(st_cop.own_products[0] as Dictionary)["saas_paying_subs"] = 1000.0
+	(st_cop.own_products[0] as Dictionary)["last_patch_turn"] = st_cop.turn_index
+	st_cop.story_flags["v38_copilot_saas"] = true
+	MarketSim.settle_monthly_market(st_cop, _data, RandomNumberGenerator.new(), m_e)
+	var subs_cop: float = float((st_cop.own_products[0] as Dictionary).get("saas_paying_subs", 0.0))
+	_assert(subs_cop > subs_no_cop, "v38_copilot_saas reduces SaaS monthly churn (subs retained %.2f > %.2f)" % [subs_cop, subs_no_cop])
+
+	# 3 New Achievements (23 -> 26)
+	_assert(ProfileStore.ACHIEVEMENTS.size() == 26, "ProfileStore.ACHIEVEMENTS has 26 entries (got %d)" % ProfileStore.ACHIEVEMENTS.size())
+	var ach_ids: Dictionary = {}
+	for a_v in ProfileStore.ACHIEVEMENTS:
+		var a: Dictionary = a_v as Dictionary
+		ach_ids[String(a.get("id", ""))] = a
+	for nid in ["ach_service_master", "ach_global_odm_king", "ach_board_strategist"]:
+		_assert(ach_ids.has(nid), "ProfileStore includes %s" % nid)
+		_assert(PlatformBridge.STEAM_ACHIEVEMENT_MAP.has(nid), "PlatformBridge.STEAM_ACHIEVEMENT_MAP includes %s" % nid)
+		if ach_ids.has(nid):
+			var ad: Dictionary = ach_ids[nid] as Dictionary
+			for k in ["riddle", "clue", "near", "epitaph"]:
+				_assert(not String(ad.get(k, "")).is_empty() and _check_copy_clean(String(ad.get(k, ""))), "%s.%s non-empty and clean" % [nid, k])
+
+	# 4-stage achievement_progress & unlock conditions
+	var st_ach: GameState = TurnEngine.create_new_game(_data, "heir", "成就测试", 3834, 1, "2010")
+	var prof_empty: Dictionary = {"achievements": {}, "completed_protags": {}}
+	var p0: Dictionary = ProfileStore.achievement_progress(st_ach, _data, prof_empty)
+	_assert(int((p0["ach_service_master"] as Dictionary).get("stage", -1)) == 0, "ach_service_master stage 0 at 0/5")
+	st_ach.sp_releases_count = 2
+	var p1: Dictionary = ProfileStore.achievement_progress(st_ach, _data, prof_empty)
+	_assert(int((p1["ach_service_master"] as Dictionary).get("stage", -1)) == 1, "ach_service_master stage 1 at 2/5 (40%%)")
+	st_ach.sp_releases_count = 4
+	var p2: Dictionary = ProfileStore.achievement_progress(st_ach, _data, prof_empty)
+	_assert(int((p2["ach_service_master"] as Dictionary).get("stage", -1)) == 2, "ach_service_master stage 2 at 4/5 (80%%)")
+	st_ach.odm_contracts_completed = 1
+	var po1: Dictionary = ProfileStore.achievement_progress(st_ach, _data, prof_empty)
+	_assert(int((po1["ach_global_odm_king"] as Dictionary).get("stage", -1)) == 1, "ach_global_odm_king reaches stage 1 (clue) at 1/3")
+	st_ach.odm_contracts_completed = 2
+	var po2: Dictionary = ProfileStore.achievement_progress(st_ach, _data, prof_empty)
+	_assert(int((po2["ach_global_odm_king"] as Dictionary).get("stage", -1)) == 2, "ach_global_odm_king reaches stage 2 (near) at 2/3")
+
+	st_ach.sp_releases_count = 5
+	st_ach.odm_contracts_completed = 3
+	# Partial board_strategist (missing inst_trust >= 75) must NOT unlock yet
+	st_ach.mandate_non_default_quarters = 4
+	st_ach.profitable_streak_months = 12
+	st_ach.inst_trust = 70
+	var tmp_prof: String = "user://_tmp_v38_ach_test.cfg"
+	if FileAccess.file_exists(ProjectSettings.globalize_path(tmp_prof)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof))
+	ProfileStore.evaluate_run_achievements(st_ach, _data, {"score": 80, "grade": "S"}, tmp_prof)
+	var umap1: Dictionary = ProfileStore.get_unlocked_map(tmp_prof)
+	_assert(umap1.has("ach_service_master"), "ach_service_master unlocks at sp_releases_count >= 5")
+	_assert(umap1.has("ach_global_odm_king"), "ach_global_odm_king unlocks at odm_contracts_completed >= 3")
+	_assert(not umap1.has("ach_board_strategist"), "ach_board_strategist does NOT unlock when inst_trust < 75")
+
+	st_ach.inst_trust = 75
+	ProfileStore.evaluate_run_achievements(st_ach, _data, {"score": 80, "grade": "S"}, tmp_prof)
+	var umap2: Dictionary = ProfileStore.get_unlocked_map(tmp_prof)
+	_assert(umap2.has("ach_board_strategist"), "ach_board_strategist unlocks once all 3 conditions met")
+	var p3: Dictionary = ProfileStore.achievement_progress(st_ach, _data, ProfileStore.load_profile(tmp_prof))
+	_assert(int((p3["ach_board_strategist"] as Dictionary).get("stage", -1)) == 3, "Unlocked ach_board_strategist reports stage 3 (epitaph)")
+	if FileAccess.file_exists(ProjectSettings.globalize_path(tmp_prof)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof))
+
+
+func _test_save_roundtrip_and_compat() -> void:
+	print("--- 5. Testing Save/Load Round-Trip & v3.7.0 Backward Compatibility ---")
+	_assert(GameState.SAVE_VERSION == 4 and GameState.MIN_SAVE_VERSION == 3, "SAVE_VERSION=4 and MIN_SAVE_VERSION=3 preserved")
+	var st: GameState = TurnEngine.create_new_game(_data, "speculator", "存档测试", 3840, 1, "2010")
+	st.strategic_mandate = "global_blitz"
+	st.mandate_locked_quarter = 2010 * 4 + 2
+	st.mandate_non_default_quarters = 3
+	st.profitable_streak_months = 9
+	st.sp_releases_count = 4
+	st.odm_contracts_completed = 2
+	st.global_odm_offers = [{"id": 11, "node": "eu", "monthly_units": 50}]
+	st.global_odm_active = [{"id": 12, "node": "na", "monthly_units": 60, "months_left": 3}]
+	st.own_products.append({
+		"id": 910, "name": "存盘产品", "category_id": 0, "sp_count": 2,
+		"last_patch_turn": 120, "sp_life_bonus": 8, "sv_joint_signed": true,
+	})
+	var d: Dictionary = st.to_dict()
+	var rt: GameState = GameState.from_dict(d)
+	_assert(rt != null, "Round-trip from_dict succeeds")
+	_assert(rt.strategic_mandate == "global_blitz", "strategic_mandate round-trips")
+	_assert(rt.mandate_locked_quarter == 2010 * 4 + 2, "mandate_locked_quarter round-trips")
+	_assert(rt.mandate_non_default_quarters == 3, "mandate_non_default_quarters round-trips")
+	_assert(rt.profitable_streak_months == 9, "profitable_streak_months round-trips")
+	_assert(rt.sp_releases_count == 4, "sp_releases_count round-trips")
+	_assert(rt.odm_contracts_completed == 2, "odm_contracts_completed round-trips")
+	_assert(rt.global_odm_offers.size() == 1 and rt.global_odm_active.size() == 1, "global_odm arrays round-trip")
+	_assert(bool((rt.own_products[0] as Dictionary).get("sv_joint_signed", false)) and int((rt.own_products[0] as Dictionary).get("sp_life_bonus", 0)) == 8, "own_products v3.8 fields round-trip")
+
+	# Mock v3.7.0 save (all v3.8 keys stripped)
+	var v37_d: Dictionary = d.duplicate(true)
+	for k in ["strategic_mandate", "mandate_locked_quarter", "mandate_non_default_quarters", "profitable_streak_months", "sp_releases_count", "global_odm_offers", "global_odm_active", "odm_contracts_completed"]:
+		v37_d.erase(k)
+	var rt37: GameState = GameState.from_dict(v37_d)
+	_assert(rt37 != null and rt37.strategic_mandate == "balanced" and rt37.global_odm_active.is_empty() and rt37.sp_releases_count == 0, "v3.7.0 save restores cleanly with safe v3.8 defaults")
+
+	# Invalid strategic_mandate falls back to 'balanced'
+	var bad_d: Dictionary = d.duplicate(true)
+	bad_d["strategic_mandate"] = "nonexistent_mandate_xyz"
+	var rt_bad: GameState = GameState.from_dict(bad_d)
+	_assert(rt_bad.strategic_mandate == "balanced", "Unknown strategic_mandate falls back to 'balanced'")
+
+
+func _check_ui_panel(panels: GamePanels, key: String, tab: int, touch_mode: bool, label: String) -> void:
+	var shell: Control = panels._modal_card
+	var scroll: ScrollContainer = panels._modal_scroll
+	var body: Control = panels._modal_body
+	var vp_size: Vector2 = panels.get_viewport_rect().size
+	var safe: Rect2 = Rect2(Vector2.ZERO, vp_size)
+	if touch_mode:
+		var inset := Vector2(SAFE_INSETS.x, SAFE_INSETS.y)
+		safe = Rect2(inset, vp_size - inset - Vector2(SAFE_INSETS.z, SAFE_INSETS.w))
+		safe.size.y -= maxf(0.0, -panels._modal_center.offset_bottom - SAFE_INSETS.w)
+	var card: Rect2 = shell.get_global_rect()
+	_assert(shell.is_visible_in_tree() and safe.grow(1.5).encloses(card), "%s %s/%d card %s fits inside safe %s" % [label, key, tab, card, safe])
+	var vbar := scroll.get_v_scroll_bar()
+	var avail_w: float = scroll.size.x - (vbar.size.x if vbar.visible else 0.0)
+	_assert(body.size.x <= avail_w + 1.5, "%s %s/%d body width %.1f <= scroll %.1f" % [label, key, tab, body.size.x, avail_w])
+
+	# Single ScrollContainer discipline (excluding master-detail factory split) & no HSlider/SpinBox inside scrolls
+	if key != "factory":
+		var nested_scrolls: Array = body.find_children("*", "ScrollContainer", true, false)
+		_assert(nested_scrolls.is_empty(), "%s %s/%d has no nested ScrollContainer inside _modal_body (got %d)" % [label, key, tab, nested_scrolls.size()])
+	var sliders: Array = scroll.find_children("*", "HSlider", true, false)
+	var spins: Array = scroll.find_children("*", "SpinBox", true, false)
+	_assert(sliders.is_empty() and spins.is_empty(), "%s %s/%d has zero HSlider/SpinBox inside scroll" % [label, key, tab])
+
+	# Touch target >= 44dp & font floor >= 12px
+	if touch_mode:
+		for node in shell.find_children("*", "BaseButton", true, false):
+			var btn := node as BaseButton
+			if not btn.is_visible_in_tree() or btn.disabled:
+				continue
+			if btn is Button and not UiWidgets._is_touch_exempt(btn, shell):
+				_assert(btn.size.y >= 44.0 and btn.size.x >= 44.0, "%s %s/%d button '%s' touch target >= 44dp (got %s)" % [label, key, tab, (btn as Button).text.left(14), btn.size])
+	for lbl_v in body.find_children("*", "Label", true, false):
+		var lbl := lbl_v as Label
+		if lbl.is_visible_in_tree() and lbl.has_theme_font_size_override("font_size"):
+			_assert(lbl.get_theme_font_size("font_size") >= 12, "%s %s/%d label font_size >= 12 (got %d)" % [label, key, tab, lbl.get_theme_font_size("font_size")])
+
+
+func _test_art_3d_and_responsive_ui() -> void:
+	print("--- 6. Testing Art Assets, 3D Maquette, perf-baseline & Responsive Desktop/Mobile UI ---")
+	# 7 SVG icons
+	for ik in ["mandate_balanced", "mandate_cash", "mandate_rd", "mandate_global", "mandate_capital", "sp_patch", "odm_export"]:
+		var tex: Texture2D = ThemeFactory.get_v38_icon(ik)
+		_assert(tex != null and tex.get_width() > 0, "ThemeFactory.get_v38_icon('%s') loads non-null Texture2D" % ik)
+
+	# 2 PNG banners
+	for bk in ["v38_boardroom", "v38_odm_factory"]:
+		var btex: Texture2D = ThemeFactory.get_era_banner_tex(2000, bk)
+		_assert(btex != null and btex.get_width() >= 1120 and btex.get_height() >= 450, "ThemeFactory.get_era_banner_tex(2000, '%s') loads 1120x450 banner" % bk)
+
+	# ThemeFactory semantic tokens & GameFeelConfig constants
+	_assert(ThemeFactory.COL_MANDATE_BG.a > 0.0 and ThemeFactory.COL_ODM_ACCENT.a > 0.0 and ThemeFactory.COL_SP_BADGE_BG.a > 0.0, "ThemeFactory exposes v3.8 semantic color tokens")
+	_assert(GameFeelConfig.SP_FLASH_DURATION > 0.0 and GameFeelConfig.MANDATE_PULSE_DURATION > 0.0, "GameFeelConfig defines SP_FLASH_DURATION & MANDATE_PULSE_DURATION")
+
+	# Zero raw hex in ui/panels/v38/*.gd
+	var v38_dir := DirAccess.open("res://ui/panels/v38")
+	_assert(v38_dir != null, "res://ui/panels/v38 directory exists")
+	if v38_dir != null:
+		v38_dir.list_dir_begin()
+		var fn := v38_dir.get_next()
+		while not fn.is_empty():
+			if fn.ends_with(".gd"):
+				var f := FileAccess.open("res://ui/panels/v38/" + fn, FileAccess.READ)
+				if f != null:
+					var src := f.get_as_text()
+					f.close()
+					_assert(not src.contains("Color(\"#") and not src.contains("Color('#"), "Zero raw hex Color literals in ui/panels/v38/" + fn)
+			fn = v38_dir.get_next()
+		v38_dir.list_dir_end()
+
+	# perf-baseline.json version == 3.8.0 & budgets intact
+	var pb_f := FileAccess.open("res://perf-baseline.json", FileAccess.READ)
+	_assert(pb_f != null, "res://perf-baseline.json readable")
+	if pb_f != null:
+		var pb: Variant = JSON.parse_string(pb_f.get_as_text())
+		pb_f.close()
+		_assert(pb is Dictionary and String((pb as Dictionary).get("version", "")) == "3.8.0", "perf-baseline.json version == 3.8.0")
+		var bud: Dictionary = (pb as Dictionary).get("budgets", {}) as Dictionary
+		_assert(int(bud.get("max_3d_multimesh_batches", 999)) <= 80 and int(bud.get("max_labels_draws_in_probe", 999)) <= 32 and int(bud.get("max_office_static_redraws", 999)) <= 4 and int(bud.get("max_layout_violations", 1)) == 0, "perf-baseline.json budgets preserved")
+
+	# 3D Maquette factory_yield_level >= 2 signature update & batch budget
+	var st_3d: GameState = TurnEngine.create_new_game(_data, "heir", "3D良率测试", 3850, 1, "2010")
+	_give_factory_and_node(st_3d, "eu")
+	st_3d.factory_yield_level = 0
+	var mq := City3DMaquette.new()
+	root.add_child(mq)
+	mq.bind(_data, st_3d)
+	var sig0: String = String(mq.get("_last_build_sig"))
+	var br0: Node3D = mq.get("_batch_root")
+	var batch_cnt0: int = br0.get_child_count() if br0 != null else -1
+	st_3d.factory_yield_level = 2
+	mq.rebuild_buildings_if_needed(false)
+	var sig2: String = String(mq.get("_last_build_sig"))
+	var br2: Node3D = mq.get("_batch_root")
+	var batch_cnt2: int = br2.get_child_count() if br2 != null else -1
+	_assert(sig2 != sig0 and sig2.contains("fy2"), "3D Maquette build signature updates on factory_yield_level=2 (%s -> %s)" % [sig0, sig2])
+	_assert(br2 != null and batch_cnt2 <= batch_cnt0 and batch_cnt2 <= 105, "3D factory_yield_level=2 adds zero extra MultiMesh batches (%d <= %d)" % [batch_cnt2, batch_cnt0])
+	root.remove_child(mq)
+	mq.free()
+
+	# Responsive UI verification across desktop & mobile viewports
+	var st_ui: GameState = TurnEngine.create_new_game(_data, "tsinghua", "响应式面板测试科技有限公司", 3860, 1, "2010")
+	_give_factory_and_node(st_ui, "eu")
+	_give_factory_and_node(st_ui, "na")
+	st_ui.ipo_completed = true
+	st_ui.listing_venue = "na"
+	st_ui.own_products.append({
+		"id": 950, "name": "清瓷平台 V1", "category_id": 0, "kind": "software",
+		"version": 1, "weighted_score": 82, "quality": 82, "unit_cost": 120, "sell_price": 1800,
+		"stock": 400, "age_months": 5, "bug_risk": 8, "hype": 70, "obsolete": false,
+		"acquired_from_rival": false, "last_patch_turn": -99, "sp_count": 0, "sp_life_bonus": 0,
+	})
+	var r_ui := RandomNumberGenerator.new()
+	r_ui.seed = 3860
+	V38StrategySim.spawn_global_odm_contracts(st_ui, _data, r_ui)
+	if not st_ui.global_odm_offers.is_empty():
+		(st_ui.global_odm_offers[0] as Dictionary)["req_yield"] = 0
+		V38StrategySim.accept_global_odm(st_ui, int((st_ui.global_odm_offers[0] as Dictionary).get("id", -1)))
+	TurnEngine.advance_month(st_ui, _data)
+	if not st_ui.pending_era_event.is_empty():
+		ProgressionSim.apply_era_choice(st_ui, int(st_ui.pending_era_event.get("neutral_idx", 0)), _data)
+
+	var panels := GamePanels.new()
+	panels.theme = ThemeFactory.build_app_theme()
+	root.add_child(panels)
+	panels.bind(_data, st_ui)
+
+	var viewports: Array = [
+		[1366, 820, 1.0, false, "desktop_1366x820"],
+		[1920, 1080, 1.0, false, "desktop_1920x1080"],
+		[1920, 1080, 1.25, true, "mobile_1920x1080_1.25"],
+		[2400, 1080, 1.35, true, "mobile_2400x1080_1.35"],
+	]
+	var target_panels: Array = [
+		["report", 0],
+		["exec_brief", 0],
+		["factory", 0],
+		["factory", 2],
+		["research", 1],
+	]
+	var saved_touch: bool = ThemeFactory.touch_mode_active
+	for vp in viewports:
+		var touch_m: bool = bool(vp[3])
+		ThemeFactory.set_touch_mode(touch_m)
+		panels.set_safe_insets(SAFE_INSETS if touch_m else Vector4.ZERO)
+		root.size = Vector2i(int(vp[0]), int(vp[1]))
+		root.content_scale_factor = float(vp[2])
+		await _settle()
+		for tp in target_panels:
+			var pk: String = String(tp[0])
+			var pt: int = int(tp[1])
+			if pk == "factory":
+				FinancePanel.factory_tab = pt
+			panels.open_panel(pk, pt)
+			await _settle()
+			_check_ui_panel(panels, pk, pt, touch_m, String(vp[4]))
+
+	ThemeFactory.set_touch_mode(saved_touch)
+	panels.set_safe_insets(Vector4.ZERO)
+	panels.close_panel(true)
+	panels.queue_free()
+	await _settle(2)

@@ -24,30 +24,11 @@ const SHOW_MILESTONE: float = 0.6
 const SHOW_ERA_TRANSITION: float = 3.4
 const MAX_SHOW_SECONDS: float = 3.4
 
-# 新品上市盛典视频序列：由 videos/新品上市盛典.mp4 抽帧生成的两张图集。
-# 本运行时无 WebM/MP4 解码器（官方 Godot 4.3 只有 Theora，且 Theora 加载器对 ffmpeg 产出的
-# Ogg 流会挂起），因此走「抽帧序列贴图」路线，与解码器无关。
-# 图集缺失时 _build_gala_anim() 返回 null → 纯代码动画兜底。
-const GALA_SHEET_A_PATH: String = "res://assets/videos/gala_sheet_a.jpg"
-const GALA_SHEET_B_PATH: String = "res://assets/videos/gala_sheet_b.jpg"
-const GALA_FRAME_W: int = 512
-const GALA_FRAME_H: int = 288
-const GALA_FRAME_COLS: int = 5
-const GALA_FRAME_PER_SHEET: int = 35
-const GALA_FRAME_TOTAL: int = 70
-const GALA_FPS: float = 12.0
+# 使用原片分辨率逐帧播放。无影片时使用原有的程序化动画和信息层。
+const CelebrationClip := preload("res://ui/celebration_clip.gd")
 const SHOW_GALA_VIDEO: float = 3.0
 const GALA_SCRIM_ALPHA: float = 0.62
 
-# ② IPO 敲钟视频序列：同样由 videos/IPO敲钟上市.mp4 抽帧生成的一张图集（7 列 × 10 行）。
-# 视频里已有一口巨钟与金光，因此有视频时**不再画代码版的钟体与光尘**，只保留清晰的信息层。
-const IPO_SHEET_PATH: String = "res://assets/videos/ipo_bell_sheet.jpg"
-const IPO_FRAME_W: int = 512
-const IPO_FRAME_H: int = 288
-const IPO_FRAME_COLS: int = 7
-const IPO_FRAME_TOTAL: int = 70
-const IPO_FPS: float = 12.0
-# IPO 全流程每局仅触发 1 次，保留 5.85s 完整播完 70 帧敲钟高潮（随时可点击/Esc 跳过）
 const SHOW_IPO_VIDEO: float = 5.85
 const IPO_SCRIM_ALPHA: float = 0.62
 
@@ -56,6 +37,7 @@ var audio: AudioSynth = null
 var allow_headless_preview: bool = false
 
 var _stage: Control = null
+var _safe_insets := Vector4.ZERO
 var _scrim: ColorRect = null
 var _tween: Tween = null
 var _playing: bool = false
@@ -156,7 +138,7 @@ func _ready() -> void:
 	add_child(_scrim)
 
 	_stage = Control.new()
-	_stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stage.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_stage)
 
@@ -170,40 +152,15 @@ func stop() -> void:
 	_end_show()
 
 
-## ① 新品上市盛典：金色绶带展开 → 盾章弹入 → 评测雷达五轴逐轴生长 → 标题落定
-## 视频序列（存在时）作为全屏电影背景铺底，代码动画的信息层保持清晰并压在其上；图集缺失则纯代码动画兜底。
-static var _gala_anim_cache: AnimatedTexture = null
-
-
-static func _build_gala_anim() -> AnimatedTexture:
-	if _gala_anim_cache != null:
-		return _gala_anim_cache
-	var sheets: Array[Texture2D] = []
-	for p in [GALA_SHEET_A_PATH, GALA_SHEET_B_PATH]:
-		if not ResourceLoader.exists(p):
-			return null
-		var tex: Texture2D = load(p) as Texture2D
-		if tex == null:
-			return null
-		sheets.append(tex)
-	var anim := AnimatedTexture.new()
-	anim.frames = GALA_FRAME_TOTAL
-	anim.one_shot = true
-	for i in range(GALA_FRAME_TOTAL):
-		var local: int = i if i < GALA_FRAME_PER_SHEET else i - GALA_FRAME_PER_SHEET
-		var at := AtlasTexture.new()
-		at.atlas = sheets[0] if i < GALA_FRAME_PER_SHEET else sheets[1]
-		at.region = Rect2(
-			float((local % GALA_FRAME_COLS) * GALA_FRAME_W),
-			float((local / GALA_FRAME_COLS) * GALA_FRAME_H),
-			float(GALA_FRAME_W), float(GALA_FRAME_H)
-		)
-		at.filter_clip = true
-		anim.set_frame_texture(i, at)
-		# 按演出总时长均分每帧时长，确保 70 帧完整播完不被腰斩
-		anim.set_frame_duration(i, SHOW_GALA_VIDEO / float(GALA_FRAME_TOTAL))
-	_gala_anim_cache = anim
-	return anim
+func _add_clip(path: String, duration: float) -> TextureRect:
+	var clip := CelebrationClip.new()
+	if not clip.open(path, duration):
+		clip.free()
+		return null
+	# 高亮的会场后方压暗暖光，为成交数字和产品名留出对比。
+	clip.self_modulate = Color(0.76, 0.84, 0.86)
+	_stage.add_child(clip)
+	return clip
 
 
 func play_launch_gala(payload: Dictionary) -> void:
@@ -225,20 +182,8 @@ func play_launch_gala(payload: Dictionary) -> void:
 	var values: Array = payload.get("values", [])
 
 	# 视频序列背景（存在时铺在最底层；缺失则保持纯代码动画兜底）
-	var gala_anim: AnimatedTexture = _build_gala_anim()
-	var has_gala_video: bool = gala_anim != null
-	var gala_bg: TextureRect = null
-	if has_gala_video:
-		gala_anim.current_frame = 0
-		gala_anim.pause = false
-		gala_bg = TextureRect.new()
-		gala_bg.texture = gala_anim
-		gala_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		gala_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		gala_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		gala_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		gala_bg.modulate.a = 0.0
-		_stage.add_child(gala_bg)
+	var gala_bg := _add_clip("res://assets/cinematics/launch.zip", SHOW_GALA_VIDEO)
+	var has_gala_video := gala_bg != null
 
 	# 顶部金色燕尾绶带
 	var ribbon: UiWidgets.GoldenRibbonBanner = UiWidgets.GoldenRibbonBanner.new("✦ 新品研发圆满收官 · 挂牌上市盛典 ✦")
@@ -295,7 +240,7 @@ func play_launch_gala(payload: Dictionary) -> void:
 		sub_parts.append("首发定价 " + ThemeFactory.fmt_money(sell_price))
 	if stock_n > 0:
 		sub_parts.append("首批铺货 %d 套" % stock_n)
-	var sub: Label = _mk_label(" · ".join(sub_parts), ThemeFactory.FONT_META, ThemeFactory.COL_DARK_MUTED, false)
+	var sub: Label = _mk_label(" · ".join(sub_parts), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate.a = 0.0
 	if has_gala_video:
@@ -341,36 +286,6 @@ func play_launch_gala(payload: Dictionary) -> void:
 	tw.tween_callback(_finish_show)
 
 
-## ② IPO 敲钟上市：金色光尘升起 → 钟体摆动 → 市值数字滚动到终值 → 股票代码落定
-static var _ipo_anim_cache: AnimatedTexture = null
-
-
-static func _build_ipo_anim() -> AnimatedTexture:
-	if _ipo_anim_cache != null:
-		return _ipo_anim_cache
-	if not ResourceLoader.exists(IPO_SHEET_PATH):
-		return null
-	var sheet: Texture2D = load(IPO_SHEET_PATH) as Texture2D
-	if sheet == null:
-		return null
-	var anim := AnimatedTexture.new()
-	anim.frames = IPO_FRAME_TOTAL
-	anim.one_shot = true
-	for i in range(IPO_FRAME_TOTAL):
-		var at := AtlasTexture.new()
-		at.atlas = sheet
-		at.region = Rect2(
-			float((i % IPO_FRAME_COLS) * IPO_FRAME_W),
-			float((i / IPO_FRAME_COLS) * IPO_FRAME_H),
-			float(IPO_FRAME_W), float(IPO_FRAME_H)
-		)
-		at.filter_clip = true
-		anim.set_frame_texture(i, at)
-		anim.set_frame_duration(i, SHOW_IPO_VIDEO / float(IPO_FRAME_TOTAL))
-	_ipo_anim_cache = anim
-	return anim
-
-
 func play_ipo_bell(payload: Dictionary) -> void:
 	if not _begin_show():
 		return
@@ -385,20 +300,8 @@ func play_ipo_bell(payload: Dictionary) -> void:
 	var ipo_year: int = int(payload.get("year", 0))
 
 	# 视频序列背景（存在时铺在最底层；缺失则保持纯代码动画兜底）
-	var ipo_anim: AnimatedTexture = _build_ipo_anim()
-	var has_ipo_video: bool = ipo_anim != null
-	var ipo_bg: TextureRect = null
-	if has_ipo_video:
-		ipo_anim.current_frame = 0
-		ipo_anim.pause = false
-		ipo_bg = TextureRect.new()
-		ipo_bg.texture = ipo_anim
-		ipo_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ipo_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		ipo_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ipo_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ipo_bg.modulate.a = 0.0
-		_stage.add_child(ipo_bg)
+	var ipo_bg := _add_clip("res://assets/cinematics/ipo.zip", SHOW_IPO_VIDEO)
+	var has_ipo_video := ipo_bg != null
 
 	# 升腾的金色光尘（视频已含金色光尘时不再重复画）
 	var dust: GoldenDust = GoldenDust.new()
@@ -503,6 +406,9 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var grade: String = String(payload.get("grade", ""))
 	var rank_title: String = String(payload.get("rank_title", ""))
 	var archetype: String = String(payload.get("archetype_tag", ""))
+	var archetype_ex: String = String(payload.get("archetype_ex_tag", ""))
+	if not archetype_ex.is_empty() and archetype_ex != archetype:
+		archetype = "%s · %s" % [archetype, archetype_ex] if not archetype.is_empty() else archetype_ex
 	var score: int = int(payload.get("score", 0))
 	var score_max: int = int(payload.get("score_max", 0))
 	var rows: Array = payload.get("rows", [])
@@ -846,7 +752,7 @@ func play_era_transition(payload: Dictionary) -> void:
 	var read_backdrop: Panel = Panel.new()
 	read_backdrop.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	read_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var read_bg_col: Color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.62)
+	var read_bg_col: Color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.88)
 	var read_bd_col: Color = Color(era_tint.r, era_tint.g, era_tint.b, 0.45)
 	read_backdrop.add_theme_stylebox_override("panel", ThemeFactory.make_box(read_bg_col, read_bd_col, 18, 1, 24, 18, 16))
 	read_backdrop.modulate.a = 0.0
@@ -919,7 +825,7 @@ func play_era_transition(payload: Dictionary) -> void:
 		var total_w: float = card_w * float(hl_count) + gap_x * float(hl_count - 1)
 		hl_total_w = total_w
 		var start_x: float = cx - total_w * 0.5
-		var card_bg_col: Color = Color(ThemeFactory.COL_DARK_SURFACE.r, ThemeFactory.COL_DARK_SURFACE.g, ThemeFactory.COL_DARK_SURFACE.b, 0.90)
+		var card_bg_col: Color = Color(ThemeFactory.COL_DARK_SURFACE.r, ThemeFactory.COL_DARK_SURFACE.g, ThemeFactory.COL_DARK_SURFACE.b, 0.95)
 		for hi in range(hl_count):
 			var pc: PanelContainer = PanelContainer.new()
 			pc.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -931,7 +837,8 @@ func play_era_transition(payload: Dictionary) -> void:
 			vb.add_theme_constant_override("separation", 6)
 			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pc.add_child(vb)
-			var idx_l: Label = _mk_label("0%d · 时代脉搏" % (hi + 1), ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
+			var hl_tags: Array[String] = ["城市风貌", "时代新引擎", "时代主旋律"]
+			var idx_l: Label = _mk_label("0%d · %s" % [hi + 1, hl_tags[hi % hl_tags.size()]], ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
 			vb.add_child(idx_l)
 			var body_l: Label = _mk_label(highlights[hi], ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
 			body_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -956,25 +863,32 @@ func play_era_transition(payload: Dictionary) -> void:
 	read_backdrop.position = Vector2(cx - bd_w * 0.5, bd_top)
 	read_backdrop.size = Vector2(bd_w, bd_h)
 
-	# 8. 底部跳过提示
+	# 8. 底部跳过提示（深色半透明胶囊底板，确保在亮色年代插画上也清晰可读）
+	var skip_pill: PanelContainer = PanelContainer.new()
+	skip_pill.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	skip_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var skip_bg: Color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.92)
+	var skip_bd: Color = Color(era_tint.r, era_tint.g, era_tint.b, 0.50)
+	skip_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(skip_bg, skip_bd, 99, 1, 16, 5, 6))
 	var skip_lbl: Label = _mk_label("点击任意处或按 ESC 跳过", ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
 	skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	skip_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
-	skip_lbl.add_theme_constant_override("outline_size", 4)
-	_place_center(skip_lbl, cx, minf(vs.y - 38.0, bd_top + bd_h + 12.0), minf(vs.x - 80.0, 420.0))
-	skip_lbl.modulate.a = 0.0
-	_stage.add_child(skip_lbl)
+	skip_pill.add_child(skip_lbl)
+	_stage.add_child(skip_pill)
+	var skip_sz: Vector2 = skip_pill.get_combined_minimum_size()
+	skip_pill.size = skip_sz
+	skip_pill.position = Vector2(cx - skip_sz.x * 0.5, minf(vs.y - skip_sz.y - 14.0, bd_top + bd_h + 10.0))
+	skip_pill.modulate.a = 0.0
 
 	# 9. 演出时间轴（严格受 MAX_SHOW_SECONDS 约束）
 	var total_show: float = minf(SHOW_ERA_TRANSITION, MAX_SHOW_SECONDS)
 	var shift_sfx: String = era_shift_sfx_for_year(to_year)
 	var tw: Tween = _new_tween()
 	var elapsed: float = 0.0
-	tw.tween_property(_scrim, "modulate:a", 0.68, 0.16)
+	tw.tween_property(_scrim, "modulate:a", 0.94, 0.16)
 	tw.parallel().tween_property(wash, "modulate:a", 1.0, 0.34)
 	tw.parallel().tween_property(read_backdrop, "modulate:a", 1.0, 0.28)
 	if banner_tr != null:
-		tw.parallel().tween_property(banner_tr, "modulate:a", 0.90, 0.42)
+		tw.parallel().tween_property(banner_tr, "modulate:a", 0.96, 0.42)
 		tw.parallel().tween_property(banner_tr, "scale", Vector2(1.10, 1.10), maxf(1.2, total_show - 0.16)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	var dust_fn: Callable = func(v: float) -> void:
 		dust.progress = v
@@ -1006,7 +920,7 @@ func play_era_transition(payload: Dictionary) -> void:
 		var cdly: float = 0.09 * float(ci)
 		tw.parallel().tween_property(hcard, "position:y", next_y, 0.24).set_delay(cdly).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.parallel().tween_property(hcard, "modulate:a", 1.0, 0.20).set_delay(cdly)
-	tw.parallel().tween_property(skip_lbl, "modulate:a", 0.92, 0.22).set_delay(0.18)
+	tw.parallel().tween_property(skip_pill, "modulate:a", 0.96, 0.22).set_delay(0.18)
 	elapsed += 0.24 + 0.09 * float(maxi(0, hl_cards.size() - 1))
 
 	tw.tween_interval(maxf(0.0, total_show - elapsed))
@@ -1016,6 +930,23 @@ func play_era_transition(payload: Dictionary) -> void:
 # ==============================================================================
 # 内部实现
 # ==============================================================================
+
+func apply_safe_area(insets: Vector4) -> void:
+	_safe_insets = insets
+	if _playing:
+		_fit_stage()
+
+
+func _fit_stage() -> void:
+	# 遮罩覆盖整个窗口。演出期间切换折叠形态时，按原编排等比缩放，
+	# 保留正在播放的动画和音效，不重新触发演出。
+	size = get_viewport_rect().size
+	_scrim.size = size
+	var available := _vp()
+	var ratio := available / _stage.size
+	_stage.scale = Vector2.ONE * minf(ratio.x, ratio.y)
+	_stage.position = Vector2(_safe_insets.x, _safe_insets.y) + (available - _stage.size * _stage.scale) * 0.5
+
 
 func _begin_show() -> bool:
 	if DisplayServer.get_name() == "headless" and not allow_headless_preview:
@@ -1030,12 +961,11 @@ func _begin_show() -> bool:
 	_clear_stage()
 	# 显式铺满视口：overlay 直接挂在 CanvasLayer 下，仅设 anchors 不会自动拉伸，
 	# 遮罩（_scrim）若是 0×0 就完全不显示，演出文字会直接叠在明亮的城市画面上、对比度极差。
-	var vs_full: Vector2 = _vp()
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	size = vs_full
 	_scrim.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_scrim.position = Vector2.ZERO
-	_scrim.size = vs_full
+	_stage.size = _vp()
+	_fit_stage()
 	_scrim.visible = true
 	_scrim.modulate.a = 0.0
 	return true
@@ -1064,13 +994,6 @@ func _kill_tween_ref(tw: Tween) -> void:
 
 func _teardown() -> void:
 	_playing = false
-	# 保留图集动画缓存仅复位暂停，避免每次播放都重新构造 70 张 AtlasTexture
-	if _gala_anim_cache != null:
-		_gala_anim_cache.pause = true
-		_gala_anim_cache.current_frame = 0
-	if _ipo_anim_cache != null:
-		_ipo_anim_cache.pause = true
-		_ipo_anim_cache.current_frame = 0
 	_clear_stage()
 	if _scrim != null:
 		_scrim.visible = false
@@ -1107,7 +1030,7 @@ func _play_sfx(kind: String) -> void:
 
 
 func _vp() -> Vector2:
-	return get_viewport_rect().size
+	return (get_viewport_rect().size - Vector2(_safe_insets.x + _safe_insets.z, _safe_insets.y + _safe_insets.w)).max(Vector2.ONE)
 
 
 func _mk_label(text: String, font_px: int, col: Color, bold: bool) -> Label:
@@ -1141,6 +1064,12 @@ func _trim(s: String, max_chars: int) -> String:
 func _input(event: InputEvent) -> void:
 	# 演出随时可跳过：点击任意位置 / Esc / 空格 / 回车（非阻塞轻量横幅绝不拦截下方按钮点击）
 	if not _playing or _non_blocking:
+		return
+	if event is InputEventScreenTouch:
+		var st_ev: InputEventScreenTouch = event as InputEventScreenTouch
+		if st_ev.pressed:
+			_end_show()
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton

@@ -1,16 +1,16 @@
 class_name ReportPanel
 extends RefCounted
 
-# 总裁驾驶舱：财务经营年报 + 分年代双路径阶段目标链（从 GamePanels 模块化抽离，Design System V2.8 零裸色值）
-static var _receipts_collapsed: bool = false
+const ContractView := preload("res://ui/panels/trade_contract_view.gd")
+const ReviewView := preload("res://ui/panels/operating_review_view.gd")
+
+static var _receipts_collapsed: bool = true
 static var _chart_mode: String = "cashflow"
 static func reset_view_state() -> void:
-	_receipts_collapsed = false
+	_receipts_collapsed = true
 	_chart_mode = "cashflow"
 
-# 对照设计稿 #11：近 12 个月「月度总营收」绿柱 + 固定成本(红)/运营成本(蓝)双折线的双轨成本趋势图
-# 数据全部来自 state.history 每期结算字段（sales_revenue + other_operating_rev / fixed_cost / operating_expense），
-# 无任何模拟外数据；本控件内联在 report_panel.gd，不修改公共 ui/ui_widgets.gd。
+# 数据全部来自 state.history 每期结算字段（sales_revenue + other_operating_rev / fixed_cost / operating_expense）。
 class DualCostTrendChart extends Control:
 	var history: Array = []
 
@@ -91,7 +91,7 @@ class DualCostTrendChart extends Control:
 			if i % lbl_step == 0:
 				var dstr: String = String(dts[i])
 				var dw: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-				draw_string(font, Vector2(cx - dw * 0.5, size.y - 8.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_MUTED)
+				draw_string(font, Vector2(cx - dw * 0.5, size.y - 8.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 		_draw_series(fixeds, offset_x, step, pad_t, plot_h, top_v, ThemeFactory.COL_RED)
 		_draw_series(ops, offset_x, step, pad_t, plot_h, top_v, ThemeFactory.COL_AGENCY)
 		var lg_y: float = 15.0
@@ -130,6 +130,13 @@ static func render(
 	on_notify: Callable,
 	on_open_panel: Callable
 ) -> void:
+	if active_tab == 5:
+		ReviewView.render(body, state, data, on_tab, on_open_panel)
+		return
+	if active_tab == 4:
+		ContractView.render(body, state, data, on_tab, on_notify, on_open_panel)
+		return
+	body.add_theme_constant_override("separation", 6)
 	var rk: Dictionary = RivalAiSim.company_rankings(state, data)
 	var my_rank: int = int(rk.get("player_rank", 31))
 	var tot_co: int = int(rk.get("total", 31))
@@ -144,7 +151,7 @@ static func render(
 	krow.add_child(UiWidgets.make_kpi_tile("当前终局预估评级", "%s级 · %d/%d分" % [String(ev_now.get("grade", "C")), int(ev_now.get("score", 0)), int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))], ThemeFactory.COL_GOLD))
 
 	# 顶部页签组：经营总览驾驶舱 / 分年代阶段目标链 / 中关村财富榜 / 里程碑与峰会奖杯
-	var era_rep: Array = QuestSim.all_eras_report(state, data)
+	var era_rep: Array = QuestSim.all_eras_report(state, data).filter(func(er: Dictionary) -> bool: return not er.skipped_by_scenario)
 	var claimable_cnt: int = 0
 	var done_era_cnt: int = 0
 	for er_it in era_rep:
@@ -156,17 +163,23 @@ static func render(
 	var quest_tab_lbl: String = "分年代阶段目标链 (%d/%d%s)" % [
 		done_era_cnt, era_rep.size(), (" · ★可领奖" if claimable_cnt > 0 else "")
 	]
-	# 对照设计稿 #11：总裁驾驶舱四页签（月度损益与现金流 / 阶段目标链 / 中关村N强财富榜 / N项里程碑与峰会奖杯）
-	# 既有页签文案一律保持不变（只增不改），新增两页签各自接真实数据页。
-	# V2.8 统一分段签：改用 make_unified_segmented_tab_bar，激活签一律 2px 鼠尾草绿下划线
-	body.add_child(UiWidgets.make_unified_segmented_tab_bar([
-		{"id": 0, "label": "经营总览与荣誉殿堂", "icon": "report", "accent": ThemeFactory.COL_PRIMARY},
+	var tab_hb: HBoxContainer = HBoxContainer.new()
+	tab_hb.add_theme_constant_override("separation", 8)
+	body.add_child(tab_hb)
+	var compact := ThemeFactory.touch_mode_active
+	if compact:
+		quest_tab_lbl = "阶段目标 %d/%d%s" % [done_era_cnt, era_rep.size(), " · 可领奖" if claimable_cnt > 0 else ""]
+	var seg_bar: Control = UiWidgets.make_unified_segmented_tab_bar([
+		{"id": 0, "label": "经营总览" if compact else "经营总览与荣誉殿堂", "icon": "report", "accent": ThemeFactory.COL_PRIMARY},
 		{"id": 1, "label": quest_tab_lbl, "icon": "trophy", "accent": ThemeFactory.COL_GOLD},
-		{"id": 2, "label": "中关村%d强财富榜" % tot_co, "icon": "company", "accent": ThemeFactory.COL_AGENCY},
-		{"id": 3, "label": "%d项里程碑与峰会奖杯" % data.milestones.size(), "icon": "projects", "accent": ThemeFactory.COL_AMBER_HOVER},
+		{"id": 2, "label": "财富榜" if compact else "中关村%d强财富榜" % tot_co, "icon": "company", "accent": ThemeFactory.COL_AGENCY},
+		{"id": 3, "label": "里程碑与奖杯" if compact else "%d项里程碑与峰会奖杯" % data.milestones.size(), "icon": "projects", "accent": ThemeFactory.COL_AMBER_HOVER},
 	], active_tab, func(sel_id: Variant) -> void:
 		on_tab.call(int(sel_id))
-	, ThemeFactory.COL_PRIMARY))
+	, ThemeFactory.COL_PRIMARY)
+	seg_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_hb.add_child(seg_bar)
+	ExecBriefPanel.add_shortcut(tab_hb, state, data, on_open_panel, body if active_tab == 0 else null)
 
 	if active_tab == 1:
 		_render_era_quests_tab(body, era_rep, state, data, on_notify)
@@ -178,6 +191,8 @@ static func render(
 		_render_milestones_awards_tab(body, state, data, on_open_panel)
 		return
 
+	V38StrategyWidgets.render_mandate_strip(body, state, data, on_notify, false)
+	ContractView.overview(body, state, on_tab, on_notify)
 	_render_financial_overview_tab(body, era_rep, rk, my_rank, state, data, on_tab, on_notify, on_open_panel, ev_now)
 
 
@@ -189,14 +204,14 @@ static func _render_era_quests_tab(
 	on_notify: Callable
 ) -> void:
 	var mode_tags: Array[String] = []
-	mode_tags.append("剧本：%d开局" % state.start_year)
+	mode_tags.append("%d—%d · %d 个月" % [state.start_year, TurnEngine.scenario_end_year(state), (TurnEngine.scenario_end_year(state) - state.start_year + 1) * 12])
 	if state.hardcore_mode:
 		mode_tags.append("★ 硬核企业家挑战")
 	if state.endless_mode:
-		mode_tags.append("∞ 2027+ 无尽长青模式")
+		mode_tags.append("∞ %d 年起续玩" % (TurnEngine.scenario_end_year(state) + 1))
 	body.add_child(UiWidgets.make_console_section_header(
 		"分年代双路径阶段目标链（%s）" % " · ".join(mode_tags),
-		"每个时代均设【双路径主线（自研科技流 vs 代理商业/资本流，达成任一即通关本阶段）】与【3 项支线加成】；支线完成越多，领取阶段称号时的扶持奖金越高！",
+		"只统计本局可参与的时代。主线任选一条，支线可提高奖金，收官时自动补领。",
 		ThemeFactory.FONT_SECTION
 	))
 
@@ -322,7 +337,18 @@ static func _render_financial_overview_tab(
 ) -> void:
 	if ev_now.is_empty():
 		ev_now = ProgressionSim.evaluate_final_score(state, data)
+	var talent := state.founder_talent()
+	var founder_box := PanelContainer.new()
+	founder_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	founder_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 8, 1, 10, 3))
+	body.add_child(founder_box)
+	var founder := UiWidgets.make_label("创始人 %s · %s · ★ %s · %s" % [
+		state.founder_name, state.protagonist_title, talent.title, talent.desc
+	], 12, ThemeFactory.COL_PRIMARY, true)
+	founder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	founder_box.add_child(founder)
 	body.add_child(ReportCurtainView.build_curtain_card(state, data, false, on_open_panel, on_tab))
+	ReportCurtainView.render_replacement(body, state, data, on_open_panel)
 	if state.turn_index > 0 and not state.last_decision_receipts.is_empty():
 		var rcp_list: Array = state.last_decision_receipts
 		var has_rcp: bool = true
@@ -363,9 +389,11 @@ static func _render_financial_overview_tab(
 		var dhb: HBoxContainer = HBoxContainer.new()
 		dhb.add_theme_constant_override("separation", 8)
 		dcard.add_child(dhb)
-		var dl: Label = UiWidgets.make_label("当前负债 %s · 月利率 %.2f%%（月息 %s），提前清债获声望 +5！" % [ThemeFactory.fmt_compact_money(state.debt), state.debt_monthly_rate * 100.0, ThemeFactory.fmt_compact_money(int(round(float(state.debt) * state.debt_monthly_rate)))], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
+		var dl: Label = UiWidgets.make_label("负债 %s · 月利率 %.2f%%（月息 %s）。还款前请预留工资、租金和进货款。" % [ThemeFactory.fmt_compact_money(state.debt), state.debt_monthly_rate * 100.0, ThemeFactory.fmt_compact_money(state.debt_interest())], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
 		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if state.grace_months_left() > 0:
+			dl.text += " 免息剩余 %d 个月，%s 恢复新贷。" % [state.grace_months_left(), TradeContracts.month_label(state.bridge_loan_freeze_until)]
 		dhb.add_child(dl)
 		var repay_opts: Array = []
 		var q1_d: int = maxi(10000, int(round(float(state.debt) * 0.25 / 10000.0)) * 10000)
@@ -375,17 +403,7 @@ static func _render_financial_overview_tab(
 				repay_opts.append({"amt": cand_amt, "label": "还款 %s" % ThemeFactory.fmt_compact_money(cand_amt)})
 		repay_opts.append({"amt": state.debt, "label": "全额清债 (%s)" % ThemeFactory.fmt_compact_money(state.debt)})
 		for ro in repay_opts:
-			var rb: Button = Button.new()
-			rb.text = String(ro["label"])
-			ThemeFactory.style_role_button(rb, "danger", 7)
-			UiWidgets.attach_button_juice(rb)
-			var pv: int = int(ro["amt"])
-			UiWidgets.apply_affordability(rb, state.cash, pv)
-			# V2.8 统一禁用态：现金不足时统一置灰 + 指针复位
-			if rb.disabled:
-				ThemeFactory.apply_disabled_state(rb)
-			rb.pressed.connect(func() -> void: on_notify.call(TurnEngine.repay_debt(state, pv), "cash"))
-			dhb.add_child(rb)
+			dhb.add_child(FinanceStocksView.repayment_button(state, data, ro.amt, ro.label, on_notify))
 
 	# ---------------- 对照设计稿 #11：总裁驾驶舱核心双栏（左：四年代进度轴+双轨主线 ｜ 右：12月现金流图+全村财富榜） ----------------
 	var vp_w_rep: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
@@ -403,15 +421,15 @@ static func _render_financial_overview_tab(
 			if bool(erd_c.get("can_claim", false)):
 				break
 	if cur_er.is_empty() and not era_rep.is_empty():
-		cur_er = era_rep[era_rep.size() - 1] as Dictionary
+		cur_er = era_rep[0 if state.year < int(era_rep[0].start_year) else -1] as Dictionary
 
 	var q_can_claim_top: bool = bool(cur_er.get("can_claim", false))
-	var left_quest_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD if q_can_claim_top else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, q_can_claim_top, ThemeFactory.CARD_PAD_X, 6)
+	var left_quest_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD if q_can_claim_top else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, q_can_claim_top, ThemeFactory.CARD_PAD_X, 4)
 	left_quest_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_quest_card.size_flags_stretch_ratio = 0.96
 	hero_split.add_child(left_quest_card)
 	var lqv: VBoxContainer = VBoxContainer.new()
-	lqv.add_theme_constant_override("separation", 4)
+	lqv.add_theme_constant_override("separation", 2)
 	left_quest_card.add_child(lqv)
 
 	var lq_hdr: HBoxContainer = HBoxContainer.new()
@@ -435,7 +453,9 @@ static func _render_financial_overview_tab(
 	var st_hb: HBoxContainer = HBoxContainer.new()
 	st_hb.add_theme_constant_override("separation", 4)
 	stepper_bay.add_child(st_hb)
-	var short_tags: Array = ["80s\nPC启蒙", "90s\n互联网浪潮", "00s\n移动互联", "10s-20s\nAI信创"]
+	var short_tags: Array = []
+	for era in era_rep:
+		short_tags.append({1984: "80s PC", 1993: "90s 互联", 2001: "00s 移动", 2013: "10s-20s AI"}.get(int(era.start_year), str(era.start_year)))
 	for ei in range(mini(4, era_rep.size())):
 		var ed: Dictionary = era_rep[ei] as Dictionary
 		var e_done: bool = bool(ed.get("main_done", false)) or bool(ed.get("claimed", false))
@@ -469,7 +489,7 @@ static func _render_financial_overview_tab(
 	var paths_cur: Array = cur_er.get("paths", [])
 	for pi_c in range(paths_cur.size()):
 		if pi_c == 1:
-			var or_l: Label = UiWidgets.make_label("────────  或 OR  ────────", 11, ThemeFactory.COL_MUTED)
+			var or_l: Label = UiWidgets.make_label("────────  或 OR  ────────", 11, ThemeFactory.COL_TEXT_SUB)
 			or_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			dv.add_child(or_l)
 		var pd_c: Dictionary = paths_cur[pi_c] as Dictionary
@@ -527,22 +547,22 @@ static func _render_financial_overview_tab(
 			sh_r.add_child(st_r_l)
 
 	# 右栏：近 12 个月营收与双轨现金流趋势图 + 中关村全村实时财富榜 Top 5
-	var right_cockpit: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, false, 11, 6)
+	var right_cockpit: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, false, 11, 5)
 	right_cockpit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_cockpit.size_flags_stretch_ratio = 1.08
 	hero_split.add_child(right_cockpit)
 	var rcv: VBoxContainer = VBoxContainer.new()
-	rcv.add_theme_constant_override("separation", 4)
+	rcv.add_theme_constant_override("separation", 2)
 	right_cockpit.add_child(rcv)
 
-	# 合一高清趋势图（216px 舒展视图 + 2 档一键切换，彻底告别两张 108px 小图挤压重叠）
+	# 合一高清趋势图（首屏完整露出 + 2 档一键切换）
 	var ch_hdr: HBoxContainer = HBoxContainer.new()
 	ch_hdr.add_theme_constant_override("separation", 8)
 	rcv.add_child(ch_hdr)
 	var is_cf_mode: bool = (_chart_mode != "dual_cost")
 	var ch_sh: VBoxContainer = UiWidgets.make_section_header(
 		"近 12 个月营收与现金流趋势" if is_cf_mode else "近 12 个月营收与双轨成本趋势",
-		"绿柱=营收 · 浅红柱=固定支出 · 折线=月净变动" if is_cf_mode else "绿柱=总营收 · 红线=固定成本 · 蓝线=运营成本"
+		""
 	)
 	ch_sh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch_hdr.add_child(ch_sh)
@@ -565,12 +585,12 @@ static func _render_financial_overview_tab(
 		mode_sw.add_child(mb)
 	if is_cf_mode:
 		var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
-		chart.custom_minimum_size = Vector2(0, 212)
+		chart.custom_minimum_size = Vector2(0, 132)
 		chart.set_history(state.history)
 		rcv.add_child(chart)
 	else:
 		var dual_chart: DualCostTrendChart = DualCostTrendChart.new()
-		dual_chart.custom_minimum_size = Vector2(0, 212)
+		dual_chart.custom_minimum_size = Vector2(0, 132)
 		dual_chart.set_history(state.history)
 		rcv.add_child(dual_chart)
 
@@ -612,7 +632,7 @@ static func _render_financial_overview_tab(
 		rval_l.custom_minimum_size = Vector2(72, 0)
 		rval_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rhb.add_child(rval_l)
-	if not shown_player and my_rank <= rk_list.size():
+	if not shown_player and my_rank >= 1 and my_rank <= rk_list.size():
 		var me_c: Dictionary = rk_list[my_rank - 1]
 		var me_row: PanelContainer = PanelContainer.new()
 		me_row.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 7, 2, 8, 3))
@@ -672,11 +692,14 @@ static func _render_financial_overview_tab(
 		body.add_child(bd_card)
 		var pat_rev_v: int = int(bd.get("patent_rev", 0))
 		var prop_rev_v: int = int(bd.get("property_rev", 0))
-		var inv_buy_v: int = int(bd.get("inventory_purchase", 0))
+		var pilot := int(bd.get("pilot_stock_transfer", 0))
+		var inv_buy_v: int = int(bd.get("inventory_purchase", 0)) - pilot
 		var pat_rev_s: String = " + 专利版税 %s" % ThemeFactory.fmt_compact_money(pat_rev_v) if pat_rev_v > 0 else ""
 		var prop_rev_s: String = " + 物业收租 %s" % ThemeFactory.fmt_compact_money(prop_rev_v) if prop_rev_v > 0 else ""
 		var inv_buy_s: String = " · 本月进货投入 %s（入库计成本）" % ThemeFactory.fmt_compact_money(inv_buy_v) if inv_buy_v > 0 else ""
-		var bd_l1: Label = UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）%s" % [
+		if pilot > 0:
+			inv_buy_s += " · 试产转入库存 %s（已从立项费转出，本月未重复付款）" % ThemeFactory.fmt_compact_money(pilot)
+		var bd_l1: Label = UiWidgets.make_label("上月商品营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）%s" % [
 			ThemeFactory.fmt_compact_money(int(bd.get("revenue", 0))),
 			int(bd.get("units", 0)),
 			pat_rev_s,
@@ -693,6 +716,8 @@ static func _render_financial_overview_tab(
 		bd_vb.add_theme_constant_override("separation", 4)
 		bd_card.add_child(bd_vb)
 		bd_vb.add_child(bd_l1)
+		var service_cost := int(bd.get("service_cost", 0))
+		ReviewView.append_market_notes(bd_vb, state, service_cost)
 		# v3.0.1 负现金流最大出血点自动高亮（sources/sinks 归因补齐）
 		var net_m_cf: int = int(bd.get("month_cash_delta", int(state.last_month_summary.get("net_delta", 0))))
 		if net_m_cf < 0:
@@ -702,7 +727,9 @@ static func _render_financial_overview_tab(
 				{"lbl": "广宣投放", "val": int(bd.get("ad_spend", 0))},
 				{"lbl": "利息与法务", "val": int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))},
 				{"lbl": "进货补库", "val": inv_buy_v},
-				{"lbl": "研发与经营费用", "val": int(bd.get("operating_expense", 0))},
+				{"lbl": "研发与经营费用", "val": int(bd.get("operating_expense", 0)) + pilot - service_cost},
+				{"lbl": "售后与技术支持", "val": service_cost},
+				{"lbl": "物业持有费", "val": int(bd.get("holding_cost", 0))},
 			]
 			var top_sink_lbl: String = ""
 			var top_sink_val: int = 0

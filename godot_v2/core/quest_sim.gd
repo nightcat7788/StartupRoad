@@ -256,7 +256,7 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 		})
 
 	# 开局年份 >= 时代截止年时跳过该旧时代（如 2000 剧本跳过 1993-2000 阶段，避免 12 个月被迫完成 IPO 死局）
-	var skipped_scen: bool = state.start_year >= era_ey
+	var skipped_scen: bool = state.start_year >= era_ey or (not state.endless_mode and era_sy > TurnEngine.scenario_end_year(state))
 	var locked_future: bool = state.year < era_sy
 	return {
 		"id": eid,
@@ -269,6 +269,7 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 		"reward_cash": int(era_def.get("reward_cash", 0)),
 		"reward_free_expo": bool(era_def.get("reward_free_expo", false)),
 		"main_done": any_path_done and not skipped_scen,
+		"skipped_by_scenario": skipped_scen,
 		"claimed": claimed,
 		"can_claim": (not skipped_scen) and (not locked_future) and any_path_done and (not claimed),
 		"best_ratio": 1.0 if (any_path_done and not skipped_scen) else best_ratio,
@@ -279,7 +280,7 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 	}
 
 
-static func step_monthly_quests(state: GameState, data: DataLoader, events: Array = []) -> void:
+static func step_monthly_quests(state: GameState, data: DataLoader, events: Array = [], closing: bool = false) -> void:
 	if state == null or data == null or data.era_quests.is_empty():
 		return
 	for raw_q in data.era_quests:
@@ -294,7 +295,7 @@ static func step_monthly_quests(state: GameState, data: DataLoader, events: Arra
 		var st_q: Dictionary = evaluate_era_status(state, data, q)
 		var rec: Dictionary = (state.era_quest_progress.get(eid, {}) as Dictionary).duplicate(true)
 		var was_done: bool = bool(rec.get("main_done", false)) or state.completed_era_quests.has(eid)
-		var past_era: bool = state.year > int(q.get("end_year", 2026))
+		var past_era: bool = closing or state.year > int(q.get("end_year", 2026))
 		if bool(st_q["main_done"]) and not was_done:
 			rec["main_done"] = true
 			rec["done_date"] = state.date_string()
@@ -387,7 +388,6 @@ static func all_eras_report(state: GameState, data: DataLoader) -> Array:
 	for raw_q in data.era_quests:
 		var q: Dictionary = raw_q as Dictionary
 		var st_q: Dictionary = evaluate_era_status(state, data, q)
-		st_q["skipped_by_scenario"] = state.start_year > int(q.get("end_year", 2026))
 		st_q["is_current_era"] = state.year >= int(q.get("start_year", 1984)) and state.year <= int(q.get("end_year", 2026))
 		out.append(st_q)
 	return out

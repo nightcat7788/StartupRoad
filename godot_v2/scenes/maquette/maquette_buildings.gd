@@ -1,8 +1,11 @@
 extends "res://scenes/maquette/maquette_terrain.gd"
 
 # 3D 城市沙盘 48 街区建筑演进、16 块高亮待拍空地、生态创客公园与地标铭牌层
-var _roof_ad_labels3d: Array[Label3D] = []
-var _labels2d_active: bool = false
+# 可点的真实灯箱表面。只在重建建筑时更新，跟随筛选组控制可见性。
+var _ad_surfaces: Array[Dictionary] = []
+var _anchor_cache: Dictionary = {}
+var _sv_mat_cache: Dictionary = {}
+var _sign_font: Font
 
 func _compute_launch_hype_summary() -> Dictionary:
 	if state == null:
@@ -62,12 +65,15 @@ func _compute_build_signature() -> String:
 	var ad_sig: String = String(MarketSim.active_ad_summary(state).get("sig", "ad0"))
 	var lh_sig: String = String(_compute_launch_hype_summary().get("sig", "lh0"))
 	var macro_code: String = String(EstateSim.macro_cycle_info(state.year, state.month).get("code", "steady"))
+	var wd_sig: String = ",".join(state.wonders_built)
 	var parts: PackedStringArray = PackedStringArray([
+		active_city,
 		str(state.year),
 		macro_code,
 		str(state.office_tier),
+		"fy%d" % state.factory_yield_level,
 		state.company_name,
-		_active_filter,
+		wd_sig,
 		ad_sig,
 		lh_sig,
 	])
@@ -77,11 +83,15 @@ func _compute_build_signature() -> String:
 			int(s.get("landmark_id", -1)), String(s.get("mode", "")), String(s.get("role", "")),
 			int(s.get("level", 1)), int(s.get("build_months_left", 0)), t_arr.size()
 		])
+		parts.append("%d:%s" % [int(s.get("build_months_total", 0)), String(s.get("target_role", ""))])
+		for tenant in t_arr:
+			parts.append(String(tenant.get("name", "")).left(5))
 	var rkeys: Array = state.rival_sites.keys()
 	rkeys.sort()
 	for rk in rkeys:
 		var rinfo: Dictionary = state.rival_sites.get(rk, {}) as Dictionary
-		parts.append("rv:%s:%s" % [String(rk), String(rinfo.get("rival_name", ""))])
+		var co_cnt: int = (rinfo.get("co_tenants", []) as Array).size() if (rinfo.get("co_tenants", []) is Array) else 0
+		parts.append("rv:%s:%s:%d" % [String(rk), String(rinfo.get("rival_name", "")), co_cnt])
 	return "|".join(parts)
 
 func _owned_pl_trim_material() -> Material:
@@ -94,17 +104,77 @@ func refresh_operating_trims() -> void:
 		return
 	var mat: Material = _owned_pl_trim_material()
 	for mi in _pl_trim_meshes:
-		if is_instance_valid(mi) and mi.material_override != mat:
+		if is_instance_valid(mi) and mi.material_override != _mat_ghost_clay and mi.material_override != mat:
 			mi.material_override = mat
 
 
-func set_2d_labels_active(active: bool) -> void:
-	if _labels2d_active == active:
+# 每栋建筑只创建一次，切换时仅更新发生变化的组。地标命中盒和投影锚点保持不变。
+var _launch_masks: Array[int] = []
+var _all_launch_centers: Array[Vector3] = []
+
+
+func _index_filter_nodes(node: Node, group: FilterGroup) -> void:
+	if node is Label3D:
+		group.decorations.append(node)
+	elif node is MeshInstance3D:
+		if node.get_meta("ghost_hide", false) or node.mesh == _mesh_launch_beam_cone:
+			group.decorations.append(node)
+		else:
+			group.register_mesh(node)
+	for child in node.get_children():
+		_index_filter_nodes(child, group)
+
+
+func _index_added_nodes(start_child: int, start_label: int) -> void:
+	var group := _filter_group(_batch_mask)
+	for i in range(start_child, _buildings_root.get_child_count()):
+		_index_filter_nodes(_buildings_root.get_child(i), group)
+	for i in range(start_label, _map_label_anchors.size()):
+		if _map_label_anchors[i].kind != "landmark":
+			_map_label_anchors[i]["filter_mask"] = _batch_mask
+
+
+func _apply_filter() -> void:
+	_anchor_cache.clear()
+	var bit := int(FILTER_BITS.get(_active_filter, 0))
+	_full_batch_root.visible = bit == 0
+	for mask in _filter_groups:
+		var group: FilterGroup = _filter_groups[mask]
+		var matched := (int(mask) & bit) != 0
+		group.solid.visible = matched
+		group.ghost.visible = bit != 0 and not matched
+		group.set_dimmed(group.ghost.visible, _mat_ghost_clay)
+	_launch_mall_centers.clear()
+	for i in _launch_masks.size():
+		if bit == 0 or (_launch_masks[i] & bit) != 0:
+			_launch_mall_centers.append(_all_launch_centers[i])
+	_refresh_launch_crowd_layout()
+	refresh_operating_trims()
+
+
+func _switch_filter_layer(fkey: String) -> void:
+	_active_filter = fkey
+	if _buildings_root == null or state == null or data == null:
 		return
-	_labels2d_active = active
-	for lbl in _roof_ad_labels3d:
-		if is_instance_valid(lbl):
-			lbl.visible = not active
+	if _compute_build_signature() != _last_build_sig:
+		rebuild_buildings_if_needed(true)
+	else:
+		_apply_filter()
+
+
+func _apply_city_swap(city_id: String) -> void:
+	var next_c: String = "sv" if city_id == "sv" else "zgc"
+	if active_city == next_c and not _last_build_sig.is_empty():
+		return
+	var prev_night: float = maxf(0.0, _last_night_val)
+	active_city = next_c
+	_sync_landmark_to_lot()
+	_selected_id = -1
+	_hovered_id = -1
+	_last_build_sig = ""
+	_last_night_val = -1.0
+	rebuild_buildings_if_needed(true)
+	apply_atmosphere(prev_night, 0.0)
 
 
 func rebuild_buildings_if_needed(force: bool = false) -> void:
@@ -115,12 +185,19 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		refresh_operating_trims()
 		return
 	_last_build_sig = sig
+	_build_layer()
 
+
+func _build_layer() -> void:
+	_anchor_cache.clear()
+	_filter_groups.clear()
+	_launch_masks.clear()
+	_all_launch_centers.clear()
 	_ferris_rotor = null
 	_launch_spotlights.clear()
 	_launch_balloons.clear()
 	_pl_trim_meshes.clear()
-	_roof_ad_labels3d.clear()
+	_ad_surfaces.clear()
 	_launch_mall_centers.clear()
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for ch in _buildings_root.get_children():
@@ -134,13 +211,14 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			if is_headless:
 				_detach_meshes_recursive(chb)
 			chb.free()
+	_canopy_instances = _canopy_instances.filter(is_instance_valid)
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
 	_ad_summary = MarketSim.active_ad_summary(state)
 	_launch_summary = _compute_launch_hype_summary()
 
 	var lm_by_id: Dictionary = {}
-	for lm in data.landmarks:
+	for lm in data.landmarks_for_city(active_city):
 		lm_by_id[int(lm["id"])] = lm
 
 	var owned_by_id: Dictionary = {}
@@ -156,19 +234,20 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			rival_by_id[rv_lid] = rnm
 
 	_batch_begin(_buildings_root, _batch_root)
-	for lot_i in range(LOT_TO_LANDMARK.size()):
-		var lid: int = LOT_TO_LANDMARK[lot_i]
+	var lot_map_cur: Array[int] = _active_lot_map()
+	for lot_i in range(lot_map_cur.size()):
+		var lid: int = lot_map_cur[lot_i]
 		var center: Vector3 = _lot_center(lot_i)
 		if lid == -2:
-			_batch_ghost = false
+			_batch_mask = ALWAYS_VISIBLE
 			_build_civic_plaza_lot(center)
 			continue
 		if lid == -3:
-			_batch_ghost = false
+			_batch_mask = ALWAYS_VISIBLE
 			_build_campus_playground_lot(center)
 			continue
 		if lid == -4:
-			_batch_ghost = false
+			_batch_mask = ALWAYS_VISIBLE
 			_build_eco_tech_park_lot(center, lot_i)
 			continue
 		var lm: Dictionary = lm_by_id.get(lid, {})
@@ -181,24 +260,33 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		var is_constructing: bool = is_owned and String(owned_site.get("mode", "")) == "constructing"
 		var is_vacant: bool = bool(lm.get("is_vacant_plot", false))
 		var rival_name: String = String(rival_by_id.get(lid, ""))
+		var rs_lot: Dictionary = state.rival_sites.get(str(lid), {}) as Dictionary
+		var rv_id_lot: int = int(rs_lot.get("rival_id", -1))
+		var is_nem_lot: bool = (not rival_name.is_empty()) and RivalAiSim.is_nemesis(state, rv_id_lot)
+		var nem_short_lot: String = ""
+		if is_nem_lot:
+			for rv_lk in state.rivals:
+				if int((rv_lk as Dictionary).get("id", -1)) == rv_id_lot:
+					nem_short_lot = String(RivalAiSim.nemesis_archetype(rv_lk as Dictionary).get("short", "宿敌"))
+					break
 		var tenant_names: PackedStringArray = PackedStringArray()
 		if is_owned:
 			var t_raw: Variant = owned_site.get("tenants", [])
 			if t_raw is Array:
 				for raw_tn in (t_raw as Array):
 					tenant_names.append(String((raw_tn as Dictionary).get("name", "")).left(5))
-		var dimmed: bool = false
-		if _active_filter == "own" and not is_owned:
-			dimmed = true
-		elif _active_filter == "vacant" and not (is_vacant and not is_owned):
-			dimmed = true
-		elif _active_filter == "rival" and rival_name.is_empty():
-			dimmed = true
-		elif _active_filter in ["store", "lab", "factory"]:
-			# V2.9 业态筛选（#31 D1）：只保留当前年代已开放且允许该业态的地标
-			if not is_open or not (EstateSim.allowed_roles_for_landmark(lm) as Array).has(_active_filter):
-				dimmed = true
-		_batch_ghost = dimmed if is_open else (_active_filter != "all")
+		_batch_mask = 0
+		if is_open:
+			if is_owned:
+				_batch_mask |= FILTER_BITS.own
+			elif is_vacant:
+				_batch_mask |= FILTER_BITS.vacant
+			if not rival_name.is_empty():
+				_batch_mask |= FILTER_BITS.rival
+			for role in EstateSim.allowed_roles_for_landmark(lm):
+				_batch_mask |= int(FILTER_BITS.get(role, 0))
+		var first_child := _buildings_root.get_child_count()
+		var first_label := _map_label_anchors.size()
 
 		var top_y: float = 16.0
 		_current_lot_meta = {
@@ -210,8 +298,10 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"level": int(owned_site.get("level", 1)),
 			"zone_type": String(lm.get("zone_type", "mixed")),
 			"zone_label": String(lm.get("zone_label", "")),
-			"buy_price": EstateSim.effective_buy_price(lm, state.year, state.month),
+			"buy_price": EstateSim.property_quote(state, lm, owned_site),
 			"rival_name": rival_name,
+			"is_nemesis": is_nem_lot,
+			"nemesis_short": nem_short_lot,
 			"is_owned": is_owned,
 			"is_hq": is_owned and String(owned_site.get("role", "")) == "hq",
 			"is_vacant": is_vacant,
@@ -222,21 +312,21 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"target_role": String(owned_site.get("target_role", "")),
 			"tenant_names": "、".join(tenant_names),
 			"open": is_open,
-			"dimmed": dimmed,
 		}
 		if not is_open:
 			if is_vacant:
 				# 未来年代即将挂牌的储备地块：平整围栏生态储备绿地（不伪装成已建高楼）
-				top_y = _build_future_reserve_lot(center, lot_i, _active_filter != "all")
+				top_y = _build_future_reserve_lot(center, lot_i)
 			else:
 				# 未竣工地标在早期年代呈现千人小镇式暖石灰多翼退台社区组团（干净石膏墙 + 真 3D 深窗洞与阳台）
-				top_y = _build_terraced_community_lot(center, lot_i, _active_filter != "all")
+				top_y = _build_terraced_community_lot(center, lot_i)
 		elif is_constructing:
-			top_y = _build_constructing_lot(center, String(lm.get("name", "")), lm, owned_site, lot_i, dimmed)
+			top_y = _build_constructing_lot(center, String(lm.get("name", "")), lm, owned_site, lot_i)
 		elif (is_vacant and not is_owned) or is_land_only:
-			top_y = _build_vacant_reserve_lot(center, String(lm.get("name", "")), lot_i, dimmed, is_land_only)
+			top_y = _build_vacant_reserve_lot(center, String(lm.get("name", "")), lot_i, is_land_only, String(lm.get("zone_type", "mixed")))
 		else:
-			top_y = _build_landmark_architecture(center, lm, owned_site, rival_name, lot_i, dimmed)
+			top_y = _build_landmark_architecture(center, lm, owned_site, rival_name, lot_i)
+		_index_added_nodes(first_child, first_label)
 		_current_lot_meta = {}
 
 		var aabb: AABB = AABB(
@@ -250,16 +340,29 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"open": is_open,
 		}
 
+	_batch_mask = FILTER_BITS.own
+	var ad_start := _buildings_root.get_child_count()
+	var anchor_start := _map_label_anchors.size()
 	_build_city_ad_displays(_ad_summary)
-	_build_zgc_metro_hubs()
+	_index_added_nodes(ad_start, anchor_start)
+	_batch_mask = ALWAYS_VISIBLE
+	if active_city != "sv":
+		_build_island_era_barricades()
+	_build_wonder_beacons()
+	_batch_mask = 0
+	anchor_start = _map_label_anchors.size()
+	if active_city != "sv":
+		_build_zgc_metro_hubs()
+	_index_added_nodes(_buildings_root.get_child_count(), anchor_start)
 	_batch_end()
-	_refresh_launch_crowd_layout()
+	_sync_canopy_detail(_near_detail)
+	_apply_filter()
 	_apply_atmosphere_era()
 	_update_ring_transform(_highlight_ring, _selected_id, 0.86)
 	_update_ring_transform(_hover_ring, _hovered_id, 0.80)
 	_update_event_rings(_event_ids)
 
-func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: Dictionary, rival_name: String, lot_i: int, dimmed: bool) -> float:
+func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: Dictionary, rival_name: String, lot_i: int) -> float:
 	var ctx: LandmarkBuildContext = LandmarkBuildContext.new()
 	ctx.root_n = Node3D.new()
 	ctx.root_n.position = center
@@ -273,7 +376,10 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	ctx.is_hq = (ctx.role == "hq")
 	if ctx.is_hq:
 		ctx.floors = maxi(ctx.floors, 14 + state.office_tier * 5)
-	ctx.h_main = clampf(float(ctx.floors) * 3.15, 22.0, 92.0)
+	if active_city == "sv":
+		ctx.h_main = MaquetteSvParams.sv_height_for_landmark(lm)
+	else:
+		ctx.h_main = clampf(float(ctx.floors) * 3.15, 22.0, 92.0)
 	ctx.sign_name = String(lm.get("name", ""))
 	if ctx.is_hq and state != null:
 		ctx.sign_name = state.company_name
@@ -284,28 +390,26 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	ctx.rival_name = rival_name
 	ctx.lot_i = lot_i
 	ctx.site_level = int(owned_site.get("level", 1)) if ctx.is_owned else 1
-	ctx.dimmed = dimmed
 
 	# 街区石材基座垫层 + 活沙盘经营健康光环（自有楼按上月盈亏热替换绿/金/红边，竞品楼显酒红地盘标识）
 	_add_box(ctx.root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
-	if not ctx.dimmed:
-		var trim_mat: Material = null
+	var trim_mat: Material = null
+	if ctx.is_owned:
+		trim_mat = _owned_pl_trim_material()
+	elif not ctx.rival_name.is_empty():
+		trim_mat = _mat_rival_red
+	if trim_mat != null:
+		var tw_l: float = LOT_W - 1.6
+		var td_l: float = LOT_D - 1.6
+		var trim_boxes: Array[MeshInstance3D] = [
+			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, td_l * 0.5), trim_mat),
+			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, -td_l * 0.5), trim_mat),
+			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(tw_l * 0.5, 0.78, 0.0), trim_mat),
+			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(-tw_l * 0.5, 0.78, 0.0), trim_mat),
+		]
 		if ctx.is_owned:
-			trim_mat = _owned_pl_trim_material()
-		elif not ctx.rival_name.is_empty():
-			trim_mat = _mat_rival_red
-		if trim_mat != null:
-			var tw_l: float = LOT_W - 1.6
-			var td_l: float = LOT_D - 1.6
-			var trim_boxes: Array[MeshInstance3D] = [
-				_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, td_l * 0.5), trim_mat),
-				_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, -td_l * 0.5), trim_mat),
-				_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(tw_l * 0.5, 0.78, 0.0), trim_mat),
-				_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(-tw_l * 0.5, 0.78, 0.0), trim_mat),
-			]
-			if ctx.is_owned:
-				for tb_mi in trim_boxes:
-					_pl_trim_meshes.append(tb_mi)
+			for tb_mi in trim_boxes:
+				_pl_trim_meshes.append(tb_mi)
 
 	var glb_arch_id: String = _resolve_building_archetype(ctx)
 	if _try_mount_glb_building(ctx, glb_arch_id, ctx.h_main):
@@ -318,26 +422,34 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_build_landmark_office_architecture(ctx)
 	elif ctx.lid in [2, 13, 25] or (ctx.is_custom_dev and ctx.role == "factory"):
 		_build_landmark_factory_architecture(ctx)
+	elif ctx.role == "factory":
+		_build_landmark_factory_architecture(ctx)
 	elif ctx.role == "store" or ctx.zt == "mall":
 		_build_custom_store_architecture(ctx)
 	elif ctx.role == "lab" or ctx.zt == "rd_office":
 		_build_custom_lab_architecture(ctx)
 	else:
 		_build_custom_office_architecture(ctx)
+	if active_city == "sv" and data != null:
+		var sv_meta_o: Dictionary = data.sv_landmark_meta.get(str(ctx.lid), {}) as Dictionary
+		MaquetteSvParams.build_sv_signature_overlay(ctx.root_n, lm, String(sv_meta_o.get("facade_key", "")), ctx.top_h, _sv_mat_cache)
 
-	if ctx.dimmed:
-		_apply_ghost_clay_to_subtree(ctx.root_n)
 	if ctx.is_owned and not bool(_current_lot_meta.get("is_land_only", false)) and bool(_ad_summary.get("has_rooftop_and_canal", false)):
 		if ctx.is_hq or ctx.role == "store":
-			_add_rooftop_ad_billboard(ctx.root_n, ctx.top_h, ctx.center, ctx.is_hq, ctx.dimmed)
-	if bool(_launch_summary.get("active", false)) and not ctx.dimmed:
+			_add_rooftop_ad_billboard(ctx.root_n, ctx.top_h, ctx.center, ctx.is_hq, ctx.lid)
+	if bool(_launch_summary.get("active", false)):
 		var l_malls: Array = _launch_summary.get("mall_ids", [])
 		if l_malls.has(ctx.lid):
-			_launch_mall_centers.append(ctx.center)
+			_launch_masks.append(_batch_mask)
+			_all_launch_centers.append(ctx.center)
 			_add_mall_launch_celebration(ctx.root_n, ctx.center, ctx.top_h, String(_launch_summary.get("product_name", "新品首发")))
 	return ctx.top_h
 
 func _resolve_building_archetype(ctx: LandmarkBuildContext) -> String:
+	if active_city == "sv" and data != null:
+		var sv_lm: Dictionary = data.landmarks_by_id.get(ctx.lid, {}) as Dictionary
+		var sv_meta: Dictionary = data.sv_landmark_meta.get(str(ctx.lid), {}) as Dictionary
+		return MaquetteSvParams.resolve_sv_archetype(sv_lm, String(sv_meta.get("facade_key", "")))
 	if ctx.lid == 0:
 		return "mall_curved_led"
 	if ctx.lid == 1:
@@ -387,7 +499,7 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 			_tbs(ctx.root_n, Vector3(0.85, 3.2, 22.0), Vector3(screen_x - screen_dir_x * 0.10, mall_base + 5.6, -4.0), _mat_mall_roof, true)
 			_tbs(ctx.root_n, Vector3(0.96, 0.24, 22.4), Vector3(screen_x - screen_dir_x * 0.06, mall_base + 7.25, -4.0), _mat_trim_bronze, false)
 			_tbs(ctx.root_n, Vector3(0.96, 0.24, 22.4), Vector3(screen_x - screen_dir_x * 0.06, mall_base + 3.95, -4.0), _mat_trim_bronze, false)
-			if mall_ad_active and not ctx.dimmed:
+			if mall_ad_active:
 				# 1984 电子城升级高耸屋檐品牌巨幕（宽 25u 高 8.6u + 鎏金发光框 + 清晰 3D 品牌大字 + 双束升空金光柱）
 				var scr_y84: float = mall_base + 11.4
 				_tbs(ctx.root_n, Vector3(1.10, 9.4, 26.2), Vector3(screen_x - screen_dir_x * 0.08, scr_y84, -2.5), _mat_dark_iron, false)
@@ -402,7 +514,7 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 				scr_m84.material_override = _make_ad_campaign_material()
 				scr_m84.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				ctx.root_n.add_child(scr_m84)
-				_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.92, scr_y84 + 0.3, -2.5), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 42, 0.068, true)
+				_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.92, scr_y84 + 0.3, -2.5), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), scr_q84.size, ctx.lid)
 				_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.2, -2.5), 8.5, 0.85, true)
 				_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.2, -2.5), "mall")
 			var mall_roof_84: float = mall_base + mall_h
@@ -450,10 +562,10 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 		scr_mi.material_override = _make_ad_campaign_material() if mall_ad_active else (_mat_curved_led if _era_year() >= 2003 else _mat_mall_screen)
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ctx.root_n.add_child(scr_mi)
-		if mall_ad_active and not ctx.dimmed:
+		if mall_ad_active:
 			_tbs(ctx.root_n, Vector3(1.25, 0.62, 22.0), Vector3(screen_x, mall_base + 13.5, -7.2), _mat_led_gold, false)
 			_tbs(ctx.root_n, Vector3(1.25, 0.50, 22.0), Vector3(screen_x, mall_base + 4.1, -7.2), _mat_led_gold, false)
-			_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.82, mall_base + 8.8, -7.2), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 40, 0.062, true)
+			_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.82, mall_base + 8.8, -7.2), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), scr_q.size, ctx.lid)
 			_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.0, -7.2), 7.5, 0.85, true)
 			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.0, -7.2), "mall")
 		# 二层退台空中玻璃中庭冠舱 + 露台绿植
@@ -1125,10 +1237,12 @@ func _build_landmark_factory_architecture(ctx: LandmarkBuildContext) -> void:
 		_cyl(ctx.root_n, 1.88, 1.4, Vector3(17.8, 16.5, 9.6), _mat_rival_red, false)
 		_tbs(ctx.root_n, Vector3(0.62, 0.62, 0.62), Vector3(17.8, 22.1, 9.6), _mat_beacon_red, false)
 		_scatter_lot_trees(ctx.root_n, [Vector3(-21.0, 0.72, 22.0), Vector3(21.0, 0.72, 23.0)])
+		if ctx.is_owned and ctx.role == "factory" and state != null and state.factory_yield_level >= 2:
+			_add_factory_cleanroom_rooftop(ctx, state.factory_yield_level, true)
 		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(-5.0, 21.0, 10.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		ctx.top_h = 22.5
 
-	elif ctx.lid in [13, 25] or (ctx.is_custom_dev and ctx.role == "factory"):
+	elif ctx.lid in [13, 25] or (ctx.is_custom_dev and ctx.role == "factory") or ctx.role == "factory":
 		# ======================================================================
 		# 工厂 2：永丰精密制造园（全新现代洁净室芯片/精密制造园区：银白洁净主厂房 + 光伏顶棚 + 3联冷却塔 + 高架银色管廊 + 蓝玻中控楼）
 		# ======================================================================
@@ -1160,8 +1274,26 @@ func _build_landmark_factory_architecture(ctx: LandmarkBuildContext) -> void:
 		_sph(ctx.root_n, 4.4, Vector3(-14.5, 6.8, 15.5), _mat_sign_panel)
 		_cyl(ctx.root_n, 4.6, 0.32, Vector3(-14.5, 6.8, 15.5), _mat_dark_iron, false)
 		_scatter_lot_trees(ctx.root_n, [Vector3(-21.0, 0.72, 22.0), Vector3(21.0, 0.72, 23.0)])
+		if ctx.is_owned and ctx.role == "factory" and state != null and state.factory_yield_level >= 2:
+			_add_factory_cleanroom_rooftop(ctx, state.factory_yield_level, false)
 		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, 19.5, -5.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		ctx.top_h = 19.8
+
+
+func _add_factory_cleanroom_rooftop(ctx: LandmarkBuildContext, yield_lv: int, sawtooth_hall: bool) -> void:
+	# Lv2+ 洁净室屋顶百叶与蓝银质检天窗（严格复用既有 _unit_box_mesh 与 _mat_solar / _mat_trim_blue 批处理，零新增 MultiMesh 批次）
+	var base_pos: Vector3 = Vector3(0.0, 14.35, -8.0) if sawtooth_hall else Vector3(6.0, 12.35, 16.0)
+	var span_w: float = 18.0 if sawtooth_hall else 16.0
+	var span_d: float = 6.2 if sawtooth_hall else 7.4
+	_tbs(ctx.root_n, Vector3(span_w, 0.42, span_d), base_pos + Vector3(0.0, 0.21, 0.0), _mat_metal_bright, true)
+	_tbs(ctx.root_n, Vector3(span_w - 1.6, 1.35, span_d - 1.4), base_pos + Vector3(0.0, 1.05, 0.0), _mat_skylight_glass, true)
+	_tbs(ctx.root_n, Vector3(span_w + 0.5, 0.28, span_d + 0.5), base_pos + Vector3(0.0, 1.82, 0.0), _mat_trim_blue, true)
+	for li in range(-2, 3):
+		var lx: float = float(li) * (span_w * 0.17)
+		_tbs(ctx.root_n, Vector3(1.6, 0.20, span_d - 1.6), base_pos + Vector3(lx, 2.15, 0.0), _mat_solar, false, Vector3(0.0, 0.0, 0.24))
+		_tbs(ctx.root_n, Vector3(0.28, 0.48, span_d + 0.2), base_pos + Vector3(lx, 2.02, 0.0), _mat_trim_blue, false)
+	if yield_lv >= 3:
+		_tbs(ctx.root_n, Vector3(span_w + 0.7, 0.20, span_d + 0.7), base_pos + Vector3(0.0, 1.98, 0.0), _mat_canal_rim, false)
 
 func _build_landmark_office_architecture(ctx: LandmarkBuildContext) -> void:
 	if ctx.lid == 5:
@@ -1566,7 +1698,7 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 		sp_pivot.set_meta("side", -1.0 if sbi == 0 else 1.0)
 		var cone_mi: MeshInstance3D = MeshInstance3D.new()
 		cone_mi.mesh = _mesh_launch_beam_cone
-		cone_mi.position = Vector3(0.0, 14.0, 0.0)
+		cone_mi.position = Vector3(0.0, _mesh_launch_beam_cone.height * 0.5, 0.0)
 		cone_mi.material_override = beam_mat
 		cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sp_pivot.add_child(cone_mi)
@@ -1575,7 +1707,7 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 	# 6. 首发盛典高优横幅铭牌（位于卖场前广场上方）
 	_map_label_anchors.append({
 		"kind": "ad_banner",
-		"id": -200 - _launch_mall_centers.size(),
+		"id": -200 - _all_launch_centers.size(),
 		"tag": "新品首发",
 		"title": "%s · 卖场首发盛典" % prod_name.left(12),
 		"sub": "人流暴涨 · 新品热销中",
@@ -1583,14 +1715,74 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 		"priority": 3,
 	})
 
-func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: float, font_sz: int = 38, px_sz: float = 0.065, is_roof_sign: bool = false) -> void:
+func pick_landmark_at(local_pos: Vector2, include_ads: bool = false) -> int:
+	if camera == null:
+		return -1
+	var ro: Vector3 = camera.project_ray_origin(local_pos)
+	var rd: Vector3 = camera.project_ray_normal(local_pos)
+	var best_id: int = -1
+	var best_t: float = 1e12
+	for lid_v in _landmark_boxes.keys():
+		var lid: int = int(lid_v)
+		var info: Dictionary = _landmark_boxes[lid]
+		if not bool(info.get("open", false)):
+			continue
+		var aabb: AABB = info["aabb"]
+		if aabb.has_point(ro):
+			continue
+		var hit: Variant = aabb.intersects_ray(ro, rd)
+		if hit != null:
+			var t: float = ro.distance_to(hit as Vector3)
+			if t < best_t:
+				best_t = t
+				best_id = lid
+	if include_ads:
+		# 只检测面向相机的实际招牌平面。建筑粗包围盒不能挡住自家墙上的广告。
+		for surface in _ad_surfaces:
+			var face: Label3D = surface.face
+			if not face.is_visible_in_tree():
+				continue
+			var normal := face.global_basis.z.normalized()
+			var denom := normal.dot(rd)
+			if denom >= -0.001:
+				continue
+			var depth := normal.dot(face.global_position - ro) / denom
+			if depth <= 0.0 or (depth > best_t and best_id != surface.owner):
+				continue
+			var hit_local := face.to_local(ro + rd * depth)
+			var half_size: Vector2 = surface.half
+			if absf(hit_local.x) <= half_size.x and absf(hit_local.y) <= half_size.y:
+				return -100
+	return best_id
+
+
+# 实景招牌共用独立字形缓存，远景缩小时用多级纹理，不改变 HUD 字体的采样。
+func _get_sign_font() -> Font:
+	if _sign_font == null:
+		_sign_font = ThemeFactory.get_bold_font()
+		if _sign_font is FontVariation and _sign_font.base_font is FontFile:
+			var source: FontFile = _sign_font.base_font
+			var atlas := FontFile.new()
+			atlas.data = source.data
+			atlas.generate_mipmaps = true
+			atlas.oversampling = 1.0
+			var variation := FontVariation.new()
+			variation.base_font = atlas
+			variation.variation_opentype = _sign_font.variation_opentype
+			_sign_font = variation
+	return _sign_font
+
+
+func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: float, face_size: Vector2, owner_id: int = -1) -> void:
 	if txt.is_empty():
 		return
 	var lbl: Label3D = Label3D.new()
 	lbl.text = txt
-	lbl.font = ThemeFactory.get_bold_font()
-	lbl.font_size = font_sz
-	lbl.pixel_size = px_sz
+	lbl.font = _get_sign_font()
+	lbl.font_size = 48
+	lbl.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var ink_width := lbl.font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.font_size).x
+	lbl.pixel_size = minf(face_size.y * 0.76 / lbl.font_size, face_size.x * 0.92 / maxf(ink_width, 1.0))
 	lbl.modulate = ThemeFactory.COL_BRAND_CREAM_TEXT
 	lbl.outline_size = 5
 	lbl.outline_modulate = ThemeFactory.COL_DARK_CARD
@@ -1602,9 +1794,7 @@ func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: floa
 	lbl.rotation.y = rot_y
 	lbl.render_priority = 3
 	lbl.set_meta("no_batch", true)
-	if is_roof_sign:
-		lbl.visible = not _labels2d_active
-		_roof_ad_labels3d.append(lbl)
+	_ad_surfaces.append({"face": lbl, "half": face_size * 0.5, "owner": owner_id})
 	parent.add_child(lbl)
 
 
@@ -1623,14 +1813,14 @@ func _add_ad_spotlight_pair(parent: Node3D, base_pos: Vector3, spread: float, be
 		sp_pivot.set_meta("no_batch", true)
 		var cone_mi: MeshInstance3D = MeshInstance3D.new()
 		cone_mi.mesh = _mesh_launch_beam_cone
-		cone_mi.position = Vector3(0.0, 14.0, 0.0)
+		cone_mi.position = Vector3(0.0, _mesh_launch_beam_cone.height * 0.5, 0.0)
 		cone_mi.material_override = _mat_launch_beam
 		cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sp_pivot.add_child(cone_mi)
 		parent.add_child(sp_pivot)
 
 
-func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, dimmed: bool) -> void:
+func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, owner_id: int) -> void:
 	# Opt1 精致建筑品牌冠名灯幕：低层建筑坐落屋顶；高层塔楼（top_h > 44）落位前侧裙房露台，杜绝悬在天线尖端撞顶部 HUD
 	var is_tall_tower: bool = is_hq and top_h > 44.0
 	var bw: float = 13.8 if is_tall_tower else (16.4 if is_hq else 13.0)
@@ -1651,14 +1841,11 @@ func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3
 	_tbs(holder, Vector3(bw + 0.72, 0.22, 0.72), Vector3(0.0, -0.14, 0.0), frame_mat, false)
 	_tbs(holder, Vector3(bw - 0.16, bh - 0.20, 0.14), Vector3(0.0, bh * 0.5, 0.34), ad_mat, false)
 	_tbs(holder, Vector3(bw - 0.16, bh - 0.20, 0.14), Vector3(0.0, bh * 0.5, -0.34), ad_mat, false)
-	if not dimmed:
-		var sign_t: String = state.company_name.left(6) if (state != null and is_hq) else _ad_brand_short_text().left(6)
-		var fsz: int = 34 if is_hq else 28
-		var px: float = 0.054 if is_hq else 0.046
-		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, 0.72), 0.0, fsz, px, true)
-		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, -0.72), PI, fsz, px, true)
+	var sign_t: String = _ad_brand_short_text()
+	_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, 0.72), 0.0, Vector2(bw, bh), owner_id)
+	_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, -0.72), PI, Vector2(bw, bh), owner_id)
 	# 仅当电子城巨幕未接管（即 1 档广宣）时在灯幕上方适中高度挂出主广告横幅铭牌（远离顶部 HUD）
-	if is_hq and not dimmed and not bool(_ad_summary.get("has_mall_screen_and_arch", false)):
+	if is_hq and not bool(_ad_summary.get("has_mall_screen_and_arch", false)):
 		_register_ad_banner_anchor(lot_center + board_pos + Vector3(0.0, bh + 3.0, 0.0), "hq")
 
 func _build_city_ad_displays(ad_info: Dictionary) -> void:
@@ -1667,8 +1854,6 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 	var has_mall: bool = bool(ad_info.get("has_mall_screen_and_arch", false))
 	if not has_rooftop:
 		return
-	var prev_ghost: bool = _batch_ghost
-	_batch_ghost = (_active_filter != "all" and _active_filter != "own")
 	var ad_mat: Material = _make_ad_campaign_material()
 	var frame_mat: Material = _mat_led_gold
 	var brand_t: String = _ad_brand_short_text()
@@ -1692,10 +1877,9 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 		_tbs(pole_h, Vector3(9.1, 0.20, 0.72), Vector3(0.0, 5.14, 0.0), frame_mat, false)
 		_tbs(pole_h, Vector3(8.3, 3.55, 0.14), Vector3(0.0, 7.2, 0.34), ad_mat, false)
 		_tbs(pole_h, Vector3(8.3, 3.55, 0.14), Vector3(0.0, 7.2, -0.34), ad_mat, false)
-		if not _batch_ghost:
-			var kiosk_t: String = state.company_name.left(4) if (state != null and not state.company_name.is_empty()) else brand_t.left(4)
-			_add_ad_sign_label3d(pole_h, kiosk_t, Vector3(0.0, 7.24, 0.66), 0.0, 24, 0.042)
-			_add_ad_sign_label3d(pole_h, kiosk_t, Vector3(0.0, 7.24, -0.66), PI, 24, 0.042)
+		var kiosk_t: String = state.company_name.left(4) if (state != null and not state.company_name.is_empty()) else brand_t.left(4)
+		_add_ad_sign_label3d(pole_h, kiosk_t, Vector3(0.0, 7.24, 0.66), 0.0, Vector2(8.3, 3.55))
+		_add_ad_sign_label3d(pole_h, kiosk_t, Vector3(0.0, 7.24, -0.66), PI, Vector2(8.3, 3.55))
 	if has_mall:
 		# 运河中轴轻盈现代品牌空中光廊（纤细双墩 + 3.4u 窄幅蓝金 LED 丝带，优雅通透）
 		var arch_z: float = -58.0
@@ -1709,19 +1893,15 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 		_tbs(_buildings_root, Vector3(span_x * 2.0 + 1.8, 0.24, 0.92), Vector3(0.0, 10.68, arch_z), _mat_led_gold, false)
 		_tbs(_buildings_root, Vector3(span_x * 2.0 - 0.6, 3.1, 0.16), Vector3(0.0, 12.6, arch_z + 0.42), ad_mat, false)
 		_tbs(_buildings_root, Vector3(span_x * 2.0 - 0.6, 3.1, 0.16), Vector3(0.0, 12.6, arch_z - 0.42), ad_mat, false)
-		if not _batch_ghost:
-			_add_ad_sign_label3d(_buildings_root, brand_t, Vector3(0.0, 12.65, arch_z + 0.78), 0.0, 38, 0.064)
-			_add_ad_sign_label3d(_buildings_root, brand_t, Vector3(0.0, 12.65, arch_z - 0.78), PI, 38, 0.064)
+		_add_ad_sign_label3d(_buildings_root, brand_t, Vector3(0.0, 12.65, arch_z + 0.78), 0.0, Vector2(span_x * 2.0 - 0.6, 3.1))
+		_add_ad_sign_label3d(_buildings_root, brand_t, Vector3(0.0, 12.65, arch_z - 0.78), PI, Vector2(span_x * 2.0 - 0.6, 3.1))
 		# 3 档公司全城飞艇霸屏且同时有单品广宣时，跨河光廊额外挂出产品热推副横幅
-		if int(ad_info.get("company_ad_tier", 0)) >= 3 and int(ad_info.get("active_count", 0)) > 0 and not _batch_ghost:
+		if int(ad_info.get("company_ad_tier", 0)) >= 3 and int(ad_info.get("active_count", 0)) > 0:
 			_register_ad_banner_anchor(Vector3(0.0, 18.8, arch_z), "arch")
-	_batch_ghost = prev_ghost
 
 func _build_zgc_metro_hubs() -> void:
 	# 北京海淀「中关村站 / 知春路站」现代玻璃拱棚交通枢纽（2009年地铁4号线开通起升级发光玻璃地铁站，此前为海淀公交快速站台）
 	var metro_open: bool = _era_year() >= 2009
-	var prev_ghost: bool = _batch_ghost
-	_batch_ghost = (_active_filter != "all")
 	var hubs: Array = [
 		{"pos": Vector3(-29.8, 0.22, -100.0), "name": "中关村地铁站", "sub": "4号线 · 科创枢纽"},
 		{"pos": Vector3(29.8, 0.22, 54.0), "name": "知春路地铁站", "sub": "10号线 · 电子城口"},
@@ -1742,7 +1922,7 @@ func _build_zgc_metro_hubs() -> void:
 		_tbs(_buildings_root, Vector3(2.05, 1.55, 0.52), Vector3(sign_x, 8.55, sign_z), _mat_dark_iron, true)
 		_tbs(_buildings_root, Vector3(1.85, 1.28, 0.62), Vector3(sign_x, 8.55, sign_z), bar_m, false)
 		_tbs(_buildings_root, Vector3(2.15, 0.20, 0.60), Vector3(sign_x, 9.42, sign_z), bar_m, false)
-		if metro_open and hi == 0 and not _batch_ghost:
+		if metro_open and hi == 0:
 			_map_label_anchors.append({
 				"kind": "landmark_public",
 				"id": -16,
@@ -1752,7 +1932,6 @@ func _build_zgc_metro_hubs() -> void:
 				"mid_pos": Vector3(sign_x, 6.2, sign_z),
 				"priority": 1,
 			})
-	_batch_ghost = prev_ghost
 
 func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
 	if state == null:
@@ -1792,6 +1971,7 @@ func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
 		"kind": "ad_banner",
 		"id": -100,
 		"spot": spot,
+		"caption": (slogan if not slogan.is_empty() else state.company_name) if co_t > 0 and spot != "arch" else (feat_nm if not feat_nm.is_empty() else state.company_name),
 		"title": title_txt,
 		"tag": tag_s,
 		"sub": sub_s,
@@ -1800,17 +1980,7 @@ func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
 		"priority": 4 if spot != "arch" else 3,
 	})
 
-func _apply_ghost_clay_to_subtree(node: Node) -> void:
-	for ch in node.get_children():
-		if ch is MeshInstance3D:
-			var mi: MeshInstance3D = ch as MeshInstance3D
-			if mi.has_meta("ghost_hide") and bool(mi.get_meta("ghost_hide")):
-				mi.visible = false
-			else:
-				mi.material_override = _mat_ghost_clay
-		_apply_ghost_clay_to_subtree(ch)
-
-func _build_terraced_community_lot(center: Vector3, lot_i: int, dimmed: bool) -> float:
+func _build_terraced_community_lot(center: Vector3, lot_i: int) -> float:
 	# 早期未开发高层地块：千人小镇式精修海淀住宅社区（多进退体量 + 石材勒脚 + 棋盘式 3D 凹凸阳台/窗框 + 外凸竖向楼梯间玻璃塔 + 庭院木椅灯柱 + 围墙牌坊门楼）
 	var root_n: Node3D = Node3D.new()
 	root_n.position = center
@@ -1974,35 +2144,114 @@ func _build_terraced_community_lot(center: Vector3, lot_i: int, dimmed: bool) ->
 			_add_roof_equipment_kit(root_n, Vector3(ux5, 0.0, 6.0), 0.7 + uh5 + 0.32, 2 if ux5 < 0.0 else 3, lot_i * 41 + int(absf(ux5)))
 		_scatter_lot_trees(root_n, [Vector3(0.0, 0.8, 4.0), Vector3(-6.0, 0.8, 17.5), Vector3(6.0, 0.8, 17.5)])
 		res_h = 20.5
-	if dimmed:
-		_apply_ghost_clay_to_subtree(root_n)
 	return res_h
 
-func _build_future_reserve_lot(center: Vector3, lot_i: int, dimmed: bool) -> float:
-	# 未来年代待挂牌的市政土地储备绿地（清晰区分于已建成商办与当期可拍净地，无杂乱高楼占位）
+func _build_island_era_barricades() -> void:
+	# 未到开放年代的跨云海副岛桥头直接合批至 _batch_root（保持 _buildings_root 严格 48 街区节点、零额外 Draw Call）
+	if _batch_root == null:
+		return
+	var yr: int = _era_year()
+	var gates: Array[Dictionary] = [
+		{"open_year": 1992, "pos": Vector3(202.0, 0.25, -80.0), "ew": true},
+		{"open_year": 2000, "pos": Vector3(-96.0, 0.25, -264.0), "ew": false},
+		{"open_year": 2000, "pos": Vector3(96.0, 0.25, -264.0), "ew": false},
+		{"open_year": 2010, "pos": Vector3(-202.0, 0.25, 40.0), "ew": true},
+	]
+	for g in gates:
+		if yr >= int(g["open_year"]):
+			continue
+		var gp: Vector3 = g["pos"] as Vector3
+		var is_ew: bool = bool(g["ew"])
+		var rot_v: Vector3 = Vector3(0.0, PI * 0.5, 0.0) if is_ew else Vector3.ZERO
+		# 横向双层黑黄警戒栏杆 + 两侧门柱 + 警示灯球（清晰提示该新区尚未通车）
+		_tbs(_batch_root, Vector3(11.6, 0.42, 0.42), gp + Vector3(0.0, 1.55, 0.0), _mat_safety_yellow, false, rot_v)
+		_tbs(_batch_root, Vector3(11.6, 0.32, 0.36), gp + Vector3(0.0, 0.85, 0.0), _mat_dark_iron, false, rot_v)
+		for sx_g in [-5.4, 0.0, 5.4]:
+			var off_p: Vector3 = Vector3(0.0, 0.0, sx_g) if is_ew else Vector3(sx_g, 0.0, 0.0)
+			_tbs(_batch_root, Vector3(0.55, 2.2, 0.55), gp + off_p + Vector3(0.0, 1.1, 0.0), _mat_dark_iron, false)
+			_sph(_batch_root, 0.34, gp + off_p + Vector3(0.0, 2.42, 0.0), _mat_safety_yellow)
+
+
+func _build_wonder_beacons() -> void:
+	# P1 后期战略产业奇观 3D 天际线升阶：全部合批至 _batch_root，保持 _buildings_root 严格 48 街区节点零增加
+	if _batch_root == null or state == null or state.wonders_built.is_empty():
+		return
+	var target_lid: int = -1
+	for s_v in state.owned_sites:
+		var s: Dictionary = s_v as Dictionary
+		if String(s.get("mode", "")) == "constructing" or String(s.get("mode", "")) == "land_only":
+			continue
+		if target_lid < 0:
+			target_lid = int(s.get("landmark_id", -1))
+		if String(s.get("role", "")) == "hq":
+			target_lid = int(s.get("landmark_id", -1))
+			break
+	if target_lid < 0 or not _landmark_boxes.has(target_lid):
+		return
+	var info: Dictionary = _landmark_boxes[target_lid] as Dictionary
+	var aabb: AABB = info["aabb"] as AABB
+	var cx: float = aabb.position.x + aabb.size.x * 0.5
+	var cz: float = aabb.position.z + aabb.size.z * 0.5
+	var top_y: float = maxf(24.0, aabb.position.y + aabb.size.y - 3.0)
+	var base_pos: Vector3 = Vector3(cx, top_y, cz)
+	if state.wonders_built.has("chip_fab"):
+		# 国产先进芯片产线：四角外扩琥珀金晶圆光塔（避开主楼体遮挡）+ 地面金色护环
+		var c_off: float = 20.5
+		for ox in [-c_off, c_off]:
+			for oz in [-c_off, c_off]:
+				_cyl(_batch_root, 1.35, 18.0, Vector3(cx + ox, 9.5, cz + oz), _mat_trim_bronze, false)
+				_cyl(_batch_root, 1.65, 2.2, Vector3(cx + ox, 19.2, cz + oz), _mat_hq_gold, false)
+				_sph(_batch_root, 2.25, Vector3(cx + ox, 22.0, cz + oz), _mat_led_gold)
+		_tbs(_batch_root, Vector3(46.0, 1.2, 46.0), Vector3(cx, 1.4, cz), _mat_led_gold, false)
+	if state.wonders_built.has("ai_compute"):
+		# 超算大模型基地：贴合屋顶上方的明亮金玻算力光环（16 段远景醒目）+ 双侧数据尖塔
+		var ring_y: float = top_y + 3.6
+		for seg_i in range(16):
+			var ang: float = float(seg_i) * (TAU / 16.0)
+			var rx: float = cx + cos(ang) * 19.5
+			var rz: float = cz + sin(ang) * 19.5
+			_tbs(_batch_root, Vector3(8.2, 1.5, 1.7), Vector3(rx, ring_y, rz), _mat_skylight_glass, false, Vector3(0.0, -ang + PI * 0.5, 0.0))
+			_tbs(_batch_root, Vector3(7.9, 0.50, 2.0), Vector3(rx, ring_y + 0.95, rz), _mat_led_gold, false, Vector3(0.0, -ang + PI * 0.5, 0.0))
+		_cyl(_batch_root, 0.95, 16.0, Vector3(cx - 10.0, top_y + 6.5, cz), _mat_skylight_glass, false)
+		_cyl(_batch_root, 0.95, 16.0, Vector3(cx + 10.0, top_y + 6.5, cz), _mat_skylight_glass, false)
+		_sph(_batch_root, 1.5, Vector3(cx - 10.0, top_y + 15.2, cz), _mat_led_gold)
+		_sph(_batch_root, 1.5, Vector3(cx + 10.0, top_y + 15.2, cz), _mat_led_gold)
+	if state.wonders_built.has("global_hq"):
+		# 全球科创地标总部：紧凑阶梯鎏金冠顶 + 26 米地标尖塔 + 发光星冠灯球
+		_tbs(_batch_root, Vector3(22.0, 2.2, 22.0), base_pos + Vector3(0.0, 1.2, 0.0), _mat_hq_gold, false)
+		_tbs(_batch_root, Vector3(14.5, 2.2, 14.5), base_pos + Vector3(0.0, 4.4, 0.0), _mat_led_gold, false)
+		_cyl(_batch_root, 1.85, 11.0, base_pos + Vector3(0.0, 10.8, 0.0), _mat_hq_gold, false)
+		_cyl(_batch_root, 1.0, 16.0, base_pos + Vector3(0.0, 22.5, 0.0), _mat_led_gold, false)
+		_sph(_batch_root, 2.9, base_pos + Vector3(0.0, 31.8, 0.0), _mat_led_gold)
+
+
+func _build_future_reserve_lot(center: Vector3, lot_i: int) -> float:
+	# 未来年代待挂牌储备用地：低饱和冷灰平整规划地坪 + 四周低矮警示界桩 + 中央规划十字标，
+	# 视觉上与永久生态公园（茂密树冠绿地）及已开放亮金待拍净地彻底区分！
 	var root_n: Node3D = Node3D.new()
 	root_n.position = center
 	_buildings_root.add_child(root_n)
 	_add_box(root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
-	_tbs(root_n, Vector3(LOT_W - 7.0, 0.24, LOT_D - 7.0), Vector3(0.0, 0.84, 0.0), _mat_pitch_green, false)
-	# 低矮白色测绘界桩 + 简易绿地石板小径
-	var hw: float = LOT_W * 0.5 - 3.4
-	var hd: float = LOT_D * 0.5 - 3.4
+	_tbs(root_n, Vector3(LOT_W - 7.6, 0.22, LOT_D - 7.6), Vector3(0.0, 0.82, 0.0), _mat_stone_tower, false)
+	# 内部规划虚线方框（暗灰细框）+ 四角低矮警戒界桩
+	var hw: float = LOT_W * 0.5 - 4.2
+	var hd: float = LOT_D * 0.5 - 4.2
+	for sx_f in [-1.0, 1.0]:
+		_tbs(root_n, Vector3(0.32, 0.52, LOT_D - 9.0), Vector3(sx_f * hw, 1.02, 0.0), _mat_dark_iron, false)
+	for sz_f in [-1.0, 1.0]:
+		_tbs(root_n, Vector3(LOT_W - 9.0, 0.52, 0.32), Vector3(0.0, 1.02, sz_f * hd), _mat_dark_iron, false)
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
-			_tbs(root_n, Vector3(0.65, 1.4, 0.65), Vector3(sx * hw, 1.4, sz * hd), _mat_trim_light, false)
-	_tbs(root_n, Vector3(3.4, 0.28, LOT_D - 8.0), Vector3(0.0, 0.86, 0.0), _mat_trim_light, false)
-	var tree_off: float = 2.0 if (lot_i % 2 == 0) else -2.0
-	_scatter_lot_trees(root_n, [
-		Vector3(-16.0, 0.88, -20.0 + tree_off), Vector3(16.0, 0.88, -18.0),
-		Vector3(-15.0, 0.88, 19.0), Vector3(16.0, 0.88, 20.0 - tree_off),
-		Vector3(-17.0, 0.88, 0.0), Vector3(17.0, 0.88, 2.0),
-	])
-	if dimmed:
-		_apply_ghost_clay_to_subtree(root_n)
-	return 8.0
+			_tbs(root_n, Vector3(0.82, 1.75, 0.82), Vector3(sx * hw, 1.60, sz * hd), _mat_dark_iron, false)
+			_tbs(root_n, Vector3(0.88, 0.28, 0.88), Vector3(sx * hw, 2.55, sz * hd), _mat_safety_yellow, false)
+	# 中央简约规划定位十字（无公园树林，一眼识别为待开发规划储备地）
+	var cross_l: float = 13.0 if (lot_i % 2 == 0) else 15.0
+	_tbs(root_n, Vector3(cross_l, 0.08, 0.55), Vector3(0.0, 0.96, 0.0), _mat_trim_light, false)
+	_tbs(root_n, Vector3(0.55, 0.08, cross_l), Vector3(0.0, 0.96, 0.0), _mat_trim_light, false)
+	_cyl(root_n, 1.2, 0.14, Vector3(0.0, 0.98, 0.0), _mat_dark_iron, false)
+	return 6.0
 
-func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, dimmed: bool, is_land_only: bool = false) -> float:
+func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, is_land_only: bool = false, zone_type: String = "mixed") -> float:
 	# 真正一眼可辨的可拍购待建净地（vs 我方已拍囤地待开工私产工地）：
 	# 1. 平整夯实建设用地（沙赭压实土坪 + 建筑放线网格 + 四周低矮工地安全围挡与发光金边界标）
 	# 2. 临街双柱土地出让规划公示牌 + 测绘界桩旗 + 少量预制建材/活动板房（绝不伪装成已建高楼或停车场！）
@@ -2039,9 +2288,16 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 	_tbs(root_n, Vector3(0.24, 0.05, grid_d * 0.88), Vector3(0.0, 1.02, 0.0), _mat_road_mark, false)
 	_cyl(root_n, 1.5, 0.08, Vector3(0.0, 1.04, 0.0), _mat_hq_gold if is_land_only else _mat_safety_yellow, false)
 
-	# 3. 四周工地安全围挡（待拍：浅石白板+警示琥珀金顶梁；已拍囤地：深墨绿私产围墙+香槟金压顶）
+	# 3. 四周工地安全围挡（待拍：按规划业态着顶梁色——商业翠绿/科研蔚蓝/工业琥珀/商办鎏金；已拍囤地：深墨绿私产围墙+香槟金压顶）
+	var zone_accent: Material = _mat_hq_gold
+	if zone_type == "mall":
+		zone_accent = _mat_hoarding_emerald
+	elif zone_type == "rd_office":
+		zone_accent = _mat_trim_blue
+	elif zone_type == "factory":
+		zone_accent = _mat_safety_yellow
 	var fence_mat: Material = _mat_hoarding_emerald if is_land_only else _mat_trim_light
-	var cap_mat: Material = _mat_hq_gold if is_land_only else _mat_safety_yellow
+	var cap_mat: Material = _mat_hq_gold if is_land_only else zone_accent
 	var post_mat: Material = _mat_hq_gold if is_land_only else _mat_dark_iron
 	var f_h: float = 1.65 if is_land_only else 1.25
 	# 东西围挡
@@ -2100,7 +2356,7 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 		for pi_c in range(3):
 			_cyl(root_n, 0.62, 4.4, Vector3(-13.5 + float(pi_c) * 1.45, 1.55, -17.5), _mat_concrete, false, Vector3(PI * 0.5, 0.0, 0.0))
 		_cyl(root_n, 0.16, 8.2, Vector3(flag_x, 4.9, hd - 3.6), _mat_metal_bright, false)
-		_tbs(root_n, Vector3(3.0, 1.6, 0.14), Vector3(flag_x + flag_dir * 1.5, 7.9, hd - 3.6), _mat_safety_yellow, false)
+		_tbs(root_n, Vector3(3.0, 1.6, 0.14), Vector3(flag_x + flag_dir * 1.5, 7.9, hd - 3.6), zone_accent, false)
 
 	# 仅在围挡外四角种 4 棵整齐行道树，确保地块中央 100% 视野开阔无遮挡
 	_scatter_lot_trees(root_n, [
@@ -2110,11 +2366,9 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 
 	var sign_y: float = 13.5 if is_land_only else 7.6
 	_add_roof_sign(root_n, lot_name, Vector3(0.0, sign_y, 0.0), is_land_only, false, true)
-	if dimmed:
-		_apply_ghost_clay_to_subtree(root_n)
 	return 16.0 if is_land_only else 9.0
 
-func _build_constructing_lot(center: Vector3, lot_name: String, lm: Dictionary, site: Dictionary, _lot_i: int, dimmed: bool) -> float:
+func _build_constructing_lot(center: Vector3, lot_name: String, lm: Dictionary, site: Dictionary, _lot_i: int) -> float:
 	# 在建自建大楼专属 3D 工地：随工期逐月拔高的混凝土主体骨架 + 墨绿防尘脚手架 + 高耸黄黑工程塔吊 + 航空警示灯
 	var root_n: Node3D = Node3D.new()
 	root_n.position = center
@@ -2158,8 +2412,6 @@ func _build_constructing_lot(center: Vector3, lot_name: String, lm: Dictionary, 
 
 	var top_h: float = 1.0 + cr_h + 5.5
 	_add_roof_sign(root_n, lot_name, Vector3(0.0, cur_h + 5.5, -1.5), true, false, false)
-	if dimmed:
-		_apply_ghost_clay_to_subtree(root_n)
 	return top_h
 
 func _add_tower_crane_and_shed(root_n: Node3D, cr_x: float, cr_z: float, cr_h: float, heavy: bool, shed_pos: Vector3, shed_roof_mat: StandardMaterial3D) -> void:
@@ -2424,6 +2676,8 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 		"is_owned": is_owned,
 		"is_hq": is_hq,
 		"is_rival": is_rival,
+		"is_nemesis": bool(meta.get("is_nemesis", false)),
+		"nemesis_short": String(meta.get("nemesis_short", "")),
 		"is_vacant": is_vacant,
 		"is_land_only": bool(meta.get("is_land_only", false)),
 		"is_constructing": bool(meta.get("is_constructing", false)),

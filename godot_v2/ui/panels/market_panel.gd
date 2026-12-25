@@ -28,6 +28,7 @@ static func render(
 	var pulse_bar: PanelContainer = PanelContainer.new()
 	pulse_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 5))
 	body.add_child(pulse_bar)
+	pulse_bar.visible = active_tab not in [2, 3] or not MarketSourcingView.compact_layout(body)
 
 	var mhb: HBoxContainer = HBoxContainer.new()
 	mhb.add_theme_constant_override("separation", 8)
@@ -44,7 +45,7 @@ static func render(
 		int(slot_bd.get("cap", 36)),
 	]
 	var scale_lbl: Label = UiWidgets.make_label("%s · 柜位" % store_scale_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
-	scale_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+	scale_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	scale_lbl.tooltip_text = slot_tip
 	scale_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mhb.add_child(scale_lbl)
@@ -70,7 +71,7 @@ static func render(
 				b_txt += " +%d" % (pulse_tags.size() - max_inline)
 			var tag_pc: PanelContainer = UiWidgets.make_badge(b_txt, pt_i["bg"] as Color, pt_i["fg"] as Color)
 			tag_pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			tag_pc.mouse_filter = Control.MOUSE_FILTER_STOP
+			tag_pc.mouse_filter = Control.MOUSE_FILTER_PASS
 			tag_pc.tooltip_text = full_tip
 			mhb.add_child(tag_pc)
 

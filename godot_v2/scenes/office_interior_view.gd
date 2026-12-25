@@ -71,7 +71,7 @@ class OfficeStaticLayer extends Control:
 		if bg_tex != null:
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			var tint_day: Array[Color] = [
-				Color(1.03, 1.00, 0.95, 1.0),
+				Color.WHITE,
 				Color(1.00, 1.00, 1.00, 1.0),
 				Color(0.99, 1.00, 1.02, 1.0),
 				Color(0.98, 1.01, 1.03, 1.0),
@@ -154,6 +154,7 @@ var _cheer_pos: Vector2 = Vector2.ZERO
 
 var _bubble_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _bubble_cooldown: float = 4.0
+var _rd_chip_cd: float = 2.4
 var _active_bubble: Dictionary = {}
 
 # 总部内景静态层（底色 + 背景贴图 + 顶部/底部柔光带）：只随「档位 + 窗口尺寸」变化重绘。
@@ -175,12 +176,16 @@ var _hq_upg_sales_btn: Button = null
 var _hq_upg_mgmt_btn: Button = null
 var _hq_live_status: Label = null
 var _hq_fac_detail: Label = null
+var _hq_mandate_pill: PanelContainer = null
+var _hq_mandate_icon: TextureRect = null
+var _hq_mandate_lbl: Label = null
 var _guide_visible: bool = false
+var guide_card: Control
+var _safe_pb := 0
 var _safe_pl: int = 0
 var _safe_pr: int = 0
 var _safe_pt: int = 0
 
-var _staff_dock: PanelContainer = null
 var _staff_scroll: ScrollContainer = null
 var _staff_rail: GridContainer = null
 var _staff_rail_sig: String = ""
@@ -209,12 +214,18 @@ var _cached_staff_cap: int = 16
 var _draw_cache_dirty: bool = true
 
 static var _circle_portrait_cache: Dictionary = {}
-static var _char_bust_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
 static var _ring_portrait_lru: Array[String] = []
 
 # 各角色立绘实际鞋底水平中心（实测 PNG 非透明鞋底区质心 u 坐标）：
 # 围绕真实鞋底中心镜像转身，彻底消除翻转时人物横向瞬移 20px 与鞋底脱离阴影的问题
+# 脚底中心相对每张高清立绘的横向位置，供镜像、地面阴影和拾取共用。
+const HD_FOOT_U := {
+	"char_admin_f": 0.498, "char_advisor": 0.499, "char_boss": 0.502, "char_guest_f": 0.498,
+	"char_guest_m": 0.498, "char_mgmt_f": 0.500, "char_mgmt_m": 0.498, "char_rd_f": 0.500,
+	"char_rd_f2": 0.499, "char_rd_m": 0.501, "char_rd_m2": 0.499, "char_rd_m3": 0.501,
+	"char_sales_f": 0.501, "char_sales_f2": 0.499, "char_sales_m": 0.501, "char_sales_m2": 0.501,
+}
 const CHAR_FOOT_U: Dictionary = {
 	"char_admin_f": 0.432,
 	"char_advisor": 0.432,
@@ -392,9 +403,10 @@ func _visual_tier() -> int:
 
 
 func _static_cache_key() -> String:
-	# 缓存键 = 时代视觉档位 + 窗口尺寸（总部没有相机变换，且 1984-1990 视觉档位恒锁 1 避免多余重绘）
 	var tier: int = _visual_tier()
-	return "o:%d:%dx%d" % [tier, int(size.x), int(size.y)]
+	var dec_era: int = decade_visual_era(state.year) if state != null else 0
+	var night_b: int = int(round(clampf(_atmo_night, 0.0, 1.0) * 2.0))
+	return "o:%d:%d:%d:%dx%d" % [tier, dec_era, night_b, int(size.x), int(size.y)]
 
 
 func _sync_static_layer() -> void:
@@ -615,6 +627,23 @@ func _build_hq_badge() -> void:
 	_hq_fac_detail.visible = false
 	vb.add_child(_hq_fac_detail)
 
+	_hq_mandate_pill = PanelContainer.new()
+	_hq_mandate_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MANDATE_ACTIVE_BG, ThemeFactory.COL_CARD_BORDER, 8, 1, 8, 4))
+	vb.add_child(_hq_mandate_pill)
+	var m_row: HBoxContainer = HBoxContainer.new()
+	m_row.add_theme_constant_override("separation", 6)
+	_hq_mandate_pill.add_child(m_row)
+	_hq_mandate_icon = TextureRect.new()
+	_hq_mandate_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hq_mandate_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hq_mandate_icon.custom_minimum_size = Vector2(18, 18)
+	_hq_mandate_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	m_row.add_child(_hq_mandate_icon)
+	_hq_mandate_lbl = UiWidgets.make_label("季度总纲 · 均衡稳健", 12, ThemeFactory.COL_MANDATE_ACTIVE_FG, true)
+	_hq_mandate_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hq_mandate_lbl.clip_text = true
+	m_row.add_child(_hq_mandate_lbl)
+
 	var pulse_p: PanelContainer = PanelContainer.new()
 	pulse_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 9, 1, 9, 7))
 	vb.add_child(pulse_p)
@@ -658,7 +687,7 @@ func _build_hq_badge() -> void:
 
 	var team_sc: ScrollContainer = ScrollContainer.new()
 	_staff_scroll = team_sc
-	team_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UiWidgets.configure_scroll(team_sc)
 	team_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	team_sc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	team_sc.custom_minimum_size = Vector2(0, 74)
@@ -673,12 +702,8 @@ func _build_hq_badge() -> void:
 
 
 func _build_staff_dock_and_popover() -> void:
-	# 旧版左下浮框已合体进右侧统一管理栏，保留隐藏占位节点确保兼容所有外部引用
-	_staff_dock = PanelContainer.new()
-	_staff_dock.visible = false
-	add_child(_staff_dock)
-
 	_staff_popover = PanelContainer.new()
+	_staff_popover.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_staff_popover.anchor_left = 1.0
 	_staff_popover.anchor_right = 1.0
 	_staff_popover.anchor_top = 0.0
@@ -703,10 +728,15 @@ func apply_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 	_safe_pl = pl
 	_safe_pr = pr
 	_safe_pt = pt
+	_safe_pb = pb
 	_reposition_hq_badge()
 	if _staff_popover != null:
-		_staff_popover.offset_left = -684.0 - float(pr)
-		_staff_popover.offset_right = -362.0 - float(pr)
+		var ov_w: float = maxf(360.0, size.x if size.x > 10.0 else get_viewport_rect().size.x)
+		# 员工卡与设施卡互斥，共用右侧安全栏。
+		var pop_w: float = minf(432.0 if ThemeFactory.touch_mode_active else 398.0, ov_w - 28.0 - pl - pr)
+		var right_x := -14.0 - pr
+		_staff_popover.offset_right = right_x
+		_staff_popover.offset_left = right_x - pop_w
 		_staff_popover.offset_top = 66.0 + float(pt)
 		_staff_popover.offset_bottom = 266.0 + float(pt)
 
@@ -734,6 +764,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_pending_anim_dt = 0.0
 	_active_bubble.clear()
 	_bubble_cooldown = 4.0
+	_rd_chip_cd = 2.4
 	if state != null:
 		_bubble_rng.seed = state.rng_seed + 1984
 	clear_floaters()
@@ -868,6 +899,20 @@ func refresh_drawer() -> void:
 		var sale_s: String = ("展厅缺货 %d款" % zero_b) if zero_b > 0 else ("展厅在售 %d款" % shelf_b.size())
 		_hq_live_status.text = "%s  ·  %s" % [rd_s, sale_s]
 		_hq_live_status.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
+	if _hq_mandate_pill != null and _hq_mandate_lbl != null:
+		var m_id: String = state.strategic_mandate if V38StrategySim.MANDATE_DEFS.has(state.strategic_mandate) else "balanced"
+		var m_def: Dictionary = V38StrategySim.MANDATE_DEFS[m_id] as Dictionary
+		var is_default_m: bool = (m_id == "balanced")
+		_hq_mandate_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+			ThemeFactory.COL_MANDATE_BG if is_default_m else ThemeFactory.COL_MANDATE_ACTIVE_BG,
+			ThemeFactory.COL_CARD_BORDER if is_default_m else ThemeFactory.COL_MANDATE_ACTIVE_FG,
+			8, 1, 8, 4
+		))
+		if _hq_mandate_icon != null:
+			_hq_mandate_icon.texture = ThemeFactory.get_v38_icon(String(m_def.get("icon_key", "mandate_balanced")))
+		_hq_mandate_lbl.text = "季度总纲 · %s (%s)" % [String(m_def.get("title", "均衡稳健")), String(m_def.get("short_tag", "均衡基准"))]
+		_hq_mandate_lbl.add_theme_color_override("font_color", ThemeFactory.COL_TEXT_SUB if is_default_m else ThemeFactory.COL_MANDATE_ACTIVE_FG)
+		_hq_mandate_pill.tooltip_text = "%s\n收益：%s\n代价：%s" % [String(m_def.get("title", "")), String(m_def.get("pros_text", "")), String(m_def.get("cons_text", ""))]
 	_reposition_hq_badge()
 
 	# 若已选员工已离职则自动收起浮卡
@@ -1101,9 +1146,11 @@ func _rebuild_staff_popover() -> void:
 
 	var eff_sal_p: int = TalentSim.effective_monthly_salary(state, m) if state != null else int(m.get("monthly_salary", 600))
 	var sal_suf_p: String = " (+15%津贴)" if not exec_code_p.is_empty() else ""
-	info_v.add_child(UiWidgets.make_label("研发: %d · 商务: %d  |  满意度: %d%% · 月薪: ¥%d%s" % [
+	var details := UiWidgets.make_label("研发: %d · 商务: %d  |  满意度: %d%% · 月薪: ¥%d%s" % [
 		int(m.get("tech_skill", 60)), int(m.get("biz_skill", 60)), loy, eff_sal_p, sal_suf_p
-	], 11, ThemeFactory.COL_TEXT_SUB))
+	], 11, ThemeFactory.COL_TEXT_SUB)
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_v.add_child(details)
 
 	var b_cls: Button = Button.new()
 	b_cls.text = "✕"
@@ -1181,6 +1228,8 @@ func _rebuild_staff_popover() -> void:
 	UiWidgets.attach_button_juice(b_chat)
 	b_chat.pressed.connect(func() -> void: staff_clicked.emit(tid))
 	_popover_body.add_child(b_chat)
+	if ThemeFactory.touch_mode_active:
+		UiWidgets.enforce_touch_targets(_popover_body)
 
 
 func _ensure_fx_pools() -> void:
@@ -1335,6 +1384,14 @@ func spawn_turn_floaters(events: Array) -> void:
 		elif t == "research_progress":
 			_push_pooled_floater(anchor + Vector2(0, -14 - idx * 28), String(ev.get("text", "研发推进")), ThemeFactory.COL_PURPLE, 1.8)
 			idx += 1
+		elif t == "rd_breakthrough":
+			_push_pooled_floater(anchor + Vector2(0, -34 - idx * 24), "★ 灵感暴击! 进度+7% 品质+2", ThemeFactory.COL_GOLD_DARK, 2.8)
+			idx += 1
+		elif t == "rd_hurdle":
+			_push_pooled_floater(anchor + Vector2(0, -26 - idx * 24), "Bug! 工程卡壳 · 隐患+7%", ThemeFactory.COL_RED_DARK, 2.5)
+			idx += 1
+		elif t == "tenant_offer":
+			_push_pooled_floater(_zone_center("boss") + Vector2(0, -28), "★ 友商上门求租!", ThemeFactory.COL_GOLD_DARK, 2.5)
 		elif t == "fixed_expense":
 			var amt: int = int(ev.get("amount", 0))
 			if amt < 0:
@@ -1351,11 +1408,10 @@ func _zone_center(room_key: String) -> Vector2:
 
 
 func _process(delta: float) -> void:
-	# 静态层尺寸 / 缓存键同步（放在可见性判断之前：窗口尺寸变化时静态层必须跟着改尺寸，
-	# 否则父视图被隐藏期间改窗口大小，回到总部时背景贴图会被剔除）
-	_sync_static_layer()
 	if not is_visible_in_tree():
 		return
+	# 恢复显示的第一帧会同步隐藏期间发生的尺寸变化。
+	_sync_static_layer()
 	if _overlay_dimmed and _dimmed_settled and _fl_active_count == 0 and _bp_active_count == 0 and _cheer_ttl <= 0.0:
 		return
 	_anim_t += delta
@@ -1391,6 +1447,7 @@ func _process(delta: float) -> void:
 			_cheer_ttl = 0.0
 			_cheer_label = ""
 	_step_ambient_bubble(delta)
+	_step_rd_semantic_floaters(delta)
 	if visible:
 		queue_redraw()
 		if _overlay_dimmed:
@@ -1430,6 +1487,46 @@ func _step_ambient_bubble(delta: float) -> void:
 	_bubble_cooldown = _bubble_rng.randf_range(6.0, 9.0)
 
 
+func _step_rd_semantic_floaters(delta: float) -> void:
+	if _overlay_dimmed or state == null or state.active_projects.is_empty() or _staff_rects.is_empty():
+		return
+	_rd_chip_cd -= delta
+	if _rd_chip_cd > 0.0:
+		return
+	_rd_chip_cd = _bubble_rng.randf_range(2.8, 4.6)
+	var lab_rects: Array = []
+	for m in state.staff:
+		var md: Dictionary = m as Dictionary
+		if String(md.get("room", "")) == "lab":
+			var mid: int = int(md.get("id", -1))
+			if _staff_rects.has(mid):
+				lab_rects.append(_staff_rects[mid])
+	if lab_rects.is_empty():
+		return
+	var sr: Rect2 = lab_rects[_bubble_rng.randi_range(0, lab_rects.size() - 1)] as Rect2
+	var proj: Dictionary = state.active_projects[0] as Dictionary
+	var bug_risk: int = int(proj.get("bug_risk", 0))
+	var roll: int = _bubble_rng.randi_range(0, 99)
+	var tag: String = "架构+"
+	var col: Color = ThemeFactory.COL_AGENCY_DARK
+	if roll < 10:
+		tag = "★ 灵感!"
+		col = ThemeFactory.COL_GOLD_DARK
+	elif roll < (36 if bug_risk >= 18 else 24):
+		tag = "Bug!"
+		col = ThemeFactory.COL_RED_DARK
+	elif roll < 56:
+		tag = "架构+"
+		col = ThemeFactory.COL_AGENCY_DARK
+	elif roll < 78:
+		tag = "体验+"
+		col = ThemeFactory.COL_GREEN_DARK
+	else:
+		tag = "口碑+"
+		col = ThemeFactory.COL_PURPLE
+	_push_pooled_floater(Vector2(sr.get_center().x, maxf(96.0, sr.position.y - 12.0)), tag, col, 1.8)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
@@ -1447,6 +1544,12 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			# 楼层标签绘制在人物上方，按同一顺序处理命中。
+			for zone in _zone_pins:
+				if (_zone_pins[zone] as Rect2).has_point(mb.position):
+					close_staff_popover()
+					zone_clicked.emit(String(zone))
+					return
 			var sid: int = _pick_staff(mb.position)
 			if sid >= 0:
 				if _selected_staff_id == sid:
@@ -1523,6 +1626,12 @@ func _norm_rect(bg: Rect2, nr: Rect2) -> Rect2:
 	)
 
 
+func _guide_bounds() -> Rect2:
+	if is_instance_valid(guide_card) and guide_card.is_visible_in_tree():
+		return guide_card.get_global_rect().grow(6.0)
+	return Rect2(10 + _safe_pl, 68 + _safe_pt, 440, 146) if _guide_visible else Rect2()
+
+
 func compute_zone_pin_rect(zid: String, bg_rect: Rect2, chip_w: float, chip_h: float, lift_y: float = 0.0) -> Rect2:
 	var tier: int = _visual_tier()
 	var layout: Dictionary = TIER_LAYOUTS.get(tier, TIER_LAYOUTS[1])
@@ -1530,11 +1639,16 @@ func compute_zone_pin_rect(zid: String, bg_rect: Rect2, chip_w: float, chip_h: f
 	var rcfg: Dictionary = rooms_cfg.get(zid, {"pin": Vector2(0.055, 0.5)})
 	var pin_c: Vector2 = _norm_pt(bg_rect, rcfg["pin"])
 	var vp_w: float = size.x if size.x > 10.0 else bg_rect.size.x
-	var chip_x: float = 10.0 if zid != "city_table" else clampf(pin_c.x - chip_w * 0.5, 14.0, maxf(14.0, vp_w - chip_w - 368.0))
-	var chip_y: float = maxf(76.0, pin_c.y - chip_h * 0.5 + lift_y)
-	# 新手引导卡可见时自动避让左上 (14..440, 100..212)，保证楼层索引条零重叠
-	if _guide_visible and chip_x < 448.0 and chip_y < 214.0:
-		chip_y = 218.0
+	var chip_x := 10.0 + _safe_pl
+	if zid == "city_table":
+		chip_x = clampf(pin_c.x - chip_w * 0.5, chip_x, maxf(chip_x, vp_w - chip_w - 368.0 - _safe_pr))
+	var vp_h := size.y if size.y > 10.0 else bg_rect.size.y
+	var chip_y := clampf(pin_c.y - chip_h * 0.5 + lift_y, 76.0 + _safe_pt, vp_h - _safe_pb - 76.0 - chip_h)
+	var guide := _guide_bounds()
+	if guide.intersects(Rect2(chip_x, chip_y, chip_w, chip_h)):
+		# 严禁把楼层铭牌向右推进建筑室内遮挡总裁/员工头部，始终留在左侧天空边栏紧贴引导卡下方顺排
+		var stack_off: float = 4.0 if zid == "boss" else 36.0
+		chip_y = clampf(guide.end.y + stack_off, 76.0 + _safe_pt, vp_h - _safe_pb - 76.0 - chip_h)
 	return Rect2(chip_x, chip_y, chip_w, chip_h)
 
 
@@ -1840,7 +1954,7 @@ func _draw() -> void:
 				for zp_r in _zone_pins.values():
 					avoid_rects.append((zp_r as Rect2).grow(4.0))
 				if _guide_visible:
-					avoid_rects.append(Rect2(14.0, 68.0, 440.0, 112.0))
+					avoid_rects.append(_guide_bounds())
 				if _hq_badge != null and _hq_badge.visible and _hq_badge.modulate.a > 0.1:
 					avoid_rects.append(_hq_badge.get_rect().grow(6.0))
 				if _staff_popover != null and _staff_popover.visible and _staff_popover.modulate.a > 0.1:
@@ -2080,9 +2194,9 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_
 			var st_col: Color = st_info.get("col", ThemeFactory.COL_PRIMARY)
 			var is_lead_staff: bool = bool(st_info.get("is_lead", false))
 			var bw2: float = bold_font.get_string_size(st_bubble, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-			var bubble_dy: float = -62.0 if is_lead_staff else -32.0
+			var bubble_dy: float = -48.0 if is_lead_staff else -30.0
 			var bx: float = clampf(feet.x - bw2 * 0.5 - 10.0, 8.0, maxf(8.0, size.x - bw2 - 26.0))
-			var by: float = maxf(74.0, body_r.position.y + bubble_dy)
+			var by: float = maxf(92.0, body_r.position.y + bubble_dy)
 			var brr: Rect2 = Rect2(bx, by, bw2 + 20.0, 22.0)
 			_draw_status_box.border_color = st_col
 			draw_style_box(_draw_status_box, brr)
@@ -2126,6 +2240,8 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		aspect = float(tex.get_width()) / float(tex.get_height())
 	var sw: float = sh * aspect
 	var foot_u: float = float(CHAR_FOOT_U.get(char_key, 0.5))
+	if tex is AtlasTexture:
+		foot_u = float(HD_FOOT_U.get(char_key, 0.5))
 
 	# 选中呼吸金环 / 悬停脚下柔和鎏金地环（画在人物之前，绝不遮挡立绘）
 	if _unit_circle_24.is_empty():
@@ -2209,8 +2325,6 @@ func _draw_ambient_role_tag(feet_pos: Vector2, role_s: String, is_vip: bool, bol
 	var dock_limit: float = size.y - (74.0 if ThemeFactory.touch_mode_active else 64.0)
 	var tag_y: float = minf(feet_pos.y + 4.0, dock_limit - 15.0)
 	var tr: Rect2 = Rect2(feet_pos.x - tw * 0.5 - 6.0, tag_y, tw + 12.0, 15.0)
-	if _staff_dock != null and _staff_dock.visible and _staff_dock.get_rect().grow(4.0).intersects(tr):
-		return
 	_draw_ambient_tag_box.border_color = Color(ThemeFactory.COL_HUD_GOLD_BORDER.r, ThemeFactory.COL_HUD_GOLD_BORDER.g, ThemeFactory.COL_HUD_GOLD_BORDER.b, 0.55) if is_vip else Color(0.72, 0.78, 0.88, 0.28)
 	draw_style_box(_draw_ambient_tag_box, tr)
 	var tc: Color = ThemeFactory.COL_GOLD_DARK if is_vip else ThemeFactory.COL_TEXT_SUB
@@ -2244,11 +2358,6 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 	var dock_limit: float = size.y - (74.0 if ThemeFactory.touch_mode_active else 64.0)
 	var box_y: float = minf(feet_pos.y + 5.0, dock_limit - h_box)
 	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, box_y, nw + 16.0, h_box)
-	# 自动避让左下「在编团队」头像栏，绝不把员工名牌压在底栏后面
-	if _staff_dock != null and _staff_dock.visible:
-		var dock_r: Rect2 = _staff_dock.get_rect().grow(4.0)
-		if dock_r.intersects(nr):
-			nr.position.y = minf(nr.position.y, dock_r.position.y - h_box - 4.0)
 	_draw_name_box.border_color = border_c
 	draw_style_box(_draw_name_box, nr)
 	var start_x: float = nr.position.x + (nr.size.x - content_w) * 0.5
@@ -2289,88 +2398,13 @@ func _draw_staff_hover_card(anchor_top: Vector2, member: Dictionary, bold_font: 
 
 
 func _staff_portrait_tex(member: Dictionary) -> Texture2D:
-	var tid: int = int(member.get("id", -1))
-	var ck: String = String(_cached_staff_char_keys.get(tid, ""))
-	if ck.is_empty():
-		ck = pick_staff_char_key(member, {})
-	var bust: Texture2D = _get_char_bust_tex(ck)
-	if bust != null:
-		return bust
 	return ThemeFactory.get_staff_portrait(member)
-
-
-static func _get_char_bust_tex(char_key: String) -> Texture2D:
-	if char_key.is_empty():
-		return null
-	if _char_bust_cache.has(char_key):
-		return _char_bust_cache[char_key]
-	var tex: Texture2D = ThemeFactory.get_office_char_tex(char_key)
-	if tex == null:
-		return null
-	var src: Image = tex.get_image()
-	if src == null:
-		return null
-	src = src.duplicate()
-	if src.is_compressed():
-		src.decompress()
-	src.convert(Image.FORMAT_RGBA8)
-	var sw: int = src.get_width()
-	var sh: int = src.get_height()
-	if sw <= 8 or sh <= 8:
-		return null
-	# 扫描立绘头部实像素：定位头顶与头部水平质心（兼容略偏左/偏右站姿如 char_sales_m / char_rd_m）
-	var top_y: int = sh
-	for y in range(0, sh, 2):
-		var hit_row: bool = false
-		for x in range(0, sw, 2):
-			if src.get_pixel(x, y).a > 0.12:
-				top_y = y
-				hit_row = true
-				break
-		if hit_row:
-			break
-	if top_y >= sh:
-		top_y = 0
-	var head_end: int = mini(sh - 1, top_y + int(round(float(sh) * 0.24)))
-	var sum_x: float = 0.0
-	var cnt_x: int = 0
-	for y2 in range(top_y, head_end + 1, 2):
-		for x2 in range(0, sw, 2):
-			if src.get_pixel(x2, y2).a > 0.12:
-				sum_x += float(x2)
-				cnt_x += 1
-	var head_cx: float = (sum_x / float(cnt_x)) if cnt_x > 0 else (float(sw) * 0.5)
-	var crop_sz: int = clampi(int(round(float(sh) * 0.34)), 48, sw)
-	var x0: int = clampi(int(round(head_cx - float(crop_sz) * 0.5)), 0, maxi(0, sw - crop_sz))
-	var y0: int = clampi(top_y - 4, 0, maxi(0, sh - crop_sz))
-	var out: Image = Image.create(crop_sz, crop_sz, false, Image.FORMAT_RGBA8)
-	var half_f: float = float(crop_sz) * 0.5
-	var bg_in: Color = Color(0.92, 0.95, 0.96, 1.0)
-	var bg_out: Color = Color(0.79, 0.85, 0.89, 1.0)
-	for oy in range(crop_sz):
-		for ox in range(crop_sz):
-			var dx: float = (float(ox) + 0.5 - half_f) / half_f
-			var dy: float = (float(oy) + 0.5 - half_f) / half_f
-			var rad_t: float = clampf(sqrt(dx * dx + dy * dy), 0.0, 1.0)
-			var bg_c: Color = bg_in.lerp(bg_out, rad_t * rad_t)
-			var sp: Color = src.get_pixel(x0 + ox, y0 + oy)
-			var a: float = sp.a
-			var blended: Color = Color(
-				bg_c.r * (1.0 - a) + sp.r * a,
-				bg_c.g * (1.0 - a) + sp.g * a,
-				bg_c.b * (1.0 - a) + sp.b * a,
-				1.0
-			)
-			out.set_pixel(ox, oy, blended)
-	var out_tex: ImageTexture = ImageTexture.create_from_image(out)
-	_char_bust_cache[char_key] = out_tex
-	return out_tex
 
 
 static func _get_circle_portrait(tex: Texture2D) -> Texture2D:
 	if tex == null:
 		return null
-	var key: int = tex.get_rid().get_id()
+	var key: int = tex.get_instance_id()
 	if _circle_portrait_cache.has(key):
 		return _circle_portrait_cache[key]
 	var img: Image = tex.get_image()
@@ -2380,7 +2414,7 @@ static func _get_circle_portrait(tex: Texture2D) -> Texture2D:
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
-	var sz: int = 96
+	var sz: int = 128
 	img.resize(sz, sz, Image.INTERPOLATE_LANCZOS)
 	var half: float = float(sz) * 0.5
 	var rad: float = half - 1.0
@@ -2395,6 +2429,7 @@ static func _get_circle_portrait(tex: Texture2D) -> Texture2D:
 				var c: Color = img.get_pixel(x, y)
 				var a: float = clampf((rad + 1.0 - dist) / 1.8, 0.0, 1.0)
 				img.set_pixel(x, y, Color(c.r, c.g, c.b, c.a * a))
+	img.generate_mipmaps()
 	var out_tex: ImageTexture = ImageTexture.create_from_image(img)
 	_circle_portrait_cache[key] = out_tex
 	return out_tex
@@ -2404,7 +2439,7 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 	if tex == null:
 		return null
 	var loy_b: int = clampi(int(round(float(loyalty) / 5.0)) * 5, 0, 100)
-	var ckey: String = "%d_%d_%s" % [tex.get_rid().get_id(), loy_b, "1" if selected else "0"]
+	var ckey: String = "%d_%d_%s" % [tex.get_instance_id(), loy_b, "1" if selected else "0"]
 	if _ring_portrait_cache.has(ckey):
 		var old_idx: int = _ring_portrait_lru.find(ckey)
 		if old_idx >= 0:
@@ -2412,7 +2447,7 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 		_ring_portrait_lru.append(ckey)
 		return _ring_portrait_cache[ckey]
 	# LRU 渐进逐出（每次仅淘汰最久未用 16 项），彻底消除整表清空导致的 80ms 卡顿
-	if _ring_portrait_cache.size() >= 160:
+	if _ring_portrait_cache.size() >= 80:
 		var evict_n: int = mini(16, _ring_portrait_lru.size())
 		for _ei in range(evict_n):
 			var oldest_k: String = _ring_portrait_lru[0]
@@ -2425,15 +2460,15 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 	if src.is_compressed():
 		src.decompress()
 	src.convert(Image.FORMAT_RGBA8)
-	var sz: int = 104
-	var inner_sz: int = 86
+	var sz: int = 144
+	var inner_sz: int = 120
 	src.resize(inner_sz, inner_sz, Image.INTERPOLATE_LANCZOS)
 	var out: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	out.fill(Color(0, 0, 0, 0))
 	var half: float = float(sz) * 0.5
 	var r_outer: float = half - 1.5
-	var r_ring_in: float = half - 7.5
-	var r_img: float = half - 9.5
+	var r_ring_in: float = half - 10.0
+	var r_img: float = half - 12.5
 	var loy_col: Color = ThemeFactory.COL_GREEN if loy_b >= 75 else (ThemeFactory.COL_GOLD_LIGHT if loy_b >= 55 else ThemeFactory.COL_RED)
 	var ring_col: Color = ThemeFactory.COL_GOLD_LIGHT if selected else loy_col
 	var frac: float = clampf(float(loy_b) / 100.0, 0.06, 1.0)
@@ -2459,6 +2494,7 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 				var col: Color = ring_col if active_arc else Color(1.0, 1.0, 1.0, 0.18)
 				var aa: float = clampf(r_outer + 1.0 - dist, 0.0, 1.0)
 				out.set_pixel(x, y, Color(col.r, col.g, col.b, col.a * aa))
+	out.generate_mipmaps()
 	var out_tex: ImageTexture = ImageTexture.create_from_image(out)
 	_ring_portrait_cache[ckey] = out_tex
 	_ring_portrait_lru.append(ckey)

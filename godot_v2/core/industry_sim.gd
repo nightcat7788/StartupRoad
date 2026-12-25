@@ -47,7 +47,7 @@ const STANDARD_WAR_DEFS: Array = [
 	},
 ]
 
-const WINTER_YEARS: Array[int] = [2001, 2008, 2015, 2022]
+const WINTER_YEARS: Array[int] = [2001, 2008, 2022]
 const STANDARD_WAR_DURATION: int = 12
 const STANDARD_HOLD_DURATION: int = 96
 const STANDARD_ROYALTY_RATE: float = 0.04
@@ -171,6 +171,47 @@ const OVERSEAS_REGIONS: Array = [
 		"affinity_hint": "偏 ≥82 分旗舰 / 芯片 / 云计算 / AI 算力",
 		"rep_reward": 5,
 		"desc": "全球最大高端科技市场，毛利空间丰厚但渠道营销月费极高且关税冲击频繁，遇冲击或产品老化极易单月亏损。",
+	},
+]
+
+
+# L3 · 后期战略产业奇观（2016+ 亿级现金回收池与 3D 天际线升阶）
+const WONDER_DEFS: Array = [
+	{
+		"id": "chip_fab",
+		"name": "国产先进芯片产线",
+		"short_name": "先进芯片产线",
+		"unlock_year": 2016,
+		"req_rep": 70,
+		"base_cost": 6500000,
+		"maint_base": 42000,
+		"rep_reward": 6,
+		"effect_summary": "硬件制造成本 -10% · 自有工厂产能 +20% · 终局评分 +2",
+		"desc": "投建自主可控先进制程晶圆产线，彻底摆脱外部卡脖子，重塑硬件成本壁垒。",
+	},
+	{
+		"id": "ai_compute",
+		"name": "超算大模型基地",
+		"short_name": "超算大模型基地",
+		"unlock_year": 2019,
+		"req_rep": 78,
+		"base_cost": 8500000,
+		"maint_base": 56000,
+		"rep_reward": 6,
+		"effect_summary": "全司研发提速 +15% · 自研品质 +2 · 生态容量 +25% · 终局评分 +2",
+		"desc": "兴建万卡智算集群与基础模型底座中心，为全产品矩阵注入代际研发加速度。",
+	},
+	{
+		"id": "global_hq",
+		"name": "全球科创地标总部",
+		"short_name": "全球地标总部",
+		"unlock_year": 2021,
+		"req_rep": 84,
+		"base_cost": 12000000,
+		"maint_base": 72000,
+		"rep_reward": 8,
+		"effect_summary": "全线自研需求 +10% · 海外毛利率 +12% · 终局评分 +2",
+		"desc": "在中关村中轴线落成全球研发与指挥中心，点亮金冠天际线并引领出海远征。",
 	},
 ]
 
@@ -360,9 +401,10 @@ static func step_monthly(state: GameState, data: DataLoader, rng: RandomNumberGe
 	_step_tech_cliffs(state, eff_data, events)
 	_cleanup_winter_distressed(state)
 
-	# 2b. 后期（2014-2026）平台开放生态与全球化出海月度结算
+	# 2b. 后期（2014-2026）平台开放生态、全球化出海与 L3 产业奇观月度结算
 	_step_ecosystem_monthly(state, eff_data, eff_rng, events)
-	_step_overseas_monthly(state, eff_data, eff_rng, events)
+	# v3.7 由 GlobalTradeSim.step_monthly 统一接管 6 节点月度结算，此处停算防双倍计算（_step_overseas_monthly 仍保留兼容单测直接调用）
+	_step_wonders_monthly(state, events)
 
 	# 3. 触发新的中期/后期规则弹窗（每次最多占位 1 个 pending_era_event，不覆盖已有事件）
 	_check_standard_war_triggers(state, eff_data, events)
@@ -572,16 +614,27 @@ static func _settle_standard_royalties(state: GameState, _data: DataLoader, even
 			continue
 		var cats: Array = sh.get("cats", []) as Array
 		var rate: float = float(sh.get("royalty_rate", STANDARD_ROYALTY_RATE))
-		var est_cat_rev: float = 0.0
+		var fee: int = 0
+		var owed_by_rid: Dictionary = {}
 		for rp_v in state.rival_products:
 			var rp: Dictionary = rp_v as Dictionary
-			if RivalrySim.is_rival_acquired(state, int(rp.get("rival_id", -1))):
+			var rp_rid: int = int(rp.get("rival_id", -1))
+			if RivalrySim.is_rival_acquired(state, rp_rid):
 				continue
 			if _has_cat(cats, int(rp.get("category_id", -1))):
 				var m_sales: int = maxi(10, int(rp.get("monthly_sales", 60)))
 				var r_price: int = maxi(200, int(rp.get("price", 800)))
-				est_cat_rev += float(m_sales * r_price) * era_s_mult
-		var fee: int = int(round(est_cat_rev * rate))
+				var rp_fee: int = int(round(float(m_sales * r_price) * era_s_mult * rate))
+				owed_by_rid[rp_rid] = int(owed_by_rid.get(rp_rid, 0)) + rp_fee
+		for rv_v in state.rivals:
+			var rv: Dictionary = rv_v as Dictionary
+			var rvid: int = int(rv.get("id", -1))
+			if not owed_by_rid.has(rvid):
+				continue
+			var paid_rv: int = mini(maxi(0, int(rv.get("cash", 0))), int(owed_by_rid[rvid]))
+			if paid_rv > 0:
+				rv["cash"] = int(rv.get("cash", 0)) - paid_rv
+				fee += paid_rv
 		sh["last_monthly_royalty"] = fee
 		held[i] = sh
 		touched = true
@@ -660,6 +713,8 @@ static func _pick_successor_leader_rival(state: GameState, succ_id: int) -> Dict
 	var best_score: int = -1
 	for rv_v in active_rvs:
 		var rv: Dictionary = rv_v as Dictionary
+		if rv.get("regional_branch", false):
+			continue
 		var rid: int = int(rv.get("id", -1))
 		var sc: int = int(score_by_rv.get(rid, 0)) * 10
 		if int(rv.get("tech_focus", -1)) == succ_id:
@@ -754,6 +809,8 @@ static func _check_tech_cliff_triggers(state: GameState, data: DataLoader, event
 				},
 			],
 		}
+		if leader_rv.is_empty():
+			ev.choices.pop_back()
 		state.pending_era_event = ev
 		events.append({
 			"type": "tech_cliff_trigger",
@@ -844,7 +901,7 @@ static func _check_capital_winter_trigger(state: GameState, data: DataLoader, ev
 		return
 
 	state.triggered_event_ids[ev_id] = true
-	var active_rvs: Array = RivalAiSim.active_rivals(state)
+	var active_rvs := RivalAiSim.active_rivals(state).filter(func(rv: Dictionary) -> bool: return not rv.get("regional_branch", false))
 	var med_cash: int = _median_rival_cash(active_rvs)
 	var distress_bar: int = int(round(float(med_cash) * 0.40))
 	var distressed: Dictionary = _get_dict(state, &"winter_distressed_rivals")
@@ -981,6 +1038,51 @@ static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictiona
 			return _act_eco_clash_match(state, ch)
 		"eco_clash_open_tools":
 			return _act_eco_clash_open_tools(state, ch)
+		"v37_hk_office":
+			state.story_flags["hk_office_active"] = true
+			return {"ok": true, "msg": "口岸联络处已启用，港深口岸淘货成本永久 -12%。"}
+		"v37_hk_agent":
+			state.trade_sourcing_buffs["hk_sz"] = {"until_turn": state.turn_index + 3, "disc": 0.08}
+			return {"ok": true, "msg": "口岸贸易行已交付首批优惠板卡（持续 3 个月）。"}
+		"v37_fx_unify_pro", "v37_fx_unify_lite":
+			GlobalTradeSim.ensure_nodes(state)
+			if state.trade_export_license.is_empty():
+				state.trade_export_license = "proxy"
+			var hk_n: Dictionary = state.global_trade_nodes.get("hk_sz", {}) as Dictionary
+			if not hk_n.is_empty():
+				var was_open: bool = bool(hk_n.get("export_open", false))
+				hk_n["export_open"] = true
+				if String(hk_n.get("tier", "none")) in ["", "none", "locked", "import"]:
+					hk_n["tier"] = "proxy"
+				# 免费试水选项仅开放港深小单试水，不白送海外生态与 SSS 支柱分
+				if action == "v37_fx_unify_lite" and not was_open:
+					hk_n["pre_unlocked"] = true
+				elif action == "v37_fx_unify_pro":
+					hk_n["pre_unlocked"] = false
+			GlobalTradeSim.sync_overseas_markets(state)
+			return {"ok": true, "msg": "汇率并轨完成，全球外贸出口通道现已正式开启。"}
+		"v37_anti_smuggling":
+			state.story_flags["anti_smuggling_1998"] = true
+			return {"ok": true, "msg": "全国打私整顿到位，水货压价压力彻底清零，正规渠道需求回升。"}
+		"v37_sv_vc_roadshow":
+			state.story_flags["sv_vc_roadshow"] = true
+			return {"ok": true, "msg": "湾区路演行程敲定，砂丘路战略风投通道现已激活。"}
+		"v37_sv_open_heavy":
+			return SiliconValleySim.open_silicon_valley(state, eff_data, "heavy")
+		"v37_sv_open_garage":
+			return SiliconValleySim.open_silicon_valley(state, eff_data, "garage")
+		"v37_sv_defer":
+			return SiliconValleySim.defer_silicon_valley(state)
+		"v37_short_storm_audit":
+			state.last_clean_audit_turn = state.turn_index
+			state.inst_trust = mini(100, state.inst_trust + 8)
+			return {"ok": true, "msg": "已完成独立审计摸底，机构信任提升至 %d。" % state.inst_trust}
+		"v37_cross_border_wh":
+			state.story_flags["overseas_wh_unlocked"] = true
+			return {"ok": true, "msg": "跨境综试区海外仓资格获批，各节点现可升级海外仓。"}
+		"v37_container_longterm":
+			state.story_flags["container_longterm_2020"] = true
+			return {"ok": true, "msg": "海运长约与双地合规底稿准备就绪，运价冲击减半。"}
 	return {"ok": true, "msg": ""}
 
 
@@ -1091,7 +1193,7 @@ static func _act_std_ally(state: GameState, data: DataLoader, ch: Dictionary) ->
 			if not cand_prods.is_empty():
 				var p0: Dictionary = cand_prods[0] as Dictionary
 				var pl: Array = (p0.get("patent_licensed_rivals", []) as Array)
-				if not pl.has(rid):
+				if not OperationsSim.has_patent_license(pl, rid) and pl.size() < 2:
 					pl.append(rid)
 					p0["patent_licensed_rivals"] = pl
 			allies_gained += 1
@@ -1225,17 +1327,14 @@ static func _act_liquidity_bridge(state: GameState, data: DataLoader, ch: Dictio
 	var lc: Dictionary = _get_dict(state, &"liquidity_crisis")
 	var fixed_c: int = int(ch.get("fixed_c", lc.get("fixed_c", TurnEngine.estimate_monthly_fixed_cost(state, data))))
 	var deficit: int = int(ch.get("deficit", lc.get("deficit", maxi(0, -state.cash))))
+	var bridge_cap: int = int(_call_estate_method("available_bridge_loan_cap", [state, data, deficit, fixed_c]))
+	if bridge_cap <= 0:
+		return {"ok": false, "msg": "当前无法申请过桥贷（零借贷挑战、冻结期或无足够抵押物），请改选紧急变卖或硬扛。"}
 	var res_v: Variant = _call_estate_method("execute_bridge_loan", [state, data, deficit, fixed_c])
 	if res_v is Dictionary and bool((res_v as Dictionary).get("ok", false)):
 		_set_dict(state, &"liquidity_crisis", {})
 		return res_v as Dictionary
-	# 若无足够不动产抵押导致过桥贷失败，安全回退为紧急变卖止血
-	var target_cash: int = int(ch.get("target_cash", lc.get("target_cash", maxi(0, fixed_c * 3))))
-	var fb_v: Variant = _call_estate_method("execute_emergency_liquidation", [state, data, target_cash, 0.80])
-	_set_dict(state, &"liquidity_crisis", {})
-	if fb_v is Dictionary and not (fb_v as Dictionary).is_empty():
-		return fb_v as Dictionary
-	return {"ok": true, "msg": "抵押物不足以发放过桥贷，已自动转为紧急变卖资产止血。"}
+	return res_v as Dictionary if (res_v is Dictionary and not (res_v as Dictionary).is_empty()) else {"ok": false, "msg": "过桥贷申请失败，请改选紧急变卖或硬扛。"}
 
 
 static func _act_liquidity_hold(state: GameState) -> Dictionary:
@@ -1366,7 +1465,7 @@ static func ecosystem_demand_shield(state: GameState) -> float:
 			base_shield = 0.12
 		3:
 			base_shield = 0.18
-	if base_shield > 0.0 and int(state.story_flags.get("eco_shield_halved_until", -1)) >= state.turn_index:
+	if base_shield > 0.0 and int(state.story_flags.get("eco_shield_halved_until", -1)) > state.turn_index:
 		return base_shield * 0.5
 	return base_shield
 
@@ -1427,7 +1526,8 @@ static func ecosystem_upgrade_info(state: GameState, _data: DataLoader = null) -
 		}
 	var nxt: Dictionary = ECOSYSTEM_TIERS[cur_lv] as Dictionary
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
-	var cost: int = int(round(float(int(nxt["base_cost"])) * ops_m / 10000.0)) * 10000
+	var cloud_disc: float = 0.85 if state.rd_tech_platforms.has("cloud_arch") else 1.0
+	var cost: int = int(round(float(int(nxt["base_cost"])) * ops_m * cloud_disc / 10000.0)) * 10000
 	var maint: int = int(round(float(int(nxt["maint_base"])) * ops_m / 1000.0)) * 1000
 	var req_year: int = int(nxt["unlock_year"])
 	var req_rep: int = int(nxt["req_rep"])
@@ -1435,7 +1535,7 @@ static func ecosystem_upgrade_info(state: GameState, _data: DataLoader = null) -
 	var req_own_sc: int = int(nxt["req_own_score"])
 	var req_devs: int = int(nxt["req_devs"])
 	var cur_own_h: int = _count_active_high_own(state, req_own_sc)
-	var has_std_bypass: bool = (cur_lv + 1 == 3) and state.standards_held.size() >= 1 and cur_own_h >= 2
+	var has_std_bypass: bool = (cur_lv + 1 == 3) and _active_standards_count(state) >= 1 and cur_own_h >= 2
 	var own_ok: bool = cur_own_h >= req_own_h or has_std_bypass
 	var reason: String = ""
 	if state.year < req_year:
@@ -1486,7 +1586,8 @@ static func upgrade_ecosystem(state: GameState, data: DataLoader = null) -> Dict
 	state.record_ledger("investing_out", cost)
 	state.ecosystem_level = nxt_lv
 	var seed_devs: int = int(tier.get("seed_devs", 30))
-	state.ecosystem_devs = mini(int(tier["dev_cap"]), state.ecosystem_devs + seed_devs)
+	var dev_cap_up: int = int(round(float(int(tier["dev_cap"])) * wonder_dev_cap_mult(state)))
+	state.ecosystem_devs = mini(dev_cap_up, state.ecosystem_devs + seed_devs)
 	state.add_reputation(int(tier.get("rep_reward", 3)))
 	state.add_chronicle("开放生态", "斥资 %s 将开放平台升级至 Lv%d【%s】，首批入驻 %d 名开发者，自研需求护城河 +%d%%！" % [
 		ThemeFactory.fmt_compact_money(cost), nxt_lv, nxt_name, seed_devs, int(info["next_shield_pct"])
@@ -1518,7 +1619,7 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 				has_recent_rd = true
 				break
 
-	var dev_cap: int = int(tier["dev_cap"])
+	var dev_cap: int = int(round(float(int(tier["dev_cap"])) * wonder_dev_cap_mult(state)))
 	if active_own <= 0 or not has_recent_rd:
 		# 无在售自研或长期缺研发迭代：开发者流失 10%
 		var churn: int = maxi(1, int(ceil(float(state.ecosystem_devs) * 0.10))) if state.ecosystem_devs > 0 else 0
@@ -1531,6 +1632,9 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 			base_gain = int(round(float(base_gain) * 1.20))
 		if bool(state.story_flags.get("eco_open_toolchain", false)):
 			base_gain = int(round(float(base_gain) * 1.20))
+		var eco_kit_m: float = float(OperationsSim.tech_platform_bonuses(state, "").get("eco_dev_mult", 1.0))
+		if eco_kit_m > 1.01:
+			base_gain = int(round(float(base_gain) * eco_kit_m))
 		if state.ecosystem_devs < dev_cap:
 			state.ecosystem_devs = mini(dev_cap, state.ecosystem_devs + maxi(2, base_gain))
 
@@ -1539,7 +1643,7 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 	var gross_rev: int = int(round(float(state.ecosystem_devs) * float(int(tier["rev_per_dev"])) * mkt_s * (1.0 + 0.08 * float(mini(5, high_own))) * rng.randf_range(0.94, 1.08)))
 	if active_own <= 0:
 		gross_rev = int(round(float(gross_rev) * 0.35))
-	var rev_halved: bool = int(state.story_flags.get("eco_rev_halved_until", -1)) >= state.turn_index
+	var rev_halved: bool = int(state.story_flags.get("eco_rev_halved_until", -1)) > state.turn_index
 	if rev_halved:
 		gross_rev = int(round(float(gross_rev) * 0.50))
 	var maint_fee: int = int(round(float(int(tier["maint_base"])) * ops_m * (1.0 + float(state.ecosystem_devs) / 2500.0)))
@@ -1582,6 +1686,7 @@ static func _overseas_region_maint(state: GameState, rdef: Dictionary) -> int:
 static func _overseas_own_portfolio_stats(state: GameState) -> Dictionary:
 	var active_own_cnt: int = 0
 	var own_gp_base: int = 0
+	var new_launches: int = 0
 	var has_fresh: bool = false
 	for op_v in state.own_products:
 		var op: Dictionary = op_v as Dictionary
@@ -1590,12 +1695,15 @@ static func _overseas_own_portfolio_stats(state: GameState) -> Dictionary:
 		active_own_cnt += 1
 		if int(op.get("age_months", 99)) <= 36:
 			has_fresh = true
+		if int(op.get("age_months", -1)) == 0 and not op.has("last_month_sold"):
+			new_launches += 1
 		var sold_u: int = maxi(0, int(op.get("last_month_sold", 0)))
 		var unit_m: int = maxi(0, int(op.get("sell_price", 0)) - int(op.get("unit_cost", 0)))
 		own_gp_base += sold_u * unit_m
-	if active_own_cnt > 0 and own_gp_base <= 0:
-		# 首月刚上架尚无 last_month_sold 时，按在售自研规模给温和出海基数
-		own_gp_base = mini(active_own_cnt, 4) * int(round(14000.0 * EstateSim.era_ops_mult(state.year)))
+	if new_launches > 0:
+		# 仅对尚未经历销售结算的新品提供首月保底，老产品卖出一件不应导致保底消失。
+		var launch_floor := mini(new_launches, 4) * roundi(14000.0 * EstateSim.era_ops_mult(state.year))
+		own_gp_base = maxi(own_gp_base, launch_floor)
 	var is_stale: bool = active_own_cnt > 0 and not has_fresh
 	var fresh_mult: float = 0.60 if is_stale else 1.0
 	return {
@@ -1654,7 +1762,127 @@ static func _effective_overseas_rate(state: GameState, rdef: Dictionary) -> floa
 			rate += 0.03
 		if rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
 			rate += 0.02
+		rate += wonder_overseas_bonus(state)
 	return rate
+
+
+# ---------- L3 · 后期战略产业奇观（2016+） ----------
+
+static func has_wonder(state: GameState, wonder_id: String) -> bool:
+	return state != null and state.wonders_built.has(wonder_id)
+
+
+static func wonder_demand_bonus(state: GameState) -> float:
+	return 0.10 if has_wonder(state, "global_hq") else 0.0
+
+
+static func wonder_rd_speed_bonus(state: GameState) -> float:
+	return 0.15 if has_wonder(state, "ai_compute") else 0.0
+
+
+static func wonder_rd_quality_bonus(state: GameState) -> int:
+	return 2 if has_wonder(state, "ai_compute") else 0
+
+
+static func wonder_hw_discount(state: GameState) -> float:
+	return 0.10 if has_wonder(state, "chip_fab") else 0.0
+
+
+static func wonder_factory_cap_bonus(state: GameState) -> float:
+	return 0.20 if has_wonder(state, "chip_fab") else 0.0
+
+
+static func wonder_overseas_bonus(state: GameState) -> float:
+	return 0.12 if has_wonder(state, "global_hq") else 0.0
+
+
+static func wonder_dev_cap_mult(state: GameState) -> float:
+	return 1.25 if has_wonder(state, "ai_compute") else 1.0
+
+
+static func wonder_info(state: GameState, _data: DataLoader = null) -> Array:
+	var out: Array = []
+	if state == null:
+		return out
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	for w_v in WONDER_DEFS:
+		var w: Dictionary = w_v as Dictionary
+		var wid: String = String(w["id"])
+		var built: bool = has_wonder(state, wid)
+		var req_yr: int = int(w["unlock_year"])
+		var req_rep: int = int(w["req_rep"])
+		var cost: int = int(round(float(int(w["base_cost"])) * ops_m / 100000.0)) * 100000
+		var maint: int = int(round(float(int(w["maint_base"])) * ops_m / 10000.0)) * 10000
+		var reason: String = ""
+		if built:
+			reason = "已竣工投产。"
+		elif state.year < req_yr:
+			reason = "需至 %d 年后解锁立项。" % req_yr
+		elif state.reputation < req_rep:
+			reason = "企业声望不足（需 %d，当前 %d）。" % [req_rep, state.reputation]
+		elif state.cash < cost:
+			reason = "现金不足（需 %s，当前 %s）。" % [ThemeFactory.fmt_compact_money(cost), ThemeFactory.fmt_compact_money(state.cash)]
+		out.append({
+			"id": wid,
+			"name": String(w["name"]),
+			"short_name": String(w["short_name"]),
+			"unlock_year": req_yr,
+			"req_rep": req_rep,
+			"cost": cost,
+			"maint": maint,
+			"rep_reward": int(w["rep_reward"]),
+			"effect_summary": String(w["effect_summary"]),
+			"desc": String(w["desc"]),
+			"built": built,
+			"can_build": (not built) and reason.is_empty(),
+			"block_reason": reason,
+		})
+	return out
+
+
+static func build_wonder(state: GameState, data: DataLoader, wonder_id: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "状态未就绪。"}
+	var info: Dictionary = {}
+	for w_v in wonder_info(state, data):
+		var wd: Dictionary = w_v as Dictionary
+		if String(wd["id"]) == wonder_id:
+			info = wd
+			break
+	if info.is_empty():
+		return {"ok": false, "msg": "未找到对应战略产业奇观。"}
+	if not bool(info.get("can_build", false)):
+		return {"ok": false, "msg": String(info.get("block_reason", "当前暂不满足建造条件。"))}
+	var cost: int = int(info["cost"])
+	state.cash -= cost
+	state.record_ledger("investing_out", cost)
+	state.wonders_built.append(wonder_id)
+	state.add_reputation(int(info["rep_reward"]))
+	state.add_chronicle("产业奇观", "斥资 %s 落成战略奇观【%s】！中关村天际线同步点亮专属光效！" % [
+		ThemeFactory.fmt_compact_money(cost), String(info["name"])
+	])
+	return {
+		"ok": true,
+		"wonder_id": wonder_id,
+		"cost": cost,
+		"msg": "战略奇观【%s】圆满竣工！（投入 %s · 声望 %s · %s）" % [
+			String(info["name"]), ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta), String(info["effect_summary"])
+		],
+	}
+
+
+static func _step_wonders_monthly(state: GameState, _events: Array) -> void:
+	if state == null or state.wonders_built.is_empty():
+		return
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var total_maint: int = 0
+	for w_v in WONDER_DEFS:
+		var w: Dictionary = w_v as Dictionary
+		if state.wonders_built.has(String(w["id"])):
+			total_maint += int(round(float(int(w["maint_base"])) * ops_m / 10000.0)) * 10000
+	if total_maint > 0:
+		state.cash -= total_maint
+		state.record_ledger("operating_expense", total_maint)
 
 
 static func overseas_market_info(state: GameState, _data: DataLoader = null) -> Array:
@@ -1672,7 +1900,7 @@ static func overseas_market_info(state: GameState, _data: DataLoader = null) -> 
 	for r_v in OVERSEAS_REGIONS:
 		var r: Dictionary = r_v as Dictionary
 		var rid: String = String(r["id"])
-		var req_year: int = int(r["unlock_year"])
+		var req_year: int = maxi(1984, int(r["unlock_year"]) - int(state.founder_talent().get("early_overseas_years", 0)))
 		var req_rep: int = int(r["req_rep"])
 		var req_cnt: int = int(r["req_own_count"])
 		var req_sc: int = int(r["req_own_score"])
@@ -1758,6 +1986,10 @@ static func expand_overseas_market(state: GameState, data: DataLoader, region_id
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
 	state.overseas_markets.append(region_id)
+	if GlobalTradeSim.NODES.has(region_id):
+		var gnd: Dictionary = GlobalTradeSim.ensure_nodes(state)[region_id] as Dictionary
+		gnd["export_open"] = true
+		gnd["tier"] = "brand"
 	state.add_reputation(int(rdef.get("rep_reward", 3)))
 	state.add_chronicle("全球出海", "斥资 %s 成功开拓【%s】，开启全球化增量营收通道！" % [ThemeFactory.fmt_compact_money(cost), r_name])
 	return {
@@ -1780,6 +2012,10 @@ static func withdraw_overseas_market(state: GameState, region_id: String) -> Dic
 	var rdef: Dictionary = _region_def_by_id(region_id)
 	var r_name: String = String(rdef.get("name", region_id))
 	state.overseas_markets.remove_at(idx)
+	if GlobalTradeSim.NODES.has(region_id):
+		var gnd_w: Dictionary = GlobalTradeSim.ensure_nodes(state)[region_id] as Dictionary
+		gnd_w["export_open"] = false
+		gnd_w["tier"] = "import" if bool(gnd_w.get("import_open", false)) else "none"
 	var last_pnl_raw: Variant = state.story_flags.get("overseas_last_pnl", {})
 	if last_pnl_raw is Dictionary:
 		var pnl_d: Dictionary = (last_pnl_raw as Dictionary).duplicate(true)
@@ -2155,7 +2391,7 @@ static func _act_late_sea_direct(state: GameState, ch: Dictionary) -> Dictionary
 static func _act_late_eco_steady(state: GameState, _ch: Dictionary) -> Dictionary:
 	state.add_reputation(2)
 	if state.ecosystem_level > 0:
-		var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+		var cap: int = int(round(float(int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])) * wonder_dev_cap_mult(state)))
 		state.ecosystem_devs = mini(cap, state.ecosystem_devs + 20)
 	return {"ok": true, "msg": "稳健开放技术文档与接口（声望 %s%s）。" % [GameState.fmt_rep_delta(state.rep_last_delta), " · 开发者+20" if state.ecosystem_level > 0 else ""]}
 
@@ -2167,7 +2403,7 @@ static func _act_late_eco_open(state: GameState, ch: Dictionary) -> Dictionary:
 	state.story_flags["late_eco_open"] = true
 	if state.ecosystem_level < 2:
 		state.ecosystem_level += 1
-	var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+	var cap: int = int(round(float(int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])) * wonder_dev_cap_mult(state)))
 	state.ecosystem_devs = mini(cap, state.ecosystem_devs + 80)
 	state.add_reputation(5)
 	state.add_chronicle("开源大会", "投入 %s 补贴开源社区，开放生态跃升至 Lv%d（开发者 %d 人）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_level, state.ecosystem_devs])
@@ -2217,7 +2453,7 @@ static func _act_late_ai_open(state: GameState, ch: Dictionary) -> Dictionary:
 	state.story_flags["late_ai_open_base"] = true
 	if state.ecosystem_level < 3:
 		state.ecosystem_level += 1
-	var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+	var cap: int = int(round(float(int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])) * wonder_dev_cap_mult(state)))
 	state.ecosystem_devs = mini(cap, state.ecosystem_devs + 120)
 	state.add_rd_bonus(0.03)
 	state.add_reputation(6)
@@ -2258,7 +2494,7 @@ static func _act_eco_clash_match(state: GameState, ch: Dictionary) -> Dictionary
 	if not bool(pay["ok"]):
 		return pay
 	var lv: int = clampi(state.ecosystem_level, 1, 3)
-	var cap: int = int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])
+	var cap: int = int(round(float(int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])) * wonder_dev_cap_mult(state)))
 	var before_d: int = state.ecosystem_devs
 	var gain_d: int = maxi(5, int(round(float(before_d) * 0.15)))
 	state.ecosystem_devs = mini(cap, before_d + gain_d)
@@ -2282,7 +2518,7 @@ static func _act_eco_clash_match(state: GameState, ch: Dictionary) -> Dictionary
 
 static func _act_eco_clash_open_tools(state: GameState, ch: Dictionary) -> Dictionary:
 	var lv: int = clampi(state.ecosystem_level, 1, 3)
-	var cap: int = int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])
+	var cap: int = int(round(float(int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])) * wonder_dev_cap_mult(state)))
 	var before_d: int = state.ecosystem_devs
 	var gain_d: int = maxi(10, int(round(float(before_d) * 0.30)))
 	state.ecosystem_devs = mini(cap, before_d + gain_d)

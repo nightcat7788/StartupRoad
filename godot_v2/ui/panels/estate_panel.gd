@@ -54,7 +54,9 @@ static func render(
 	var open_vacant_avail: Array = []
 	var own_lms: Array = []
 	var built_lms: Array = []
-	for lm_raw in data.landmarks:
+	var city_lms: Array = data.landmarks_for_city(state.active_city)
+	var seen_own: Dictionary = {}
+	for lm_raw in city_lms:
 		var lm: Dictionary = lm_raw as Dictionary
 		if EstateSim.is_landmark_open(lm, state.year):
 			open_lms.append(lm)
@@ -63,10 +65,19 @@ static func render(
 			var is_vac_c: bool = EstateSim.is_vacant_plot(lm)
 			if not own_c.is_empty():
 				own_lms.append(lm)
+				seen_own[lm_id_c] = true
 			if is_vac_c and (own_c.is_empty() or String(own_c.get("mode", "")) == "land_only"):
 				open_vacant_avail.append(lm)
 			elif not is_vac_c:
 				built_lms.append(lm)
+	# 「我方资产」始终合并另一城市（硅谷/中关村）已持据点，确保双城资产全可见
+	for s_all in state.owned_sites:
+		var lid_a: int = int((s_all as Dictionary).get("landmark_id", -1))
+		if seen_own.has(lid_a) or EstateSim.is_site_inactive(String((s_all as Dictionary).get("mode", "rent"))):
+			continue
+		if data.landmarks_by_id.has(lid_a):
+			own_lms.append(data.landmarks_by_id[lid_a])
+			seen_own[lid_a] = true
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var compact_w: bool = vp_w < 1120.0
@@ -257,24 +268,7 @@ static func _build_pulse_bar(
 		{"k": "办公工位", "v": "%d / %d 人" % [seats_used, seats_cap], "c": ThemeFactory.COL_RED_DARK if seats_used >= seats_cap else ThemeFactory.COL_TEXT},
 		{"k": "月租支出/余层收租", "v": "%s / +%s" % [ThemeFactory.fmt_compact_money(rent_out), ThemeFactory.fmt_compact_money(rent_in)], "c": ThemeFactory.COL_GREEN_DARK},
 	]
-	for idx in range(cells.size()):
-		if idx > 0 and not compact_w:
-			box_container.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_BORDER_LIGHT, 20))
-		var cd: Dictionary = cells[idx] as Dictionary
-		var cell: HBoxContainer = HBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 5)
-		var kl: Label = UiWidgets.make_label(String(cd["k"]), 12, ThemeFactory.COL_TEXT_SUB)
-		kl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		cell.add_child(kl)
-		var vl: Label = UiWidgets.make_label(String(cd["v"]), 13, cd["c"] as Color, true)
-		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		vl.clip_text = true
-		vl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		cell.add_child(vl)
-		box_container.add_child(cell)
+	UiWidgets.add_metric_cells(box_container, cells, not compact_w)
 	return bar
 
 
@@ -325,6 +319,7 @@ static func _build_left_toolbar(
 		AudioSynth.play_ui("click")
 		rerender.call(false)
 	)
+	UiWidgets.attach_crisp_popup(opt, ThemeFactory.COL_PRIMARY)
 	row.add_child(opt)
 
 	var best_mgr: Dictionary = TalentSim.best_store_manager(state)
@@ -344,7 +339,7 @@ static func _build_left_toolbar(
 		{"separator": true, "label": "据点管理"},
 		{
 			"id": "assign_mgr",
-			"label": "一键委任空缺店长 (%d处)" % vacant_mgr_sites.size(),
+			"label": "派最佳店长至首个空缺 (%d处待填)" % vacant_mgr_sites.size(),
 			"disabled": vacant_mgr_sites.is_empty() or best_mgr.is_empty(),
 		},
 	]
@@ -438,7 +433,7 @@ static func _build_left_row(
 	var kpi_txt: String = ""
 	var kpi_col: Color = ThemeFactory.COL_TEXT
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
-	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)
+	var cur_b := EstateSim.property_quote(state, lm, owned)
 	if is_con:
 		var tot_c: int = maxi(1, int(owned.get("build_months_total", 9)))
 		var done_c: int = maxi(0, tot_c - int(owned.get("build_months_left", 1)))
@@ -504,7 +499,7 @@ static func _render_detail_inspector(
 	var own_mode: String = String(owned.get("mode", "")) if is_in else ""
 	var rv_ov: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
-	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)
+	var cur_b := EstateSim.property_quote(state, lm, owned)
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var isl_tag: String = _island_label(lm_id)
 	var b_tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, String(owned.get("role", "")) if (is_in and not is_land_only) else "")
@@ -618,6 +613,12 @@ static func _render_detail_inspector(
 			{"label": "整栋买断价", "value": ThemeFactory.fmt_compact_money(cur_b), "color": ThemeFactory.COL_AMBER_HOVER},
 		], true))
 
+	var bid_hint := EstateSim.property_bid_hint(state, lm, owned)
+	if not bid_hint.is_empty():
+		var bid_label := UiWidgets.make_label(bid_hint, 12, ThemeFactory.COL_AMBER_HOVER)
+		bid_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		right_vbox.add_child(bid_label)
+
 	# 3. 满租率 & 客流指数
 	if is_in and not is_con:
 		var occ_val: String = "—"
@@ -693,10 +694,16 @@ static func _build_district_card(lm: Dictionary, owned: Dictionary, rv_ov: Dicti
 	vb.add_child(p_lbl)
 
 	if not rv_ov.is_empty():
-		var rv_lbl: Label = UiWidgets.make_label(
-			"同楼动态：友商【%s】已入驻（买断整栋产权可清空对方并额外获声望 +3）。" % String(rv_ov.get("rival_name", "友商")),
-			12, ThemeFactory.COL_RED_DARK, true
+		var occ_e: Array = RivalAiSim.rival_site_occupants(state, int(lm["id"]))
+		var occ_nms_e: Array[String] = []
+		for oe_r in occ_e:
+			occ_nms_e.append(String((oe_r as Dictionary).get("rival_name", "友商")))
+		var rv_txt_e: String = (
+			"同楼动态：友商【%s】已入驻（买断整栋产权可清空对方并额外获声望 +3）。" % String(rv_ov.get("rival_name", "友商"))
+			if occ_e.size() <= 1
+			else "同楼动态：%d/%d 席已入驻【%s】（仍可同楼合租，买断可清场并获声望 +3）。" % [occ_e.size(), EstateSim.max_tenant_slots(lm), "、".join(occ_nms_e)]
 		)
+		var rv_lbl: Label = UiWidgets.make_label(rv_txt_e, 12, ThemeFactory.COL_RED_DARK, true)
 		rv_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(rv_lbl)
 
@@ -761,7 +768,7 @@ static func _render_action_section(
 	var is_con: bool = is_in and String(owned.get("mode", "")) == "constructing"
 	var own_mode: String = String(owned.get("mode", "")) if is_in else ""
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
-	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)
+	var cur_b := EstateSim.property_quote(state, lm, owned)
 
 	var act_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_CARD_BORDER, ThemeFactory.COL_SURFACE_RAISED)
 	right_vbox.add_child(act_card)
@@ -821,7 +828,7 @@ static func _render_action_section(
 		# P2 保护：唯一据点与唯一公司总部主址隐藏挂牌出售
 		var can_sell_e: bool = state.owned_sites.size() > 1 and not (String(owned.get("role", "")) == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1)
 		if can_sell_e:
-			var sale_est_e: int = EstateSim.estimate_sale_price(lm, own_mode, state.year, state.month)
+			var sale_est_e := EstateSim.site_sale_price(state, lm, owned)
 			act.add_child(UiWidgets.make_confirm_action_button("挂牌出售 (%s)" % ThemeFactory.fmt_compact_money(sale_est_e), "确认挂牌出售该据点？不可撤销", func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"), "ghost_danger", 3.0, 32.0))
 	elif own_mode == "rent":
 		var role_e: String = String(owned.get("role", "hq"))

@@ -2,6 +2,30 @@ extends "res://scenes/maquette/maquette_materials.gd"
 
 # 3D 城市沙盘天空光影、核心主岛运河、三座云海副岛与四座跨云金拱大桥地形层
 
+# 将每个周期网格的四个角打包进 RGBA，云层采样一次就能同时求高度与坡度。
+func _cloud_noise_texture() -> ImageTexture:
+	const SIDE := 64
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 198406
+	var heights := PackedByteArray()
+	heights.resize(SIDE * SIDE)
+	for i in heights.size():
+		heights[i] = rng.randi() & 255
+	var cells := PackedByteArray()
+	cells.resize(heights.size() * 4)
+	for y in SIDE:
+		var row := y * SIDE
+		var next_row := ((y + 1) % SIDE) * SIDE
+		for x in SIDE:
+			var k := (row + x) * 4
+			var nx := (x + 1) % SIDE
+			cells[k] = heights[row + x]
+			cells[k + 1] = heights[row + nx]
+			cells[k + 2] = heights[next_row + x]
+			cells[k + 3] = heights[next_row + nx]
+	return ImageTexture.create_from_image(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, cells))
+
+
 func _setup_environment_and_camera() -> void:
 	var we: WorldEnvironment = WorldEnvironment.new()
 	_env = Environment.new()
@@ -41,37 +65,26 @@ float vnoise(vec3 p) {
 	           mix(mix(n001, n101, f.x), mix(n011, n111, f.x), f.y), f.z);
 }
 
-// 云海高度场专用 2D 值噪声（每样本 4 次哈希，3D 值噪声需 8 次）
-float hash21(vec2 p) {
-	p = fract(p * vec2(127.1, 311.7));
-	p += dot(p, p + 34.23);
-	return fract(p.x * p.y);
-}
+// 每个云海网格用一次采样取得四角高度。
+uniform sampler2D cloud_cells : repeat_enable, filter_nearest;
 
-float vnoise2(vec2 p) {
-	vec2 i = floor(p);
+// 各通道依次为高度、x 偏导、z 偏导。
+vec3 cloud_sample(vec2 p) {
+	vec4 corners = textureLod(cloud_cells, (floor(p) + 0.5) / vec2(textureSize(cloud_cells, 0)), 0.0);
 	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	vec2 s = f * f * (3.0 - 2.0 * f);
+	vec2 rows = mix(corners.xz, corners.yw, s.x);
+	vec2 slope = vec2(mix(corners.y - corners.x, corners.w - corners.z, s.y), rows.y - rows.x);
+	return vec3(mix(rows.x, rows.y, s.y), slope * 6.0 * f * (1.0 - f));
 }
 
-// 云顶高度场：3 个八度 fbm → 低频团块 + 中频起伏 + 高频蓬松细节
-float cloud_h(vec2 xz, float t) {
-	float h = vnoise2(xz * 0.0062 + vec2(t * 0.0040, t * 0.0024)) * 0.60;
-	h += vnoise2(xz * 0.0155 - vec2(t * 0.0031, 0.0)) * 0.30;
-	h += vnoise2(xz * 0.0380 + vec2(0.0, t * 0.0062)) * 0.10;
-	return h;
-}
-
-// 仅取低频两八度（求云顶法线用；中频权重压低，云团轮廓更圆更蓬松）
-float cloud_h_lo(vec2 xz, float t) {
-	float h = vnoise2(xz * 0.0062 + vec2(t * 0.0040, t * 0.0024)) * 0.80;
-	h += vnoise2(xz * 0.0155 - vec2(t * 0.0031, 0.0)) * 0.20;
-	return h;
+// 低频与中频控制云顶受光，细节层仅影响云量。
+vec4 cloud_field(vec2 xz, float t) {
+	vec3 a = cloud_sample(xz * 0.0062 + vec2(t * 0.0040, t * 0.0024));
+	vec3 b = cloud_sample(xz * 0.0155 - vec2(t * 0.0031, 0.0));
+	float c = cloud_sample(xz * 0.0380 + vec2(0.0, t * 0.0062)).x;
+	return vec4(dot(vec3(a.x, b.x, c), vec3(0.60, 0.30, 0.10)),
+		a.yz * (0.80 * 0.0062) + b.yz * (0.20 * 0.0155), c - 0.5);
 }
 
 void sky() {
@@ -83,8 +96,8 @@ void sky() {
 	// 三年代晴空色温演进：1984 暖阳麦金复古晨光 -> 2000 千禧晴空蓝灰 -> 2020 智算晶透晨蓝
 	float era_01 = clamp(u_era, 0.0, 1.0);
 	float era_12 = clamp(u_era - 1.0, 0.0, 1.0);
-	vec3 day_hor = mix(mix(vec3(0.92, 0.87, 0.78), vec3(0.84, 0.89, 0.93), era_01), vec3(0.80, 0.90, 0.96), era_12);
-	vec3 day_zen = mix(mix(vec3(0.62, 0.74, 0.80), vec3(0.52, 0.68, 0.82), era_01), vec3(0.41, 0.66, 0.87), era_12);
+	vec3 day_hor = mix(mix(vec3(0.97, 0.90, 0.79), vec3(0.84, 0.89, 0.93), era_01), vec3(0.80, 0.90, 0.96), era_12);
+	vec3 day_zen = mix(mix(vec3(0.38, 0.66, 0.85), vec3(0.52, 0.68, 0.82), era_01), vec3(0.41, 0.66, 0.87), era_12);
 	vec3 dusk_hor = vec3(0.86, 0.56, 0.38);
 	vec3 dusk_zen = vec3(0.18, 0.25, 0.42);
 	vec3 night_hor = vec3(0.012, 0.022, 0.042);
@@ -111,22 +124,19 @@ void sky() {
 	float moon_vis = smoothstep(0.38, 0.88, u_night);
 	if (moon_vis > 0.01) {
 		float moon_disc = smoothstep(0.9982, 0.9989, m_dot);
-		float crater = 0.84 + 0.16 * vnoise(d * 58.0);
+		float crater = moon_disc > 0.0 ? 0.84 + 0.16 * vnoise(d * 58.0) : 1.0;
 		float halo = exp((m_dot - 1.0) / 0.0075) * 0.11 + exp((m_dot - 1.0) / 0.0020) * 0.10;
 		col += vec3(0.68, 0.78, 1.0) * halo * moon_vis;
 		col = mix(col, vec3(0.95, 0.96, 0.90) * crater * 1.25, moon_disc * moon_vis);
 	}
 
 	// 悬岛下方蓬松象牙色云海（位移云顶面 + 太阳向明暗 + 空气透视）
-	// 旧版 8 步体积云步进每像素最多 16 次 cloud_density（256 次哈希），且受 AT_CUBEMAP_PASS
-	// 与窄密度带影响，读出来只是一片平白；新版改为「起伏云顶面 + 法线受光」，
-	// 每像素约 5 次高度场采样（44 次哈希），全屏背景像素开销下降约 6 倍且团块/明暗结构清晰。
 	float sea_vis = clamp(1.0 - 0.72 * smoothstep(0.45, 0.85, u_night), 0.0, 1.0);
 	if (d.y < -0.010 && sea_vis > 0.01) {
-		// 三年代云海天底色温：1984 暖象牙淡青 -> 2000 Opt1 柔和淡蓝灰 -> 2020 晶透冰蓝云海
-		vec3 day_abyss = mix(mix(vec3(0.75, 0.81, 0.85), vec3(0.68, 0.78, 0.87), era_01), vec3(0.62, 0.80, 0.92), era_12);
+		// 三年代云海天底色温：1984 湖蓝 -> 2000 深蓝 -> 2020 亮青
+		vec3 day_abyss = mix(mix(vec3(0.37, 0.65, 0.83), vec3(0.32, 0.61, 0.81), era_01), vec3(0.28, 0.64, 0.87), era_12);
 		vec3 abyss = mix(day_abyss, vec3(0.05, 0.08, 0.14), u_night);
-		col = mix(col, abyss, smoothstep(-0.02, -0.45, d.y) * 0.80);
+		col = mix(col, abyss, (1.0 - smoothstep(-0.45, -0.02, d.y)) * 0.80);
 		if (u_clouds_enabled > 0.5) {
 			// 以相机位置为射线原点（云海随镜头平移，浮岛真正「悬」在一层云毯之上）
 			vec3 ro = POSITION;
@@ -135,36 +145,32 @@ void sky() {
 			// 视线与起伏云顶面的交点（2 次定点迭代求交，取代体积步进）
 			float t = (base_y - ro.y) / d.y;
 			vec2 xz = ro.xz + d.xz * t;
-			float h = 0.0;
+			// 用两次采样修正交点，再复用最终采样的解析梯度，省去四次中心差分。
 			for (int k = 0; k < 2; k++) {
-				h = cloud_h(xz, TIME);
-				t = (base_y + amp * (h - 0.5) - ro.y) / d.y;
+				float h0 = cloud_field(xz, TIME).x;
+				t = (base_y + amp * (h0 - 0.5) - ro.y) / d.y;
 				xz = ro.xz + d.xz * t;
 			}
-			h = cloud_h(xz, TIME);
-			// 云顶法线（低频高度场中心差分，梯度限幅避免法线翻转）→ 团块按太阳方向形成明暗
-			float e = 26.0;
-			float hx = cloud_h_lo(xz + vec2(e, 0.0), TIME) - cloud_h_lo(xz - vec2(e, 0.0), TIME);
-			float hz = cloud_h_lo(xz + vec2(0.0, e), TIME) - cloud_h_lo(xz - vec2(0.0, e), TIME);
-			float gx = clamp(hx * amp, -1.7 * e, 1.7 * e);
-			float gz = clamp(hz * amp, -1.7 * e, 1.7 * e);
-			vec3 nrm = normalize(vec3(-gx, 2.0 * e, -gz));
+			vec4 field = cloud_field(xz, TIME);
+			float h = field.x;
+			vec2 grad = clamp(field.yz * amp, vec2(-0.85), vec2(0.85));
+			vec3 nrm = normalize(vec3(-grad.x, 1.0, -grad.y));
 			// 云顶正对太阳的程度（云为次表面散射体，暗部保留柔蓝不压死）
 			float sun_face = clamp(dot(nrm, sun_d), 0.0, 1.0);
 			// 隆起高度提亮（团块感）+ 高频蓬松细节微调
 			float lift = smoothstep(0.26, 0.82, h);
-			float puff = vnoise2(xz * 0.0380 + vec2(0.0, TIME * 0.0062)) - 0.5;
+			float puff = field.w;
 			float lit = clamp(pow(sun_face, 0.72) * 0.74 + 0.28 * lift + 0.10 * puff, 0.0, 1.0);
-			vec3 cl_sh = mix(mix(vec3(0.75, 0.82, 0.89), vec3(0.28, 0.22, 0.32), u_dusk), vec3(0.04, 0.06, 0.11), smoothstep(0.5, 0.9, u_night));
-			vec3 cl_lt = mix(mix(vec3(0.95, 0.97, 0.98), vec3(1.42, 0.72, 0.38), u_dusk), vec3(0.18, 0.23, 0.34), smoothstep(0.5, 0.9, u_night));
+			vec3 cl_sh = mix(mix(vec3(0.44, 0.67, 0.82), vec3(0.28, 0.22, 0.32), u_dusk), vec3(0.04, 0.06, 0.11), smoothstep(0.5, 0.9, u_night));
+			vec3 cl_lt = mix(mix(vec3(0.98, 0.98, 0.94), vec3(1.42, 0.72, 0.38), u_dusk), vec3(0.18, 0.23, 0.34), smoothstep(0.5, 0.9, u_night));
 			// 蓬松柔白积云与淡蓝晴空间自然过渡（对齐 Opt1 参考图静谧建筑晴空）
-			float cloud_cov = smoothstep(0.36, 0.68, h + 0.12 * puff);
+			float cloud_cov = smoothstep(0.43, 0.76, h + 0.10 * puff);
 			vec3 sky_gap = mix(abyss, hor_c, smoothstep(-0.35, -0.02, d.y) * 0.65);
 			vec3 c = mix(sky_gap, mix(cl_sh, cl_lt, lit), cloud_cov);
 			// 远处云海融入地平线晴空雾
 			float fog = smoothstep(1300.0, 5600.0, t);
 			c = mix(c, mix(abyss, hor_c, 0.60), fog * 0.88);
-			float horizon_fade = smoothstep(-0.010, -0.075, d.y);
+			float horizon_fade = 1.0 - smoothstep(-0.075, -0.010, d.y);
 			col = mix(col, c, horizon_fade * sea_vis);
 		}
 	}
@@ -174,6 +180,7 @@ void sky() {
 """
 	_sky_mat = ShaderMaterial.new()
 	_sky_mat.shader = sky_sh
+	_sky_mat.set_shader_parameter("cloud_cells", _cloud_noise_texture())
 	# 渲染开销 A/B 探针：ZGC_SKY_CLOUDS_OFF=1 时关闭云海层，用于单独量化天空着色器的每像素成本
 	if OS.get_environment("ZGC_SKY_CLOUDS_OFF").strip_edges() == "1":
 		_sky_mat.set_shader_parameter("u_clouds_enabled", 0.0)
@@ -241,10 +248,11 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	var era_idx: int = _map_era()
 	var dec_era: int = _city_decade_era()
 	var era_key: int = era_idx * 10 + dec_era
-	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0 and era_key == _last_map_era:
+	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0 and era_key == _last_map_era and active_city == _last_atmosphere_city:
 		return
 	_last_night_val = n
 	_last_map_era = era_key
+	_last_atmosphere_city = active_city
 	var dusk: float = clampf(1.0 - absf(n - 0.5) * 2.1, 0.0, 1.0)
 	var daylight: float = clampf(1.0 - n * 1.45, 0.0, 1.0)
 	var moonlight: float = smoothstep(0.56, 0.94, n)
@@ -265,17 +273,17 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
 		# Opus 5.5 商业三代光照色温拉开：1984 暖胶片 -> 1993/2003 清澈蓝白 -> 2014+ 冷静银青，提亮消除泥塑感
-		var day_amb_arr: Array[Color] = [Color("#E2CFAE"), Color("#D7DFE6"), Color("#D3DEE9"), Color("#C6DCEC")]
+		var day_amb_arr: Array[Color] = [Color("#C0D9E9"), Color("#D7DFE6"), Color("#D3DEE9"), Color("#C6DCEC")]
 		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
 		_env.ambient_light_energy = lerpf(0.42 if dec_era >= 3 else 0.44, 0.36, n)
-		var day_exp: float = 0.94 if dec_era == 0 else (0.96 if dec_era <= 2 else 0.93)
+		var day_exp: float = 0.91 if dec_era == 0 else (0.93 if dec_era <= 2 else 0.92)
 		_env.tonemap_exposure = lerpf(day_exp, 0.96, n)
 		_env.tonemap_white = 5.0 if dec_era == 0 else 6.0
-		var fog_day_arr: Array[Color] = [Color("#E8DCC4"), Color("#DCE4EC"), Color("#D6E4F0"), Color("#C2DEEE")]
+		var fog_day_arr: Array[Color] = [Color("#D4E6EF"), Color("#DCE4EC"), Color("#D6E4F0"), Color("#C2DEEE")]
 		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
 		_env.fog_depth_begin = 520.0 if dec_era == 0 else (600.0 if dec_era <= 2 else 660.0)
-		_env.fog_density = lerpf(0.26, 0.42, maxf(n, dusk * 0.5))
+		_env.fog_density = lerpf(0.15, 0.42, maxf(n, dusk * 0.5))
 		_env.glow_intensity = lerpf(0.06 if dec_era >= 3 else (0.03 if dec_era == 2 else 0.0), 0.24 if dec_era >= 3 else 0.22, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.02 if dec_era >= 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
@@ -285,56 +293,60 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var day_sun_arr: Array[Color] = [Color("#FFE2B0"), Color("#FFF8EE"), Color("#F5F9FE"), Color("#EEF6FF")]
+			var day_sun_arr: Array[Color] = [Color("#FFF1D9"), Color("#FFF8EE"), Color("#F5F9FE"), Color("#EEF6FF")]
 			var day_sun_col: Color = day_sun_arr[clampi(dec_era, 0, 3)]
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
 			_sun.light_energy = (1.10 if dec_era == 0 else (1.18 if dec_era <= 2 else 1.15)) * daylight * (1.0 - 0.24 * dusk)
 			_sun.shadow_opacity = 0.90
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		var fill_arr: Array[Color] = [Color("#D9CBB2"), Color("#D0DFEC"), Color("#C9DDF0"), Color("#A9D6F2")]
+		var fill_arr: Array[Color] = [Color("#A9D4ED"), Color("#D0DFEC"), Color("#C9DDF0"), Color("#A9D6F2")]
 		var fill_day: Color = fill_arr[clampi(dec_era, 0, 3)]
 		_fill_light.light_color = fill_day.lerp(Color("#7C94B8"), n)
 		_fill_light.light_energy = lerpf(0.22 if dec_era == 0 else (0.24 if dec_era <= 2 else 0.28), 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
+	if active_city == "sv":
+		MaquetteSvParams.apply_sv_atmosphere(_env, _sun, _fill_light, _sky_mat, n, dusk, day_phase)
 
 	# 四时代共享地景与建筑基础材质实时色板演进（拉开 1984 暖胶片 / 2000 蓝白 / 2020 银青对比度）
 	if _mat_concrete != null:
-		var conc_arr: Array[Color] = [Color("#C4B396"), Color("#C7C9CC"), Color("#C9CCD0"), Color("#B7C6D3")]
+		var conc_arr: Array[Color] = [Color("#C2C3BD"), Color("#C7C9CC"), Color("#C9CCD0"), Color("#B7C6D3")]
 		_mat_concrete.albedo_color = conc_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster != null:
-		var pl_arr: Array[Color] = [Color("#C9B89C"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
+		var pl_arr: Array[Color] = [Color("#D4CCB9"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
 		_mat_housing_plaster.albedo_color = pl_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster_warm != null:
-		var plw_arr: Array[Color] = [Color("#B67050"), Color("#C6A68C"), Color("#C6CCD4"), Color("#C6D3E0")]
+		var plw_arr: Array[Color] = [Color("#BA6749"), Color("#C6A68C"), Color("#C6CCD4"), Color("#C6D3E0")]
 		_mat_housing_plaster_warm.albedo_color = plw_arr[clampi(dec_era, 0, 3)]
 	if _mat_civic_cream != null:
-		var cc_arr: Array[Color] = [Color("#CBB89A"), Color("#CECBBF"), Color("#CAD0D8"), Color("#D4DFE8")]
+		var cc_arr: Array[Color] = [Color("#DBD0B5"), Color("#CECBBF"), Color("#CAD0D8"), Color("#D4DFE8")]
 		_mat_civic_cream.albedo_color = cc_arr[clampi(dec_era, 0, 3)]
 	if _mat_stone_tower != null:
-		var st_arr: Array[Color] = [Color("#B5A999"), Color("#C0C4C8"), Color("#C6CFD8"), Color("#CFD9E3")]
+		var st_arr: Array[Color] = [Color("#A5B2B7"), Color("#C0C4C8"), Color("#C6CFD8"), Color("#CFD9E3")]
 		_mat_stone_tower.albedo_color = st_arr[clampi(dec_era, 0, 3)]
 	if _mat_trim_blue != null:
-		var tb_arr: Array[Color] = [Color("#627270"), Color("#4B7490"), Color("#3973A8"), Color("#2E82C6")]
+		var tb_arr: Array[Color] = [Color("#29788B"), Color("#4B7490"), Color("#3973A8"), Color("#2E82C6")]
 		_mat_trim_blue.albedo_color = tb_arr[clampi(dec_era, 0, 3)]
 	if _mat_pitch_green != null:
-		var pg_arr: Array[Color] = [Color("#688148"), Color("#567A4B"), Color("#4D7953"), Color("#448464")]
+		var pg_arr: Array[Color] = [Color("#48835D"), Color("#567A4B"), Color("#4D7953"), Color("#448464")]
 		_mat_pitch_green.albedo_color = pg_arr[clampi(dec_era, 0, 3)]
 	if _mat_track_terra != null:
 		# 1984-1992 煤渣黄土操场 -> 1993-2002 早期砖红跑道 -> 2003+ 现代塑胶红跑道
-		var tr_arr: Array[Color] = [Color("#9E8D75"), Color("#A66750"), Color("#B65742"), Color("#BA5540")]
+		var tr_arr: Array[Color] = [Color("#AC8063"), Color("#A66750"), Color("#B65742"), Color("#BA5540")]
 		_mat_track_terra.albedo_color = tr_arr[clampi(dec_era, 0, 3)]
 	if _mat_vacant_earth != null:
 		# 1984-1992 暖黄海淀农田土 -> 2003+ 城市规划平整地基
-		var ve_arr: Array[Color] = [Color("#BDA784"), Color("#B8B0A0"), Color("#B2BCC6"), Color("#B2BCC6")]
+		var ve_arr: Array[Color] = [Color("#B6AA8D"), Color("#B8B0A0"), Color("#B2BCC6"), Color("#B2BCC6")]
 		_mat_vacant_earth.albedo_color = ve_arr[clampi(dec_era, 0, 3)]
 	if _mat_asphalt != null:
-		var as_arr: Array[Color] = [Color("#6E675C"), Color("#565B62"), Color("#4F555D"), Color("#38434F")]
+		var as_arr: Array[Color] = [Color("#495762"), Color("#43535E"), Color("#4F555D"), Color("#38434F")]
 		_mat_asphalt.albedo_color = as_arr[clampi(dec_era, 0, 3)]
 	if _fountain_arch_root != null:
 		_fountain_arch_root.visible = (_era_year() >= 1995)
 
 	# 白昼零自发光、入夜克制精准分级点亮（所有材质严守 < 1.35 不冲白，还原博物馆级沙盘色彩）
+	if _mat_glass_tower == null:
+		return
 	var win_e: float = 0.98 * night_glow
 	_mat_glass_tower.emission_energy_multiplier = win_e * 0.95
 	_mat_bronze_tower.emission_energy_multiplier = win_e * 0.86
@@ -492,8 +504,8 @@ void fragment() {
 	float bank_dist = 0.5 - abs(UV.x - 0.5);
 	float bank_ao = mix(0.70, 1.0, smoothstep(0.015, 0.14, bank_dist));
 	float shallow = 1.0 - smoothstep(0.04, 0.24, bank_dist);
-	// v3.0 Opt1 静谧钢青蓝运河水色（去荧光青，还原参考图沉稳镜面水感）
-	vec3 col_day = mix(vec3(0.110, 0.275, 0.375), vec3(0.185, 0.395, 0.485), rip * 0.55 + shallow * 0.45);
+	// 深水偏青，浅水反射浅绿，保留夜间的蓝色倒影。
+	vec3 col_day = mix(vec3(0.035, 0.302, 0.354), vec3(0.096, 0.478, 0.465), rip * 0.55 + shallow * 0.45);
 	vec3 col_dusk = mix(vec3(0.09, 0.19, 0.25), vec3(0.16, 0.26, 0.31), rip);
 	vec3 col_night = mix(vec3(0.048, 0.105, 0.165), vec3(0.075, 0.150, 0.220), rip);
 	vec3 c = u_night < 0.5 ? mix(col_day, col_dusk, u_night * 2.0) : mix(col_dusk, col_night, (u_night - 0.5) * 2.0);
@@ -507,6 +519,11 @@ void fragment() {
 	float warm_band = pow(max(0.0, sin(UV.y * 36.0 + sin(TIME * 0.95 + UV.x * 12.0) * 0.85)), 4.0) * smoothstep(0.10, 0.46, abs(UV.x - 0.5));
 	vec3 refl_glow = vec3(0.95, 0.66, 0.30) * warm_band * 0.30 + vec3(0.28, 0.64, 0.82) * f_ring * exp(-f_r * 0.07) * 0.30;
 	vec3 sub_blue = vec3(0.10, 0.26, 0.40) * edge_rim * 0.30 + vec3(0.02, 0.05, 0.09);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.2);
+	float shimmer = pow(clamp(rip * 1.18 - 0.22, 0.0, 1.0), 3.0) * (1.0 - far_k);
+	vec3 sky_fres_col = mix(vec3(0.74, 0.89, 0.97), vec3(0.98, 0.72, 0.44), u_dusk);
+	c = mix(c, sky_fres_col, fres * (1.0 - 0.72 * n_mask) * 0.34);
+	c += vec3(0.16, 0.22, 0.24) * shimmer * (1.0 - 0.65 * n_mask) * (0.35 + 0.65 * u_dusk);
 	ALBEDO = c;
 	// 程序化双频波纹法线扰动（近景运河水面呈现真实微光水波，告别死板镜面烤漆感）
 	float e = 0.35;
@@ -517,13 +534,13 @@ void fragment() {
 	float nx_w = gx * 0.55 * (1.0 - far_k) * (1.0 - 0.55 * n_mask);
 	float nz_w = gz * 0.55 * (1.0 - far_k) * (1.0 - 0.55 * n_mask);
 	NORMAL = normalize(NORMAL + TANGENT * nx_w + BINORMAL * nz_w);
-	ROUGHNESS = mix(0.09, 0.26, n_mask) + far_k * 0.10;
+	ROUGHNESS = mix(0.08, 0.24, n_mask) + far_k * 0.10;
 	METALLIC = mix(0.24, 0.08, n_mask);
-	SPECULAR = mix(0.60, 0.16, n_mask);
-	// 夜间菲涅尔边光 + 月光底色，让上游河道轮廓可辨
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	sub_blue += vec3(0.035, 0.060, 0.095) + vec3(0.06, 0.09, 0.14) * fres;
-	EMISSION = (sub_blue + refl_glow) * (n_mask * 0.95 + u_dusk * 0.28);
+	SPECULAR = mix(0.64, 0.18, n_mask);
+	// 夜间菲涅尔边光 + 黄昏微光波纹，让上游河道轮廓与湾港波光更具层次
+	float dusk_glint = shimmer * u_dusk * 0.22 + fres * u_dusk * 0.14;
+	sub_blue += vec3(0.035, 0.060, 0.095) + vec3(0.06, 0.10, 0.16) * fres;
+	EMISSION = (sub_blue + refl_glow) * (n_mask * 0.95 + u_dusk * 0.32) + vec3(0.96, 0.68, 0.36) * dusk_glint;
 }
 """
 	_water_mat = ShaderMaterial.new()
@@ -545,7 +562,7 @@ void fragment() {
 	float edge_fade = smoothstep(0.0, 0.14, UV.x) * smoothstep(1.0, 0.86, UV.x);
 	float bot_fade = 1.0 - smoothstep(0.52, 1.0, UV.y);
 	float foam_top = pow(clamp(1.0 - UV.y, 0.0, 1.0), 18.0);
-	vec3 col = mix(vec3(0.08, 0.38, 0.64), vec3(0.68, 0.88, 0.96), streak * 0.62 + foam_top * 0.65);
+	vec3 col = mix(vec3(0.045, 0.41, 0.50), vec3(0.68, 0.92, 0.95), streak * 0.62 + foam_top * 0.65);
 	vec3 night_col = mix(vec3(0.04, 0.14, 0.30), vec3(0.20, 0.40, 0.64), streak * 0.55 + foam_top * 0.45);
 	float n_k = smoothstep(0.28, 0.86, u_night);
 	ALBEDO = mix(col, night_col, n_k * 0.68);
@@ -584,7 +601,12 @@ void fragment() {
 	# 夜景深空精细星辰穹顶（680 颗细腻微星，告别稀疏大白点）
 	var star_mm: MultiMesh = MultiMesh.new()
 	star_mm.transform_format = MultiMesh.TRANSFORM_3D
-	star_mm.mesh = _unit_sphere_mesh
+	var star_mesh: SphereMesh = SphereMesh.new()
+	star_mesh.radius = 0.5
+	star_mesh.height = 1.0
+	star_mesh.radial_segments = 6
+	star_mesh.rings = 3
+	star_mm.mesh = star_mesh
 	var star_cnt: int = 680
 	star_mm.instance_count = star_cnt
 	var srng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -1222,6 +1244,7 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 
 	var islands: Array[Dictionary] = [
 		{
+			"key": "wudaokou", "open_year": 1992,
 			"ctr": EAST_ISLAND_CENTER, "w": EAST_ISLAND_W, "d": EAST_ISLAND_D, "h": 13.5,
 			"title": "东翼 · 五道口科研岛", "sub": "智算AI与高校科研扩建新区",
 			"sub_84": "学院路高校与院所协作区", "sub_95": "五道口科研与产学研新区",
@@ -1229,6 +1252,7 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 			"wf_pos": Vector3(EAST_ISLAND_CENTER.x + EAST_ISLAND_W * 0.5 - 0.5, -1.2, -40.0), "wf_rot": PI * 0.5,
 		},
 		{
+			"key": "shangdi", "open_year": 2000,
 			"ctr": NORTH_ISLAND_CENTER, "w": NORTH_ISLAND_W, "d": NORTH_ISLAND_D, "h": 13.5,
 			"title": "北翼 · 上地科创扩建区", "sub": "软件园、数码港与互联网总部基地",
 			"sub_84": "海淀北郊规划储备区", "sub_95": "上地信息产业与软件园区",
@@ -1236,6 +1260,7 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 			"wf_pos": Vector3(0.0, -1.2, NORTH_ISLAND_CENTER.z - NORTH_ISLAND_D * 0.5 + 0.5), "wf_rot": PI,
 		},
 		{
+			"key": "yongfeng", "open_year": 2010,
 			"ctr": WEST_ISLAND_CENTER, "w": WEST_ISLAND_W, "d": WEST_ISLAND_D, "h": 13.5,
 			"title": "西翼 · 永丰智造新区", "sub": "晶圆芯片、车联工场与高端智造基地",
 			"sub_84": "西郊工业规划储备地", "sub_95": "永丰科技产业制造基地",
@@ -1297,10 +1322,12 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 						_sph(base, 0.36, Vector3(lx, 5.55, lz), _mat_lamp_bulb)
 						pool_pts.append(Vector3(lx, 0.26, lz))
 
-		# 4. 副岛区域铭牌锚点
+		# 4. 副岛区域铭牌锚点（附带年代开放年份，支持全景态实时显示锁定/可拍空地数）
 		_static_label_anchors.append({
 			"kind": "landmark_public",
 			"id": -50,
+			"island_key": String(isl["key"]),
+			"open_year": int(isl["open_year"]),
 			"title": String(isl["title"]),
 			"sub": String(isl["sub"]),
 			"sub_84": String(isl["sub_84"]),

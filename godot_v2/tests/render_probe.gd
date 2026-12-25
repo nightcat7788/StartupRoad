@@ -9,6 +9,8 @@ var _perf_gate_ok: bool = true
 var _era_shot_active: bool = false
 var _era_shot_elapsed: float = 0.0
 var _era_shot_saved: bool = false
+const EXPECTED_SHOTS := 30
+var _saved_shots: Dictionary = {}
 
 
 func _get_out_dir() -> String:
@@ -22,8 +24,10 @@ func _save_shot(fname: String) -> void:
 	var out_dir: String = _get_out_dir()
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var img: Image = root.get_texture().get_image()
-	if img != null:
-		img.save_png(out_dir.path_join(fname))
+	if img == null or img.is_empty() or img.save_png(out_dir.path_join(fname)) != OK:
+		push_error("Could not save render probe image " + fname)
+		return
+	_saved_shots[fname] = true
 
 
 func _find_button_by_substr(root_node: Node, substr: String) -> Button:
@@ -136,8 +140,667 @@ func _check_open_panel(panel_tag: String) -> void:
 		_check_control_bounds("drawer_card:%s" % panel_tag, dc)
 
 
+# Windows 渲染脚本用单独的用户目录启动此项。关闭垂直同步，帧耗时只作记录。
+var _display_check := OS.get_environment("ZGC_DISPLAY_CHECK") == "1"
+
+
+func _verify_display(ok: bool, description: String) -> void:
+	_layout_checks += 1
+	if not ok:
+		_layout_violations.append(description)
+		printerr("[DISPLAY_FAIL] " + description)
+
+
+func _wait_frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+func _measure_scene(tag: String, expected: Vector2i, city: CityMapView, capture: bool = false) -> void:
+	await _wait_frames(14)
+	var times: Array[int] = []
+	var start := Time.get_ticks_usec()
+	var prev := start
+	for i in 72:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		times.append(now - prev)
+		prev = now
+	times.sort()
+	var vp: SubViewport = city._sub_vp
+	_verify_display(vp.size == expected, "%s 3D surface %s expected %s" % [tag, vp.size, expected])
+	_verify_display(vp.render_target_update_mode != SubViewport.UPDATE_DISABLED, tag + " 3D surface active")
+	print("[DISPLAY] %s output=%s 3D=%s mean_ms=%.2f median_ms=%.2f p95_ms=%.2f draw_calls=%d video_MiB=%.1f static_MiB=%.1f" % [
+		tag, root.size, vp.size, (prev - start) / 72000.0, times[36] / 1000.0, times[68] / 1000.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
+	if capture:
+		_verify_display(root.get_texture().get_size() == Vector2(expected), tag + " native framebuffer")
+		_save_shot(tag + ".png")
+
+
+func _phone_touch(index: int, pos: Vector2, down: bool, canceled := false) -> void:
+	var ev := InputEventScreenTouch.new()
+	ev.index = index
+	ev.position = pos
+	ev.device = 0
+	ev.pressed = down
+	ev.canceled = canceled
+	root.push_input(ev, true)
+
+
+func _phone_drag(index: int, pos: Vector2) -> void:
+	var ev := InputEventScreenDrag.new()
+	ev.index = index
+	ev.position = pos
+	ev.device = 0
+	root.push_input(ev, true)
+
+
+func _phone_map_check(game, city: CityMapView) -> void:
+	game._audio.set_touch_ui_mode("auto")
+	game._panels.settings_changed.emit()
+	city._mobile_rendering = true
+	root.content_scale_factor = 1.25
+	root.size = Vector2i(1920, 1080)
+	await _wait_frames(10)
+	_verify_display(city._sub_vp.size == Vector2i(1920, 1080), "mobile standard native FHD")
+	root.size = Vector2i(2400, 1080)
+	await _wait_frames(10)
+	_verify_display(city._sub_vp.size == Vector2i(2147, 966), "mobile ultrawide scene budget")
+	game._on_map_filter_clicked("vacant")
+	game._toggle_map_ad_popover(true)
+	game._map_ad_tools_toggle.pressed.emit()
+	# 在保留上下系统栏的短屏上才需要滚动，无遮挡时整张卡片可放下。
+	game._layout_safe_area(44, 32, 18, 28)
+	await _wait_frames(8)
+	var ad_option: Button = game._map_ad_tier_btns[1]
+	var ad_scroll := ad_option.get_parent().get_parent() as ScrollContainer
+	var previous_tier: int = game.state.company_ad_tier
+	var before_cash: int = game.state.cash
+	ad_scroll.ensure_control_visible(ad_option)
+	await _wait_frames(4)
+	var old_y := ad_scroll.scroll_vertical
+	var bar := ad_scroll.get_v_scroll_bar()
+	_verify_display(bar.max_value > bar.page and ad_scroll.get_global_rect().encloses(ad_option.get_global_rect()), "visible tier in a scrollable ad card")
+	await _screen_swipe(ad_option, Vector2(0, -84))
+	_verify_display(ad_scroll.scroll_vertical > old_y, "a swipe starting on an ad tier scrolls the card")
+	_verify_display(game.state.cash == before_cash and game.state.company_ad_tier == previous_tier, "ad drag never changes the contract")
+	ad_scroll.scroll_vertical = 0
+	game._apply_mobile_safe_area()
+	var slogan := "科技 创新每一天"
+	game._map_ad_slogan_edit.text = slogan
+	game._on_vp_size_changed()
+	_verify_display(game._map_ad_tools_box.is_visible_in_tree(), "ad tools survive resize")
+	game._map_ad_tier_btns[2].pressed.emit()
+	await _wait_frames(50)
+	_verify_display(city.active_filter == "all", "ad focus clears incompatible filter")
+	_save_shot("phone_ad_panel.png")
+	game._toggle_map_ad_popover(false)
+	city._labels_hint_left = 0
+	city.set_selected_landmark(-1)
+	await _wait_frames(12)
+	var pos := Vector2.ZERO
+	for item in city._label_draw_items:
+		if item.kind == "ad_banner" and String(item.title).contains(slogan):
+			pos = item.pill.get_center()
+	_verify_display(city._map_labels_overlay.is_visible_in_tree() and pos != Vector2.ZERO, "ad retains slogan without hints")
+	_verify_display(root.get_texture().get_size() == Vector2(2400, 1080), "mobile native overlay")
+	_save_shot("phone_map.png")
+	var mq = city._maquette
+	var pickable := false
+	for surface in mq._ad_surfaces:
+		var face: Label3D = surface.face
+		if face.is_visible_in_tree() and mq.pick_landmark_at(mq.project_world_pos(face.global_position), true) == -100:
+			pickable = true
+			break
+	_verify_display(pickable, "physical ad face selectable")
+	var taps := [0]
+	city.ad_banner_clicked.connect(func(): taps[0] += 1)
+	game._toggle_map_filter_popup(true)
+	await _screen_tap(city, pos)
+	_verify_display(not game._map_filter_popup.visible and taps[0] == 0 and city._touch_points.is_empty(), "dismissing filter does not tap the ad behind it")
+	# 经由引擎输入队列验证首指和模拟鼠标不会重复触发地图操作。
+	for down in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = city.get_viewport_transform() * pos
+		event.pressed = down
+		event.index = 0
+		event.device = 0
+		Input.parse_input_event(event)
+		await _wait_frames(3)
+	_verify_display(game._map_ad_popover.is_visible_in_tree() and taps[0] == 1, "first finger opens ad once")
+	game._toggle_map_ad_popover(false)
+	_phone_touch(2, pos, true)
+	_phone_touch(2, pos, false, true)
+	_verify_display(city._touch_points.is_empty() and not game._map_ad_popover.visible, "cancel does not activate ad")
+	var center := city.size * Vector2(0.5, 0.62)
+	var first := center - Vector2(100, 0)
+	var second := center + Vector2(100, 0)
+	var target: Vector3 = mq.cam_target
+	var yaw: float = mq.cam_yaw
+	_phone_touch(5, first, true)
+	first.x += 40
+	_phone_drag(5, first)
+	await process_frame
+	_verify_display(target.distance_to(mq.cam_target) > 0.01 and is_equal_approx(yaw, mq.cam_yaw), "one finger pans")
+	var dist: float = mq.cam_dist
+	_phone_touch(1, second, true)
+	var anchor: Vector2 = city._local_to_subvp_pos((first + second) * 0.5)
+	var ray: Vector3 = mq.camera.project_ray_normal(anchor)
+	var ground: Vector3 = mq.camera.global_position + ray * ((mq.cam_target.y - mq.camera.global_position.y) / ray.y)
+	second.x += 60
+	_phone_drag(1, second)
+	await process_frame
+	_verify_display(mq.cam_dist < dist and is_equal_approx(yaw, mq.cam_yaw), "reverse finger IDs pinch without spin")
+	var moved: Vector2 = mq.project_world_pos(ground)
+	_verify_display(moved.distance_to(city._local_to_subvp_pos((first + second) * 0.5)) < 2.0, "pinch tracks midpoint")
+	_phone_touch(1, second, false)
+	target = mq.cam_target
+	first.y += 35
+	_phone_drag(5, first)
+	await process_frame
+	_verify_display(target.distance_to(mq.cam_target) > 0.01, "remaining finger resumes pan")
+	_phone_touch(5, first, false)
+	_verify_display(city._touch_points.is_empty() and not game._map_ad_popover.visible, "gesture released cleanly")
+	await _check_touch_continuity(city, center)
+	game._on_pick_company_ad_tier(0)
+	await _wait_frames(8)
+	_verify_display(not mq.has_campaign_signs(), "stopped ad loses physical targets")
+	print("[PHONE] framebuffer=", root.get_texture().get_size(), " scene=", city._sub_vp.size, " ad=", pos)
+
+
+func _check_touch_continuity(city: CityMapView, center: Vector2) -> void:
+	var mq = city._maquette
+	var start: Vector3 = mq.cam_target
+	var yaw: float = mq.cam_yaw
+	var dist: float = mq.cam_dist
+	var target_size := city._sub_vp.size
+	_phone_touch(0, center, true)
+	for dx in range(1, 40):
+		_phone_drag(0, center + Vector2(dx, 0))
+	_verify_display(city._touch_pending and mq.cam_target == start, "fast input coalesced before render")
+	await process_frame
+	_verify_display(start.distance_to(mq.cam_target) > 0.1, "subpixel samples combine into pan")
+	city.mouse_exited.emit()
+	_phone_drag(0, center)
+	_phone_touch(0, center, false)
+	_verify_display(start.distance_to(mq.cam_target) < 0.01 and not city._touch_pending, "pan returns to start on same-frame release across HUD")
+	var a := center - Vector2(90, 0)
+	var b := center + Vector2(90, 0)
+	_phone_touch(0, a, true)
+	_phone_touch(3, b, true)
+	_phone_touch(4, center, true)
+	_phone_touch(4, center, false, true)
+	_verify_display(city._touch_points.size() == 2, "ignored third touch cannot cancel active pinch")
+	for frame in 60:
+		for sub in 4:
+			var t := TAU * (frame * 4 + sub + 1) / 120.0
+			var arm := Vector2(90 + 35 * (1 - cos(t)), 0)
+			var mid := center + Vector2(16 * sin(t), 0)
+			_phone_drag(0, mid - arm)
+			_phone_drag(3, mid + arm)
+		await process_frame
+		if frame == 14:
+			_verify_display(absf(mq.cam_dist / dist - 90.0 / 160.0) < 0.005, "pinch scale follows distance")
+	_verify_display(absf(mq.cam_dist - dist) < 0.02 and start.distance_to(mq.cam_target) < 0.02, "pinch and pan round trip")
+	_verify_display(is_equal_approx(mq.cam_yaw, yaw) and city._sub_vp.size == target_size, "no spurious orbit or viewport resize")
+	_phone_drag(0, center - Vector2(5, 0))
+	_phone_drag(3, center + Vector2(5, 0))
+	await process_frame
+	_phone_drag(0, b)
+	_phone_drag(3, a)
+	await process_frame
+	_verify_display(absf(mq.cam_dist - dist) < 0.02 and is_equal_approx(mq.cam_yaw, yaw), "crossed fingers do not flip or jump")
+	_phone_touch(0, b, false)
+	_phone_drag(3, a + Vector2(20, 0))
+	_phone_touch(3, a + Vector2(20, 0), false)
+	_verify_display(mq.cam_target.distance_to(start) > 0.1 and city._touch_points.is_empty(), "first finger lifted, second resumes")
+	start = mq.cam_target
+	_phone_touch(0, center, true)
+	_phone_drag(0, center + Vector2(30, 0))
+	city.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	city.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	_phone_touch(0, center, false)
+	await process_frame
+	_verify_display(not city._touch_pending and city._touch_points.is_empty() and start == mq.cam_target, "focus loss discards pending drag")
+
+
+func _foldable_layout_check(game, city: CityMapView) -> void:
+	# 桌面探针提供手机 DPI，实际调整窗口，让 Godot 重算画布和输入坐标。
+	var adapt := func() -> void:
+		var scale := AudioSynth.recommended_mobile_ui_scale(360, 1.0, root.size)
+		if not is_equal_approx(root.content_scale_factor, scale):
+			root.content_scale_factor = scale
+	root.size_changed.connect(adapt, CONNECT_DEFERRED)
+	var folded := Vector2i(2232, 1008)
+	var expanded := Vector2i(3184, 2232)
+	root.size = folded
+	await _wait_frames(8)
+	var finger := city.size * Vector2(0.5, 0.62)
+	_phone_touch(0, finger, true)
+	_verify_display(not city._touch_points.is_empty(), "fold starts with active touch")
+	root.size = expanded
+	await _wait_frames(10)
+	_verify_display(city._touch_points.is_empty(), "old touch discarded after unfolding")
+	_phone_touch(0, finger, false)
+	_verify_display(ThemeFactory.touch_mode_active and game._audio.touch_ui_mode == "auto", "fold maintains automatic touch UI")
+	_verify_display(_viewport_size().x >= 1365 and _viewport_size().y >= 950, "expanded logical canvas")
+	_verify_display(game._btn_advance_month.size.y >= 44 and not game._dock_center.get_global_rect().intersects(game._turn_pod.get_global_rect()), "unfolded dock and turn buttons")
+	game._open_ui_panel("settings")
+	for window in [expanded, Vector2i(2232, 2048), folded, expanded]:
+		root.size = window
+		await _wait_frames(12)
+		var panel: Rect2 = game._panels._modal_card.get_global_rect()
+		var bounds := Rect2(Vector2.ZERO, _viewport_size() - Vector2(0, 74))
+		_verify_display(bounds.encloses(panel), "settings fits above dock %s" % window)
+		_verify_display(is_equal_approx(root.content_scale_factor, 1.25 if window == folded else 1.0), "window scale %s" % window)
+	root.size_changed.disconnect(adapt)
+	await _check_expanded_touch(game)
+	await _check_executive_touch(game)
+	await _check_nested_touch(game)
+	root.size = Vector2i(2400, 1080)
+	root.content_scale_factor = 1.25
+	await _wait_frames(10)
+
+
+func _screen_tap(view: Control, point: Vector2) -> void:
+	# 从物理屏幕分派，经过引擎的坐标变换与触摸转鼠标路径。
+	var center_px := view.get_viewport_transform() * point
+	for down in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.position = center_px
+		event.device = 0
+		event.pressed = down
+		Input.parse_input_event(event)
+		# 窗口刚完成缩放时也先分发本次触控，再验证回调后的界面。
+		Input.flush_buffered_events()
+		await _wait_frames(3)
+
+
+func _screen_swipe(control: Control, delta: Vector2) -> void:
+	var previous := Input.emulate_touch_from_mouse
+	Input.emulate_touch_from_mouse = true
+	var xf := control.get_viewport_transform()
+	var start := xf * control.get_global_rect().get_center()
+	var step := xf.basis_xform(delta) / 6.0
+	var touch := InputEventScreenTouch.new()
+	touch.position = start
+	touch.pressed = true
+	Input.parse_input_event(touch)
+	await process_frame
+	for i in range(1, 7):
+		var drag := InputEventScreenDrag.new()
+		drag.relative = step
+		drag.position = start + step * i
+		Input.parse_input_event(drag)
+		Input.flush_buffered_events()
+		await process_frame
+	var release := InputEventScreenTouch.new()
+	release.position = start + 6.0 * step
+	Input.parse_input_event(release)
+	await _wait_frames(10)
+	Input.emulate_touch_from_mouse = previous
+
+
+func _check_founder_swipe(game) -> void:
+	root.size = Vector2i(3184, 2232)
+	root.content_scale_factor = 1.35
+	await _wait_frames(5)
+	game._set_start_safe_area(Vector4(44, 32, 18, 28))
+	await _wait_frames(8)
+	var scroll: ScrollContainer = game._wizard_step1_scroll
+	var before: String = game.selected_protagonist
+	var pid: String = game._protag_cards.keys()[1]
+	if pid == before:
+		pid = game._protag_cards.keys()[2]
+	var card: Control = game._protag_cards[pid].card
+	scroll.scroll_horizontal = 0
+	await _wait_frames(4)
+	await _screen_swipe(card, Vector2(-98, 0))
+	_verify_display(scroll.scroll_horizontal > 0 and game.selected_protagonist == before, "expanded founder swipe scrolls without selection")
+	scroll.ensure_control_visible(card)
+	await _wait_frames(8)
+	await _screen_tap(card, card.get_global_rect().get_center())
+	_verify_display(game.selected_protagonist == pid and game._start_wizard_step == 1, "expanded founder tap selects once")
+	game._select_protagonist(before)
+	root.size = Vector2i(1366, 820)
+	await _wait_frames(6)
+
+
+func _check_expanded_touch(game) -> void:
+	var panels: GamePanels = game._panels
+	var office: OfficeInteriorView = game._office_view
+	var st: GameState = game.state
+	var original_name := st.company_name
+	panels.close_panel(true)
+	st.company_name = "中关村国际高科技研究与开发有限公司"
+	game._switch_main_view("office")
+	game._layout_safe_area(44, 32, 18, 28)
+	await _wait_frames(10)
+	var safe := Rect2(Vector2(44, 32), _viewport_size() - Vector2(62, 60))
+	_verify_display(safe.encloses(game._top_hud_margin.get_child(0).get_global_rect()), "expanded HUD preserves settings with long name")
+	for pin in office._zone_pins.values():
+		_verify_display(safe.encloses(pin) and (not game._guide_card.is_visible_in_tree() or not game._guide_card.get_global_rect().intersects(pin)), "office pin clear of guide")
+	_verify_display(office._zone_pins.has("boss"), "office has a boss pin")
+	if office._zone_pins.has("boss"):
+		await _screen_tap(office, office._zone_pins.boss.get_center())
+		await _wait_frames(6)
+		_verify_display(panels.visible and panels._current_panel == "exec_brief" and panels._modal_title.text == "总裁办公室", "boss pin opens the executive office")
+		if panels.visible:
+			await _screen_tap(panels, panels._close_btn.get_global_rect().get_center())
+			_verify_display(panels._current_panel.is_empty(), "expanded close button receives physical tap")
+	panels.close_panel(true)
+	st.company_name = original_name
+	game._switch_main_view("city")
+	var products := st.own_products
+	var dealers := st.distributors
+	var race := st.channel_race
+	st.own_products = [{"id": 1, "name": "中关村企业级分布式管理系统旗舰版", "category_id": 1, "stock": 150,
+		"base_price": 1000, "sell_price": 2500, "unit_cost": 150, "weighted_score": 90}]
+	st.distributors = [MarketSim.DISTRIBUTOR_CATALOG[0].duplicate()]
+	st.channel_race = {"streak": 2, "result": "上季 2 胜 1 负，优先供货，提货量 +10%"}
+	RivalAiSim._open_channel_round(st, RivalAiSim.active_rivals(st), [])
+	st.channel_race.merge({"last_won": false, "last_minimum": 45, "last_units": 42,
+		"last_score": 82, "last_target": 81, "last_warehouse": 2, "last_rival": "全国连锁",
+		"last_profit": 80000, "last_volume": 100, "last_secondary": {"name": "区域代理", "volume": 90, "profit": 60000}})
+	for zoom in [1.0, 1.3]:
+		root.content_scale_factor = zoom
+		await _wait_frames(5)
+		game._layout_safe_area(44, 32, 18, 28)
+		safe.size = _viewport_size() - Vector2(62, 60)
+		for item in [["landmark", 1], ["market", 2], ["market", 4], ["rivalry", 0], ["talent", 1], ["research", 0], ["report", 0], ["report", 2], ["settings", -1]]:
+			panels.open_panel(item[0], item[1])
+			await _wait_frames(8)
+			var drawer: bool = item[0] == "landmark"
+			var shell := panels._drawer_card if drawer else panels._modal_card
+			_verify_display(safe.encloses(shell.get_global_rect()), "safe frame %s at %.2f" % [item[0], zoom])
+			if not drawer:
+				_verify_display(is_equal_approx(panels._modal_center.offset_top, safe.position.y), "animation respects top inset")
+				var scroll := panels._modal_scroll
+				var bar := scroll.get_v_scroll_bar()
+				var usable := scroll.size.x - (bar.size.x if bar.visible else 0.0)
+				_verify_display(panels._modal_body.size.x <= usable + 1.0, "no horizontal crop %s at %.2f" % [item[0], zoom])
+			if item[0] == "market" and item[1] == 4:
+				var to_bid: bool = zoom == 1.0
+				var toggle := _find_button_by_substr(shell, "竞标优先" if to_bid else "销量优先")
+				_verify_display(toggle != null and toggle.is_visible_in_tree(), "expanded distributor priority available")
+				if toggle != null:
+					await _screen_tap(toggle, toggle.get_global_rect().get_center())
+					_verify_display(st.channel_race.get("bid_first") == to_bid, "expanded distributor priority receives tap at %.2f" % zoom)
+		var sample := {"id": 9900 + int(zoom * 10), "name": "远山数据平台", "category_id": 1,
+			"weighted_score": 90, "dim_names": ["数据处理", "安全性", "易用性"], "dim_scores": [98, 90, 82], "bug_risk": 10}
+		panels.open_notice_panel("product_launch", {"product_id": sample.id, "product": sample})
+		await _wait_frames(12)
+		var skip := panels.find_child("PressSkipBtn", true, false) as Button
+		if skip != null and skip.visible:
+			skip.pressed.emit()
+		await _wait_frames(4)
+		var total := panels.find_child("PressTotalLabel", true, false) as Label
+		_verify_display(total != null and total.text == "总分 34/40", "expanded media scores match the four reviews")
+		_verify_display(safe.encloses(panels._modal_card.get_global_rect()) and panels._modal_body.size.x <= panels._modal_scroll.size.x + 1.0, "expanded launch panel fits at %.2f" % zoom)
+		panels.close_panel(true)
+	st.own_products = products
+	st.distributors = dealers
+	st.channel_race = race
+	game._apply_mobile_safe_area()
+
+
+func _tap_executive_button(panels: GamePanels, key: String) -> void:
+	var button := panels.find_child(key, true, false) as Button
+	var ready := button != null and button.is_visible_in_tree() and not button.disabled
+	_verify_display(ready, "%s is available" % key)
+	if not ready:
+		return
+	var scroll := panels._modal_scroll
+	var in_body := scroll.is_ancestor_of(button)
+	if in_body:
+		scroll.ensure_control_visible(button)
+		await _wait_frames(4)
+	var bounds: Rect2 = scroll.get_global_rect() if in_body else panels._modal_card.get_global_rect()
+	var rect := button.get_global_rect()
+	_verify_display(rect.size.y >= 44.0 and bounds.grow(1).encloses(rect), "%s fits and has a touch target" % key)
+	await _screen_tap(button, rect.get_center())
+	await _wait_frames(10)
+
+
+func _check_executive_touch(game) -> void:
+	# 沿用完全展开的 1.3 倍缩放，单独给面板绑定试验公司，不改后续货架用的局面。
+	var panels: GamePanels = game._panels
+	var original := panels.state
+	var st := TurnEngine.create_new_game(game.data, "heir", "三月会议", 4205)
+	st.cash = 1000000
+	st.turn_index = 2
+	st.month = 3
+	st.staff.append({"id": 7811, "name": "林总", "legendary": true, "role": "software",
+		"room": "lab", "loyalty": 90, "monthly_salary": 800, "tech_skill": 85, "biz_skill": 90})
+	st.executives["cto"] = 7811
+	BusinessStories.step(st, game.data, [])
+	panels.state = st
+	game._layout_safe_area(44, 32, 18, 28)
+	panels.open_panel("report", 0)
+	await _wait_frames(12)
+	await _tap_executive_button(panels, "OpenExecMeeting")
+	_verify_display(panels._current_panel == "exec_brief", "expanded report opens the executive meeting")
+	var safe := Rect2(Vector2(44, 32), _viewport_size() - Vector2(62, 60))
+	var scroll := panels._modal_scroll
+	var bar := scroll.get_v_scroll_bar()
+	var available := scroll.size.x - (bar.size.x if bar.visible else 0.0)
+	_verify_display(safe.encloses(panels._modal_card.get_global_rect()) and panels._modal_body.size.x <= available + 1.0, "expanded meeting fits with story, proposals and delegation")
+	await _tap_executive_button(panels, "ExecDelegate_cto")
+	_verify_display(ExecBriefSim.is_delegated(st, "cto") and st.cash == 1000000, "delegation tap does not accept a proposal")
+	await _tap_executive_button(panels, "ExecStoryChoice0")
+	_verify_display(st.executive_office.get("story", {}).get("choice") == "bid" and ExecMeeting.plan(st).is_empty(), "story reply is independent of the meeting")
+	await _tap_executive_button(panels, "ExecMeetingChoice0")
+	_verify_display(ExecMeeting.plan(st).get("kind") == "develop" and st.active_projects.size() == 1, "tap starts exactly one development plan")
+	await _tap_executive_button(panels, "ExecDelegate_cto")
+	_verify_display(not ExecBriefSim.is_delegated(st, "cto"), "delegation can be revoked while a plan is active")
+	await _tap_executive_button(panels, "ExecClose")
+	_verify_display(panels._current_panel.is_empty(), "docked meeting exit receives touch")
+	panels.close_panel(true)
+	panels.state = original
+	game._apply_mobile_safe_area()
+
+
+func _check_nested_touch(game) -> void:
+	var panels: GamePanels = game._panels
+	game._layout_safe_area(44, 32, 18, 28)
+	panels.open_panel("report", 0)
+	await _wait_frames(8)
+	var body := panels._modal_body
+	UiWidgets.clear_children_safe(body)
+	var nested := ScrollContainer.new()
+	UiWidgets.configure_scroll(nested)
+	nested.custom_minimum_size.y = 235
+	nested.gui_input.connect(func(_event: InputEvent) -> void: pass)
+	body.add_child(nested)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nested.add_child(rows)
+	var menu := OptionButton.new()
+	menu.custom_minimum_size.y = 44
+	for i in 24:
+		menu.add_item("测试选项 %d" % i)
+	rows.add_child(menu)
+	UiWidgets.attach_crisp_popup(menu)
+	var selected := [0]
+	for i in 12:
+		var item := Button.new()
+		item.text = "操作 %d" % i
+		item.custom_minimum_size.y = 44
+		item.pressed.connect(func() -> void: selected[0] += 1)
+		rows.add_child(item)
+	var slider := HSlider.new()
+	var edit := LineEdit.new()
+	body.add_child(slider)
+	body.add_child(edit)
+	var filler := Control.new()
+	filler.custom_minimum_size.y = 600
+	body.add_child(filler)
+	UiWidgets.allow_touch_scroll(body)
+	panels._modal_scroll.scroll_vertical = 0
+	await _wait_frames(10)
+	_verify_display(slider.mouse_filter == Control.MOUSE_FILTER_STOP and edit.mouse_filter == Control.MOUSE_FILTER_STOP, "slider and input retain their own gestures")
+	await _screen_swipe(rows.get_child(3), Vector2(0, -84))
+	_verify_display(nested.scroll_vertical > 0 and panels._modal_scroll.scroll_vertical == 0 and selected[0] == 0, "only nested list moves during a swipe")
+	nested.scroll_vertical = 0
+	await _wait_frames(6)
+	await _screen_tap(menu, menu.get_global_rect().get_center())
+	var overlay := UiWidgets._active_crisp_popup
+	_verify_display(is_instance_valid(overlay), "one tap opens option list")
+	if is_instance_valid(overlay):
+		var card := overlay.get_node("CrispPopupCard") as Control
+		var safe := Rect2(Vector2(44, 32), _viewport_size() - Vector2(62, 60))
+		_verify_display(safe.encloses(card.get_global_rect()), "expanded dropdown respects safe area")
+		var scroll := card.get_child(0) as ScrollContainer
+		await _screen_swipe(scroll.get_child(0).get_child(3), Vector2(0, -84))
+		_verify_display(is_instance_valid(scroll) and scroll.scroll_vertical > 0 and menu.selected == 0, "option swipe scrolls without committing")
+		game._handle_mobile_back()
+		await _wait_frames(5)
+		_verify_display(not quit_on_go_back and UiWidgets._active_crisp_popup == null and panels.visible, "mobile back dismisses only the top menu")
+		await _screen_tap(menu, menu.get_global_rect().get_center())
+		_verify_display(is_instance_valid(UiWidgets._active_crisp_popup), "menu can reopen")
+		menu.hide()
+		await _wait_frames(4)
+		_verify_display(UiWidgets._active_crisp_popup == null, "hidden owner cannot leave a paid menu behind")
+	nested.custom_minimum_size.y = 720
+	await _wait_frames(6)
+	await _screen_swipe(rows.get_child(3), Vector2(0, -84))
+	_verify_display(panels._modal_scroll.scroll_vertical > 0 and selected[0] == 0, "non-overflowing inner list hands gestures to parent")
+	panels.close_panel(true)
+	game._apply_mobile_safe_area()
+	await _wait_frames(5)
+
+
+func _phone_shelf_check(game) -> void:
+	# 通过输入队列验证触控松开、货架重绘和再次点击，避免一次点击切换两次。
+	game.state.cash = 5000000
+	MarketSim.sign_agency(game.state, game.data, 58, 40)
+	game.state.set_auto_ops_mode(0)
+	game._open_ui_panel("market", 0)
+	await _wait_frames(12)
+	for expected_mode in [1, 0, 2, 2]:
+		if expected_mode == 2 and game.state.auto_ops_mode != 2:
+			game.state.set_auto_ops_mode(2)
+			game._open_ui_panel("market", 0)
+			await _wait_frames(8)
+		var previous_policy: bool = game.state.protect_retail
+		var toggle := game._panels.find_child("ShelfSalesPolicy" if expected_mode == 2 else "ShelfAutoRestock", true, false) as Button
+		_verify_display(toggle != null and toggle.is_visible_in_tree(), "phone shelf automatic replenishment visible")
+		if toggle == null:
+			break
+		await _screen_tap(toggle, toggle.get_global_rect().get_center())
+		await _wait_frames(6)
+		_verify_display(game.state.auto_ops_mode == expected_mode, "phone shelf switches replenishment mode once")
+		if expected_mode == 2:
+			_verify_display(previous_policy != game.state.protect_retail, "phone shelf changes retail policy without disabling automation")
+	# 保持货架打开，覆盖直接退出窗口时的面板清理路径。
+
+
+func _run_display_check() -> void:
+	root.size = Vector2i(1366, 820)
+	var game = load("res://scenes/main.tscn").instantiate()
+	_main = game
+	root.add_child(game)
+	await _wait_frames(6)
+	var audio: AudioSynth = game._audio
+	var city: CityMapView = game._city_view
+	_phone_touch(0, Vector2(40, 40), true)
+	_phone_touch(0, Vector2(40, 40), false)
+	await _wait_frames(5)
+	_verify_display(ThemeFactory.touch_mode_active and audio.touch_ui_mode == "auto", "native touch detected")
+	audio.set_touch_ui_mode("off")
+	game._panels.settings_changed.emit()
+	_phone_touch(0, Vector2(40, 40), true)
+	_phone_touch(0, Vector2(40, 40), false)
+	await _wait_frames(3)
+	_verify_display(not ThemeFactory.touch_mode_active, "manual touch override")
+	_verify_display(game._panels._modal_scroll.scroll_deadzone == 6, "compact mode resets scroll sensitivity")
+	audio.set_touch_ui_mode("auto")
+	game._panels.settings_changed.emit()
+	_verify_display(ThemeFactory.touch_mode_active, "restore detected layout")
+	_verify_display(game._panels._modal_scroll.scroll_deadzone == 18 and game._panels._drawer_scroll.scroll_deadzone == 18, "modal and drawer follow automatic touch mode")
+	root.content_scale_factor = 1.35
+	game._apply_mobile_safe_area()
+	game._set_start_wizard_step(1)
+	game._select_protagonist("comeback")
+	await _check_founder_swipe(game)
+	game._founder_input.text = "海淀创业者林静"
+	game._select_founder_talent("researcher")
+	var pad := Vector4(62, 8, 20, 24)
+	for scale in [1.0, 1.25, 1.35]:
+		root.content_scale_factor = scale
+		for scenario in ["1984", "2000", "2010", "1995"]:
+			game._set_start_wizard_step(1)
+			game._set_start_safe_area(pad)
+			game._select_scenario(scenario, false)
+			game._set_start_wizard_step(2)
+			await _wait_frames(6)
+			var bounds := Rect2(Vector2(pad.x, pad.y), _viewport_size() - Vector2(pad.x + pad.z, pad.y + pad.w))
+			for ctrl: Control in [game._step2_cash, game._company_input, game._btn_start_step2_cta]:
+				_verify_display(ctrl.is_visible_in_tree() and bounds.encloses(ctrl.get_global_rect()), "%s %.2f %s inside safe area" % [scenario, scale, ctrl.name])
+			_verify_display(game._company_input.get_global_rect().end.y <= bounds.get_center().y, "name above keyboard")
+	_save_shot("safe_hq.png")
+	game._company_input.grab_focus()
+	game._company_input.text_submitted.emit("测试企业")
+	_verify_display(game.state == null and not game._company_input.has_focus(), "IME submit dismisses keyboard only")
+	game._set_start_wizard_step(1)
+	await _wait_frames(6)
+	var scroller: ScrollContainer = game._wizard_step1_scroll
+	var chosen: Control = game._protag_cards[game.selected_protagonist].wrap
+	_verify_display(scroller.get_global_rect().encloses(chosen.get_global_rect()), "selected founder visible after return")
+	game._set_start_wizard_step(2)
+	game._set_start_safe_area(Vector4.ZERO)
+	ThemeFactory.set_touch_mode(false)
+	root.content_scale_factor = 1.0
+	game._apply_mobile_safe_area()
+	game._on_start_new_game()
+	city.set_sky_mode("day")
+	# 自动化窗口可能在后台启动。先模拟切回前台，后面仍独立检查失焦暂停和恢复。
+	city.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	# 同宽高比改变物理分辨率，逻辑视口可能保持不变。
+	for size in [Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160)]:
+		root.size = size
+		await _measure_scene("city_%d" % size.x, size, city, true)
+	game._open_ui_panel("settings")
+	await _wait_frames(8)
+	audio.set_temporary_quality("low")
+	audio.set_graphics_quality("low")
+	_verify_display(game._auto_quality_locked and audio.graphics_quality == "low", "manual selection locks active tier")
+	await _wait_frames(8)
+	var frame := city._sub_vp.get_texture().get_image()
+	_verify_display(frame.get_size() == Vector2i(1920, 1080), "low quality downscales")
+	frame.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+	_verify_display(frame.get_pixel(0, 0).a > 0.5 and frame.get_pixel(0, 0).v > 0.05, "settings background repainted")
+	_verify_display(city._sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED, "map paused after repaint")
+	_save_shot("quality_change.png")
+	game._panels.close_panel(true)
+	await _measure_scene("low", Vector2i(1920, 1080), city)
+	audio.set_graphics_quality("medium")
+	await _measure_scene("medium", Vector2i(2560, 1440), city)
+	city.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	_verify_display(city._sub_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED, "background rendering suspended")
+	city.notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	_verify_display(city._sub_vp.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE, "foreground rendering resumed")
+	await _phone_map_check(game, city)
+	await _foldable_layout_check(game, city)
+	await _phone_shelf_check(game)
+	_verify_display(_saved_shots.size() == 7, "all seven captures written")
+	game.queue_free()
+	await process_frame
+	_verify_display(not UiWidgets._master_nav_cb.is_valid(), "shelf navigation released on exit")
+	if _layout_violations.is_empty():
+		print("[DISPLAY_OK] checks=%d screenshots=%d" % [_layout_checks, _saved_shots.size()])
+	quit(0 if _layout_violations.is_empty() else 1)
+
+
 func _process(_delta: float) -> bool:
 	_frame += 1
+	if _display_check:
+		if _frame == 1:
+			_run_display_check.call_deferred()
+		return false
 	if _frame == 1:
 		# P0-5：固定设计基准逻辑视口（perf-baseline.json 的 resolution = 1366×820）。
 		# 探针窗口会被机器屏幕尺寸裁切（例如 1366×768 的屏幕放不下 1366×820 的窗口），
@@ -505,9 +1168,13 @@ func _process(_delta: float) -> bool:
 							var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
 							_layout_violations.append(vmsg)
 							printerr("[LAYOUT_VIOLATION] " + vmsg)
+			if _saved_shots.size() != EXPECTED_SHOTS:
+				printerr("[FAIL] Saved %d of %d distinct screenshots" % [_saved_shots.size(), EXPECTED_SHOTS])
+				quit(1)
+				return true
 			if _layout_violations.is_empty() and _perf_gate_ok:
 				print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
-				print("[PASS] Captured all 25 real OpenGL V2 5-Hub + Era/Eco screenshots cleanly.")
+				print("[PASS] Captured all %d real OpenGL screenshots cleanly." % _saved_shots.size())
 			else:
 				printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(_perf_gate_ok)])
 				printerr("[FAIL] Render probe failed layout or perf baseline gate.")

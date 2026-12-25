@@ -50,6 +50,29 @@ func _find_any_button_by_substr(root_node: Node, substr: String) -> Button:
 	return null
 
 
+func _check_upgrade_lock(panels: Control, st: GameState) -> void:
+	_main.call("_open_ui_panel", "research", 1)
+	var locked := _find_any_button_by_substr(panels, "V2 研发中")
+	_assert(locked != null and locked.disabled and _find_button_by_substr(panels, "迭代 V2") == null, "Upgrade lock: the catalog shows V2 progress instead of a new upgrade")
+	panels.call("_start_upgrade_for_product", st.own_products[0])
+	_assert(int(panels.get("_rd_tab")) == 1 and String(panels.get("_rd_name_draft")).is_empty(), "Upgrade lock: a stale shortcut cannot reopen a V2 draft")
+
+	var extra_lab := EstateSim.max_rd_projects(st) < 2
+	if extra_lab:
+		st.owned_sites.append({"landmark_id": 99, "mode": "leased", "role": "lab", "level": 1})
+	_main.call("_open_ui_panel", "research", 0)
+	var add_slot := panels.find_child("RdSlotNewBtn", true, false) as Button
+	_assert(add_slot != null, "Upgrade lock: a free parallel lab can still open the workbench")
+	if add_slot != null:
+		add_slot.pressed.emit()
+		var busy := _find_any_button_by_substr(panels, "在研 · ")
+		_assert(busy != null and busy.disabled and int(panels.get("_rd_selected_cat")) != 0, "Upgrade lock: the wizard disables the active category and selects a different one")
+		_assert(_find_button_by_substr(panels, "立项启动研发") != null, "Upgrade lock: another category is ready to launch")
+	ResearchSetupView.setup_mode = "active"
+	if extra_lab:
+		st.owned_sites.pop_back()
+
+
 func _send_key(keycode: Key) -> void:
 	var ev: InputEventKey = InputEventKey.new()
 	ev.keycode = keycode
@@ -196,6 +219,23 @@ func _process(_delta: float) -> bool:
 
 		# 1. 注册界面：选择身世与首处总部，再点击真实开始按钮进入 1984
 		_main.call("_select_protagonist", "heir")
+		var founder_input: LineEdit = _main.get("_founder_input")
+		var founder_choices: Dictionary = _main.get("_talent_buttons")
+		var founder_flow: StartFlowController = _main.get("_start_flow")
+		_assert(founder_choices.size() == 5 and founder_flow.selected_talent_id() == "heir", "Founder initially follows the background")
+		founder_input.insert_text_at_caret("方远")
+		founder_choices.researcher.pressed.emit()
+		_main.call("_select_protagonist", "tsinghua")
+		_assert(founder_flow.selected_talent_id() == "researcher" and "诉讼" in _main.get("_talent_effect").text, "Manual talent stays selected when switching backgrounds")
+		_main.get("_talent_auto").pressed.emit()
+		_assert(founder_flow.selected_talent_id() == "tsinghua", "Auto selection restores the recommended talent")
+		_main.call("_select_protagonist", "heir")
+		founder_choices.comeback.pressed.emit()
+		_main.call("_set_start_wizard_step", 2, false)
+		var founder_summary: String = _main.get("_lbl_step2_protag_sum").text
+		_assert("方远" in founder_summary and "老商海人脉" in founder_summary, "HQ selection confirms founder name and chosen talent")
+		_main.call("_set_start_wizard_step", 1, false)
+		_assert(founder_input.text == "方远" and founder_flow.selected_talent_id() == "comeback", "Going back keeps the founder choices")
 		var starter_office_btn: Button = _find_button_by_substr(_main, "燕园智研大厦")
 		_assert(starter_office_btn != null, "Start screen: registration offers research HQ selection")
 		if starter_office_btn != null:
@@ -211,13 +251,20 @@ func _process(_delta: float) -> bool:
 			var office_rect: Rect2 = (office_b as Control).get_global_rect()
 			start_controls_fit = start_controls_fit and office_rect.position.x >= 0.0 and office_rect.end.x <= start_vp.x and office_rect.end.y <= start_vp.y
 		_assert(start_controls_fit, "Start screen: all protagonist and starter-office cards stay inside viewport")
+		var portrait: TextureRect = _main.get("_protag_cards")["heir"].portrait
+		_assert(portrait.texture != null, "Wizard loads protagonist artwork when choosing a role")
+		_main.call("_set_start_wizard_step", 2, false)
+		var office_preview: TextureRect = _main.get("_office_card_UIs")[1].preview
+		_assert(office_preview.texture != null, "Wizard loads office artwork on step 2")
 		_main.call("_select_starter_office", 1)
 		var start_btn: Button = _find_button_by_substr(_main, "踏入 1984")
 		_assert(start_btn != null, "Start screen: find '踏入 1984' button")
 		if start_btn != null:
 			start_btn.pressed.emit()
 		var st: GameState = _main.get("state")
-		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
+		_assert(st != null and st.protagonist_id == "heir" and st.cash == 120000, "Start screen: heir start initializes ¥120,000")
+		_assert(st.founder_name == "方远" and st.founder_talent_id == "comeback", "Start screen: selected founder reaches the simulation")
+		_assert(portrait.texture == null and office_preview.texture == null and _main.get("_start_kv_tex").texture == null, "Hidden wizard releases graphics after entering game")
 		_assert(st != null and not st.owned_sites.is_empty() and int(st.owned_sites[0].get("landmark_id", -1)) == 1, "Start screen: confirmed starter HQ enters new game state")
 		var gc: Control = _main.get("_guide_card")
 		_assert(gc != null, "Guide: 左侧编辑栏内存在引导卡")
@@ -300,8 +347,12 @@ func _process(_delta: float) -> bool:
 			off_st.office_tier = off_tier
 			off_st.year = off_year
 			_assert(off_key0 != off_key1, "RenderLayer: 总部档位变化使静态层缓存键失效")
-			var bust_t: Texture2D = OfficeInteriorView._get_char_bust_tex("char_sales_m")
-			_assert(bust_t != null and bust_t.get_width() >= 48, "PortraitAlign: 在编团队头像与楼层人物立绘同源裁切有效")
+			var sample_m: Dictionary = {"id": 101, "name": "陈明远", "gender": "男", "age": 32, "room": "sales"}
+			var off_pt: Texture2D = off_v.call("_staff_portrait_tex", sample_m)
+			var ui_pt: Texture2D = ThemeFactory.get_staff_portrait(sample_m)
+			var char_t: Texture2D = ThemeFactory.get_office_char_tex("char_sales_m")
+			_assert(off_pt != null and off_pt == ui_pt, "PortraitAlign: 办公室侧栏/浮窗头像与人才招聘肖像完全同源")
+			_assert(char_t != null and char_t.get_width() == 256 and char_t.get_height() == 384, "CastAtlas: 新版 office_hd.png 等宽 256x384 切格加载正常")
 		_completed_steps += 1
 		return false
 
@@ -343,12 +394,34 @@ func _process(_delta: float) -> bool:
 				_assert(m_sc.scroll_vertical == 0, "ModalErgonomics: switching modal tab resets scroll_vertical to 0")
 			_send_key(KEY_ESCAPE)
 		# 幽灵白模筛选：非目标楼宇的装饰光幕/人行道光斑贴片必须隐藏而非刷成灰白实体板，同时保留其铭牌锚点供悬停高亮
-		city_v.call("set_map_filter", "own")
+		var full_layer: Node3D = mq_h.get("_buildings_root")
+		var original_block := full_layer.get_child(0)
+		var combined: Node3D = mq_h.get("_full_batch_root")
+		var child_count := mq_h.get_child_count()
+		for key in ["store", "lab", "factory", "vacant", "rival", "own"]:
+			city_v.call("set_map_filter", key)
+			var correct := not combined.visible
+			var bit: int = mq_h.FILTER_BITS[key]
+			var groups: Dictionary = mq_h.get("_filter_groups")
+			for mask in groups:
+				var group = groups[mask]
+				var selected := (int(mask) & bit) != 0
+				correct = correct and group.solid.visible == selected and group.ghost.visible != selected
+			_assert(correct and mq_h.get_child_count() == child_count and original_block == full_layer.get_child(0), "Filter reuses existing buildings and displays one representation per group " + key)
 		var anchors_own: Array = mq_h.call("get_map_label_anchors")
 		_assert(anchors_own.size() == anchors_all.size(), "3D Filter: dimmed landmarks retain label anchors for hover pill (%d vs %d)" % [anchors_own.size(), anchors_all.size()])
 		var gh_counts: Array = _count_ghost_hidden_quads(mq_h.get("_buildings_root"))
 		_assert(int(gh_counts[0]) > 0 and int(gh_counts[1]) > 0, "3D Filter: ghost-clay hides transparent overlay quads instead of turning them opaque (%d/%d hidden)" % [int(gh_counts[1]), int(gh_counts[0])])
 		city_v.call("set_map_filter", "all")
+		_assert(mq_h.get("_buildings_root") == full_layer and combined.visible and original_block == full_layer.get_child(0), "Repeated filter restores original batches without rebuilding")
+		_assert(int(_count_ghost_hidden_quads(full_layer)[1]) == 0, "Filter restores hidden decorative quads")
+		var filter_state: GameState = _main.get("state")
+		var original_name := filter_state.company_name
+		filter_state.company_name += "测试"
+		mq_h.call("rebuild_buildings_if_needed")
+		_assert(not is_instance_valid(original_block) and not is_instance_valid(combined), "Changed city state releases stale filter groups")
+		filter_state.company_name = original_name
+		mq_h.call("rebuild_buildings_if_needed")
 		# 相机位于某建筑 AABB 内部时，pick_landmark_at 必须跳过该建筑避免误锁死点击
 		var cam3d: Camera3D = mq_h.get("camera")
 		var box0: AABB = (lm_boxes[1] as Dictionary)["aabb"]
@@ -370,6 +443,11 @@ func _process(_delta: float) -> bool:
 		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V3.0 Minimal HUD: closing landmark drawer keeps 3D city unobstructed")
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
+		var hidden_vp: SubViewport = city_v.get("_sub_vp")
+		_assert(hidden_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Office stops hidden city rendering")
+		city_v.call("set_modal_paused", true)
+		city_v.call("set_modal_paused", false)
+		_assert(hidden_vp.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Closing a dialog in office keeps city rendering off")
 		var off_v_t2: Control = _main.get("_office_view")
 		var hq_b_t2: Control = off_v_t2.get("_hq_badge") if off_v_t2 != null else null
 		_assert(off_v_t2 != null and off_v_t2.modulate.a >= 0.80, "V2.8 Office: switching to office never starts from black/dim (a=%.2f)" % (off_v_t2.modulate.a if off_v_t2 != null else 0.0))
@@ -410,9 +488,12 @@ func _process(_delta: float) -> bool:
 			hire_b.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st.staff.size() == 1, "Talent modal: clicking '招入研发' hires 1 lab talent")
-		# 做完第 1 步后目标立刻推进到第 2 步（卖场签约），人才面板不得再显示过期细条
-		var stale_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
-		_assert(stale_strip == null, "Guide: 面板打开期间做完一步后不再显示过期的「当前目标」细条")
+		# 做完第 1 步后目标立刻推进到第 2 步（卖场签约），人才面板切为翠绿「本步达成」一键衔接条，绝不再残留旧的「当前目标」
+		var handoff_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
+		var stale_goal_lbl: Label = _find_label_by_substr(handoff_strip, "当前目标") if handoff_strip != null else null
+		var handoff_lbl: Label = _find_label_by_substr(handoff_strip, "本步达成") if handoff_strip != null else null
+		var handoff_btn: Button = _find_button_by_substr(handoff_strip, "前往卖场") if handoff_strip != null else null
+		_assert(stale_goal_lbl == null and handoff_lbl != null and handoff_btn != null, "Guide: 面板打开期间做完一步后切为「本步达成 → 前往卖场」衔接条")
 		_main.get("_office_view").call("set_overlay_dimmed", true, true)
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(_main.get("_panels").visible), "Hotkey Esc closes modal cleanly")
@@ -458,7 +539,7 @@ func _process(_delta: float) -> bool:
 			tab_cat.pressed.emit()
 		var sign_b: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
 		_assert(sign_b != null, "Market catalog: find '签约+首进' button")
-		var fee_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "首进门槛")
+		var fee_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "首批投入")
 		var margin_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "单台毛利")
 		_assert(fee_l_probe != null and not fee_l_probe.clip_text and margin_l_probe != null, "Fix3_MarketSourcingNoClip: sourcing detail inspector renders unclipped fee terms and unit margin triplet")
 		_assert(sign_b != null and not sign_b.has_meta("guide_pulsed"), "Guide: 同一次打开内重渲染不再脉冲")
@@ -595,6 +676,12 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 15:
+		var overflow_state: GameState = _main.get("state")
+		var saved_history := overflow_state.history
+		var saved_overflow := overflow_state.last_store_overflow_pct
+		overflow_state.last_store_overflow_pct = 20
+		overflow_state.history = [{"overflow_pct": 10}, {"overflow_pct": 20}]
+		_main.call("_refresh_guide_card")
 		# 7. 地标抽屉：点击租入空置地标楼（中华商业楼 id=0）
 		_main.call("_open_ui_panel", "landmark", 0)
 		var drawer_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
@@ -603,6 +690,8 @@ func _process(_delta: float) -> bool:
 		_assert(lease_b != null, "Landmark drawer: find lease button")
 		_assert(lease_b != null and lease_b.has_meta("guide_pulsed"), "Guide: 租入地标目标按钮被脉冲高亮")
 		_assert(lease_b != null and int(lease_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 租入地标目标按钮只脉冲一次")
+		overflow_state.history = saved_history
+		overflow_state.last_store_overflow_pct = saved_overflow
 		if lease_b != null:
 			lease_b.pressed.emit()
 		var st: GameState = _main.get("state")
@@ -820,7 +909,7 @@ func _process(_delta: float) -> bool:
 		_main.call("_show_intro_scroll")
 		var intro_ov: Control = _main.get("_intro_overlay")
 		_assert(intro_ov != null and intro_ov.visible, "Intro Scroll Overlay: opens on demand")
-		_assert(_find_label_by_substr(intro_ov, "中关村四十年创业史画卷") != null, "V2.8 Intro Scroll: renders warm parchment scroll title '中关村四十年创业史画卷'")
+		_assert(_find_label_by_substr(intro_ov, "中关村四十三载创业史画卷") != null, "V2.8 Intro Scroll: renders warm parchment scroll title '中关村四十三载创业史画卷'")
 		intro_ov.call("jump_to_progress", 0.55)
 		intro_ov.call("_finish")
 		_assert(not intro_ov.visible, "Intro Scroll Overlay: closes cleanly on finish")
@@ -837,6 +926,14 @@ func _process(_delta: float) -> bool:
 
 		# 商业设置面板校验：打开系统设置并验证窗口模式 / UI 缩放 / 3D 画质 / 诊断入口
 		_main.call("_open_ui_panel", "settings")
+		var power_btn: Button = _find_button_by_substr(_main.get("_panels"), "节能 30")
+		if power_btn != null:
+			power_btn.pressed.emit()
+		_assert(_main.get("_audio").frame_limit == 30, "Settings applies battery-saving cap")
+		var balanced_btn: Button = _find_button_by_substr(_main.get("_panels"), "均衡 60")
+		if balanced_btn != null:
+			balanced_btn.pressed.emit()
+		_assert(_main.get("_audio").frame_limit == 60, "Settings restores balanced cap")
 		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "无边框全屏")
 		var sc_btn: Button = _find_button_by_substr(_main.get("_panels"), "115%")
 		var gq_btn: Button = _find_button_by_substr(_main.get("_panels"), "流畅(核显)")
@@ -899,6 +996,8 @@ func _process(_delta: float) -> bool:
 		st_g.active_projects.clear()
 		st_g.own_products.clear()
 		st_g.owned_sites.clear()
+		st_g.history = [{"overflow_pct": 10}, {"overflow_pct": 20}]
+		st_g.last_store_overflow_pct = 20
 		st_g.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
 		st_g.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
 		st_g.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
@@ -1105,6 +1204,11 @@ func _process(_delta: float) -> bool:
 		for qt in ["low", "medium", "high"]:
 			cv.call("set_graphics_quality", qt)
 			_assert(svp_t.positional_shadow_atlas_size == 0, "3D Quality [%s]: positional_shadow_atlas_size remains 0" % qt)
+		var image_rect: TextureRect = cv.get("_vp_rect")
+		cv.call("_sync_antialiasing", Vector2i(3840, 2160))
+		_assert(svp_t.msaa_3d == Viewport.MSAA_DISABLED and image_rect.material is ShaderMaterial, "4K uses edge antialiasing without a multisample buffer")
+		cv.call("_sync_antialiasing", Vector2i(2560, 1440))
+		_assert(svp_t.msaa_3d == Viewport.MSAA_2X and image_rect.material == null, "2K restores MSAA and removes the 4K filter")
 		cv.call("set_graphics_quality", "low")
 		var want_aspect: float = 2560.0 / 1080.0
 		var got_aspect: float = float(svp_t.size.x) / maxf(1.0, float(svp_t.size.y))
@@ -1148,6 +1252,45 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 35:
+		_main.call("_on_start_new_game")
+		var trade_state: GameState = _main.get("state")
+		var trade_panels: Control = _main.get("_panels")
+		trade_panels.call("close_panel", true)
+		_main.call("_refresh_guide_card")
+		var skip_guide := _find_button_by_substr(_main.get("_guide_card"), "看主线")
+		if skip_guide != null:
+			skip_guide.pressed.emit()
+		_assert(trade_state.guide_paused and not GuideSteps.next_step(trade_state).is_empty(), "Guide: pausing does not grant completion")
+		_main.call("_open_ui_panel", "report", 0)
+		var restore_guide := _find_button_by_substr(trade_panels, "恢复引导")
+		if restore_guide != null:
+			restore_guide.pressed.emit()
+		_assert(restore_guide != null and not trade_state.guide_paused, "Guide: restore from report")
+		var open_trade := _find_button_by_substr(trade_panels.get("_modal_body"), "季度合约")
+		if open_trade != null:
+			open_trade.pressed.emit()
+		var sign_trade := trade_panels.get("_modal_body").find_child("Sign_volume", true, false) as Button
+		var before_fee := trade_state.cash
+		if sign_trade != null:
+			sign_trade.pressed.emit()
+		_assert(sign_trade != null and trade_state.cash == before_fee and trade_state.contract_book.is_empty(), "Contract: first click only confirms price")
+		if sign_trade != null:
+			sign_trade.pressed.emit()
+		_assert(trade_state.cash < before_fee and _find_live_label_by_substr(trade_panels, "剩余 3 个月") != null, "Contract: second click opens progress and pays once")
+		var to_shelf := _find_button_by_substr(trade_panels, "前往卖场调整")
+		if to_shelf != null:
+			to_shelf.pressed.emit()
+		_assert(String(trade_panels.get("_current_panel")) == "market", "Contract: stocking shortcut opens market")
+		trade_panels.call("close_panel", true)
+		var borrower := TurnEngine.create_new_game(_main.get("data"), "comeback", "还款测试", 1331)
+		var repayment := FinanceStocksView.repayment_button(borrower, _main.get("data"), borrower.cash, "提前还款", func(_result: Dictionary, _sound: String) -> void: pass)
+		_main.add_child(repayment)
+		var available_before := borrower.cash
+		repayment.pressed.emit()
+		_assert(borrower.cash == available_before and repayment.text.contains("确认还款"), "Debt: warn before spending the last cash")
+		repayment.pressed.emit()
+		_assert(borrower.cash == 0 and borrower.month_ledger.financing_out == available_before, "Debt: confirmed override posts a single payment")
+		repayment.queue_free()
 		# 18. 覆盖此前缺失的 estate（房产总览）与 report（总裁驾驶舱）真实按钮点击与状态断言
 		# 先开启干净新局，避免第 33 步为快速测试引导而手工拼装的最小 stub 字典污染后续面板渲染
 		_main.call("_on_start_new_game")
@@ -1407,7 +1550,7 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 38:
-		# 21. Stage 3 & Stage 4 UI 闭环：研发设施升级 + 65折一键清仓 + 战略并购 M&A + 创业名人堂 & 关于致谢
+		# 21. Stage 3 & Stage 4 UI 闭环：研发设施升级 + 6.5折清仓 + 战略并购 M&A + 创业名人堂 & 关于致谢
 		var st_s3: GameState = _main.get("state")
 		var data_s3: DataLoader = _main.get("data")
 		var panels_s3: Control = _main.get("_panels")
@@ -1424,7 +1567,7 @@ func _process(_delta: float) -> bool:
 		_assert(int(st_s3.office_facilities.get("lab", 0)) >= 1, "Stage 3 E2E: clicking Lab facility upgrade raises office_facilities['lab'] >= 1 (got %d)" % int(st_s3.office_facilities.get("lab", 0)))
 		_send_key(KEY_ESCAPE)
 
-		# (b) 退市代理 65折一键清仓
+		# (b) 退市代理 6.5折清仓
 		st_s3.agencies.clear()
 		var ag_avail_s3: Array = MarketSim.available_catalog(st_s3, data_s3)
 		var ag_pid_s3: int = int(ag_avail_s3[0]["pid"]) if not ag_avail_s3.is_empty() else 58
@@ -1439,8 +1582,8 @@ func _process(_delta: float) -> bool:
 		var shelf_tab_b: Button = _find_button_by_substr(panels_s3, "我的在售货架")
 		if shelf_tab_b != null:
 			shelf_tab_b.pressed.emit()
-		var clr_b: Button = _find_button_by_substr(panels_s3, "65折一键清仓")
-		_assert(clr_b != null, "Stage 3 E2E: find '65折一键清仓' button on retired agency")
+		var clr_b: Button = _find_button_by_substr(panels_s3, "6.5折清仓")
+		_assert(clr_b != null, "Stage 3 E2E: find '6.5折清仓' button on retired agency")
 		if clr_b != null:
 			clr_b.pressed.emit()
 		_assert(st_s3.cash > cash_pre_clr and st_s3.agencies.is_empty(), "Stage 3 E2E: clicking 65%% clearance refunds salvage cash (%d -> %d) and removes agency" % [cash_pre_clr, st_s3.cash])
@@ -1611,6 +1754,7 @@ func _process(_delta: float) -> bool:
 			launch_p2_b.pressed.emit()
 		_assert(st_s3.active_projects.size() == 1, "DOS Phase2 E2E: launched project ready for QA & RC flow")
 		if not st_s3.active_projects.is_empty():
+			_check_upgrade_lock(panels_s3, st_s3)
 			st_s3.active_projects[0]["progress"] = 84.0
 			st_s3.active_projects[0]["bug_risk"] = 28
 			_main.call("_open_ui_panel", "research", 0)
@@ -1637,6 +1781,7 @@ func _process(_delta: float) -> bool:
 			if not st_s3.own_products.is_empty():
 				st_s3.own_products[0]["last_launch_promo_turn"] = -99
 		_main.call("_open_ui_panel", "research", 1)
+		_assert(_find_button_by_substr(panels_s3, "迭代 V3") != null, "Upgrade lock: shipping V2 early unlocks V3 in the catalog")
 		var prot_lbl_e2e: String = String(OperationsSim.protection_tier_info(st_s3, st_s3.own_products[0], 1)["name"])
 		var prot_btn_key: String = "软盘加密校验" if prot_lbl_e2e == "软盘密钥校验" else ("升级%s" % prot_lbl_e2e)
 		var prot_ui_b: Button = _find_button_by_substr(panels_s3, prot_btn_key)
@@ -1805,7 +1950,10 @@ func _process(_delta: float) -> bool:
 				_send_key(KEY_ENTER)
 
 		# 24. 验证卖场智能工具栏（批量应用建议价 + 自动补货切换）、下游分销代理招募与团队低忠预警一键稳忠 UI
+		st_s3.set_auto_ops_mode(0)
 		_main.call("_open_ui_panel", "market", 0)
+		var restock_toggle := panels_s3.find_child("ShelfAutoRestock", true, false) as Button
+		_assert(restock_toggle != null and restock_toggle.is_visible_in_tree(), "Shelf exposes automatic replenishment outside the batch menu")
 		_assert(_find_label_by_substr(panels_s3, "货架总货值") != null and _find_label_by_substr(panels_s3, "上月销售毛利") != null and _find_label_by_substr(panels_s3, "综合毛利率") != null, "Market Shelf UX: renders inventory value, monthly gross profit and margin triplet")
 		_main.call("_open_ui_panel", "market", 4)
 		_assert(panels_s3.find_child("DistributorSlotPips", true, false) != null, "Market Distributor UX: renders signed/available slot indicator")
@@ -1875,7 +2023,7 @@ func _process(_delta: float) -> bool:
 		_assert(tp_ui_b != null, "Research Tech Tab: renders '攻关投入' button for unlocked tech platforms")
 		if tp_ui_b != null:
 			tp_ui_b.pressed.emit()
-		_assert(not st_s3.rd_tech_platforms.is_empty(), "Research Tech Tab: clicking '攻关投入' unlocks company core tech platform")
+		_assert(not st_s3.active_tech_projects.is_empty() or not st_s3.rd_tech_platforms.is_empty(), "Research Tech Tab: clicking '攻关投入' starts/unlocks company core tech platform")
 		if st_s3.active_projects.is_empty():
 			OperationsSim.start_project(st_s3, _main.get("data"), 0, "节奏测试 1.0", [4, 3, 3])
 		_main.call("_open_ui_panel", "research", 0)
@@ -2016,10 +2164,12 @@ func _process(_delta: float) -> bool:
 		_assert(end_margin != null and end_margin.visible and end_host != null and end_host.get_child_count() == 1 and end_host.get_child(0).name == "EndingActions", "Ending UX: endless/continue/restart actions stay docked outside scrolling body")
 		var endless_b: Button = _find_button_by_substr(panels_bid, "开启 2027+ 无尽长青模式")
 		_assert(endless_b != null, "Ending UX: real endless CTA is available in docked action bar")
+		var history_before_endless := st_s3.history.size()
 		if endless_b != null:
 			endless_b.pressed.emit()
 		_assert(st_s3.endless_mode and not st_s3.completed_43_years, "Ending UX: clicking endless CTA clears completed_43_years without invalid property writes")
 		_main.call("_on_advance_month")
+		_assert(st_s3.history.size() == history_before_endless, "Ending UX: entering endless mode does not settle December twice")
 		_assert(st_s3.year == 2027 and st_s3.month == 1 and not st_s3.completed_43_years, "Ending UX: next real turn advances into 2027 after enabling endless mode")
 
 		# 28. 货架页紧凑重排（对照设计图 #02）：只留 4 款常青代理，下一帧布局沉淀后校验
@@ -2051,7 +2201,7 @@ func _process(_delta: float) -> bool:
 		var shelf_split: Node = panels_sh.find_child("MarketShelfSplit", true, false)
 		var shelf_rows: Array = _collect_master_rows(shelf_split)
 		_assert(shelf_split != null and shelf_rows.size() == 4, "Shelf MasterDetail: left list renders all 4 evergreen agency rows cleanly (got %d)" % shelf_rows.size())
-		_assert(_find_any_button_by_substr(panels_sh, "65折一键清仓") == null, "Shelf Evergreen: endless-mode evergreen agency is not presented as discontinued clearance")
+		_assert(_find_any_button_by_substr(panels_sh, "6.5折清仓") == null, "Shelf Evergreen: endless-mode evergreen agency is not presented as discontinued clearance")
 		# 无尽模式 2027 后常青代理不退市：托管例外里不得再出现针对它们的「停产退市积货」误报
 		var bogus_exc_sh: int = 0
 		for ex_sh in MarketSim.auto_restock_exceptions(st_sh, data_sh):
@@ -2126,9 +2276,28 @@ func _process(_delta: float) -> bool:
 			_assert(fresh_gt, "Gazette Rollover: advancing with last month's gazette open re-opens the fresh gazette")
 			_assert(toast_gt == null or not toast_gt.visible, "Gazette Rollover: no settlement toast is stacked over the auto-reopened gazette")
 
+			var review_go := _find_any_button_by_substr(panels_gt, "经营复盘")
+			if review_go != null:
+				review_go.pressed.emit()
+			_assert(review_go != null and panels_gt.get("_current_panel") == "report" and panels_gt.get("_report_tab") == 5, "Gazette opens the operating review directly")
+			var detail_go := _find_any_button_by_substr(panels_gt, "查看明细")
+			if detail_go != null:
+				detail_go.pressed.emit()
+			_assert(detail_go != null and detail_go.text == "收起明细" and _find_live_label_by_substr(panels_gt, "当月采购付款") != null, "Review details show the monthly cash bridge")
+			var back_go := _find_any_button_by_substr(panels_gt, "返回总览")
+			if back_go != null:
+				back_go.pressed.emit()
+			_assert(back_go != null and panels_gt.get("_report_tab") == 0 and _find_any_button_by_substr(panels_gt, "季度合约") != null, "Review returns to dashboard")
+			var streak_state: GameState = _main.get("state")
+			var prev_history := streak_state.history
+			streak_state.history = [{"gross_profit": -10, "month_cash_delta": 100}, {"gross_profit": 10, "month_cash_delta": -50}]
+			_assert(_main.call("_calc_profit_streak") == 1, "Profit streak excludes loans and survives restock spending")
+			streak_state.history = prev_history
+
 		# 开局向导第 2 步点「?」观赏画卷：看完回到原步骤，而不是退回主菜单
 		_main.call("_show_start_screen")
 		_main.call("_set_start_wizard_step", 2, false)
+		_assert(_main.get("_office_card_UIs")[1].preview.texture != null, "Returning to the wizard reloads office art")
 		_main.call("_show_intro_scroll")
 		var intro_wz: Control = _main.get("_intro_overlay")
 		_assert(intro_wz != null and intro_wz.visible, "Wizard Intro: '?' on wizard step 2 opens the era scroll")
@@ -2668,13 +2837,30 @@ func _process(_delta: float) -> bool:
 		# (a) 触控模式 44dp 按钮热区校验
 		ThemeFactory.set_touch_mode(true)
 		_main.call("_apply_touch_targets")
+		_main.call("_apply_mobile_safe_area")
+		_assert(_main.get("_filter_grid").columns == 2, "Touch filter uses two columns")
+		for target: Button in [_main.get("_map_filter_capsule_btn"), _main.get("_map_ad_btn"), _main.get("_map_district_btns")["core"], _main.get("_map_filter_btns")["all"]]:
+			_assert(target.custom_minimum_size.y >= 44, "Touch HUD target reaches 44px " + target.text)
+		_main.call("_toggle_map_filter_popup", true)
+		_assert(not _main.get("_guide_wrap").visible, "Filter menu clears underlying guide controls")
+		_main.call("_handle_mobile_back")
+		_assert(not _main.get("_map_filter_popup").visible and not panels_pa.visible, "Mobile Back closes filter without opening settings")
+		_main.call("_toggle_autopilot_popover", true)
+		_main.call("_handle_mobile_back")
+		_assert(not _main.get("_autopilot_popover").visible and not panels_pa.visible, "Mobile Back closes operations popover")
 		var touch_h_ok: bool = ThemeFactory.eff_btn_height(32.0) >= 44.0
 		_assert(touch_h_ok, "v3.3 Touch 44dp: ThemeFactory.eff_btn_height >= 44.0 in touch mode")
 		_main.call("_open_ui_panel", "rivalry")
+		panels_pa.call("set_safe_insets", Vector4(42, 12, 20, 16))
+		var safe_center: Control = panels_pa.get("_modal_center")
+		_assert(safe_center.offset_left == 42 and safe_center.offset_top == 12 and safe_center.offset_right == -20 and safe_center.offset_bottom <= -90, "Modal respects notch, home indicator and dock")
+		panels_pa.call("set_safe_insets", Vector4.ZERO)
 		var ind_tab_23: Button = _find_button_by_substr(panels_pa, "标准与洗牌")
 		_assert(ind_tab_23 != null and ind_tab_23.custom_minimum_size.y >= 44.0, "v3.3 Touch 44dp: modal tab button reaches >=44px height in touch mode")
 		panels_pa.call("close_panel", true)
 		ThemeFactory.set_touch_mode(saved_23_touch)
+		_main.call("_apply_touch_targets")
+		_main.call("_apply_mobile_safe_area")
 
 		# (b) 2018 后期平台生态升级 + 东南亚出海开拓实操闭环
 		st_pa.year = 2018
@@ -2735,6 +2921,8 @@ func _process(_delta: float) -> bool:
 		var wd_btn_e: Button = _find_button_by_substr(panels_pa, "撤出止损")
 		_assert(wd_btn_e != null and not wd_btn_e.disabled, "G1 Overseas UI: expanded region renders enabled '撤出止损' button")
 		if wd_btn_e != null:
+			wd_btn_e.pressed.emit()
+			_assert(st_pa.overseas_markets.has("sea"), "G1 Overseas UI: first click arms confirm without withdrawing SEA")
 			wd_btn_e.pressed.emit()
 		_assert(not st_pa.overseas_markets.has("sea"), "G1 Overseas UI: clicking '撤出止损' removes SEA from active overseas_markets")
 		panels_pa.call("close_panel", true)

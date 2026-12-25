@@ -13,10 +13,10 @@ const CROSSFADE_DURATION: float = 0.42
 const EXIT_FADE: float = 0.42
 
 const ERA_ART_PATHS: Array = [
-	"res://assets/art/intro_era_1.jpg",
-	"res://assets/art/intro_era_2.jpg",
-	"res://assets/art/intro_era_3.jpg",
-	"res://assets/art/intro_era_4.jpg",
+	"res://assets/art/intro_era_1.png",
+	"res://assets/art/intro_era_2.png",
+	"res://assets/art/intro_era_3.png",
+	"res://assets/art/intro_era_4.png",
 ]
 
 # 每幕差异化电影运镜：[起始缩放, 结束缩放, 起始X偏移px, 结束X偏移px, 起始Y偏移px, 结束Y偏移px]
@@ -76,6 +76,8 @@ var _enter_btn: Button = null
 var _title_backdrop: ColorRect = null
 var _title_card: Control = null
 var _outro_badge: PanelContainer = null
+var _top_controls: MarginContainer
+var _bottom_controls: MarginContainer
 
 var _elapsed: float = 0.0
 var _active: bool = false
@@ -96,6 +98,7 @@ var _seek_from: float = 0.0
 var _seek_to: float = 0.0
 var _seek_t: float = 0.0
 var _title_tween: Tween = null
+var _outro_tween: Tween = null
 var _chap_tween: Tween = null
 var _xfade_tween: Tween = null
 var _exit_tween: Tween = null
@@ -109,6 +112,18 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_build_ui()
+
+
+func apply_safe_area(pad: Vector4) -> void:
+	for row in [_top_controls, _bottom_controls]:
+		row.offset_left = pad.x
+		row.offset_right = -pad.z
+	_top_controls.offset_top = pad.y
+	_top_controls.offset_bottom = 72 + pad.y
+	_bottom_controls.offset_top = -152 - pad.w
+	_bottom_controls.offset_bottom = -16 - pad.w
+	_outro_badge.offset_top = 92 + pad.y
+	_outro_badge.offset_bottom = 160 + pad.y
 
 
 func _build_ui() -> void:
@@ -145,6 +160,7 @@ func _build_ui() -> void:
 
 	# 顶部极简 Opt1 浅瓷磨砂顶标 + 跳过按钮
 	var top_m: MarginContainer = MarginContainer.new()
+	_top_controls = top_m
 	top_m.anchor_left = 0.0
 	top_m.anchor_right = 1.0
 	top_m.anchor_top = 0.0
@@ -165,7 +181,7 @@ func _build_ui() -> void:
 	var title_v: VBoxContainer = VBoxContainer.new()
 	title_v.add_theme_constant_override("separation", 1)
 	plaque.add_child(title_v)
-	title_v.add_child(UiWidgets.make_label("中关村四十年创业史画卷", 17, ThemeFactory.COL_BRAND_NAVY, true))
+	title_v.add_child(UiWidgets.make_label("中关村四十三载创业史画卷", 17, ThemeFactory.COL_BRAND_NAVY, true))
 	title_v.add_child(UiWidgets.make_label("1984 — 2026 · 四代硬科技浪潮预告片", 11, ThemeFactory.COL_TEXT_SUB))
 
 	var top_sp: Control = Control.new()
@@ -174,7 +190,7 @@ func _build_ui() -> void:
 	thb.add_child(top_sp)
 
 	var b_skip_top: Button = Button.new()
-	b_skip_top.text = "跳过开场 (Esc)"
+	b_skip_top.text = "跳过开场" if ThemeFactory.touch_mode_active else "跳过开场 (Esc)"
 	b_skip_top.custom_minimum_size = Vector2(128, 34)
 	b_skip_top.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ThemeFactory.style_ghost_button(b_skip_top, ThemeFactory.COL_AGENCY, 9)
@@ -199,7 +215,7 @@ func _build_ui() -> void:
 	ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_theme_constant_override("separation", 2)
 	_outro_badge.add_child(ov)
-	var ot1: Label = UiWidgets.make_label("创 业 之 路 · STARTUP ROAD", 18, Color(0.98, 0.96, 0.90, 1.0), true)
+	var ot1: Label = UiWidgets.make_label("创 业 之 路 · STARTUP ROAD", 18, ThemeFactory.COL_BRAND_NAVY, true)
 	ot1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ov.add_child(ot1)
 	var ot2: Label = UiWidgets.make_label("1984 — 2026 · 属于你的科技帝国即将启航", 11, ThemeFactory.COL_GOLD, true)
@@ -208,6 +224,8 @@ func _build_ui() -> void:
 
 	# 底部紧凑 Opt1 浅瓷磨砂电影预告字幕条
 	var bot_m: MarginContainer = MarginContainer.new()
+	_bottom_controls = bot_m
+	bot_m.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bot_m.anchor_left = 0.0
 	bot_m.anchor_right = 1.0
 	bot_m.anchor_top = 1.0
@@ -661,8 +679,10 @@ func _reveal_outro_badge() -> void:
 	_outro_shown = true
 	_outro_badge.visible = true
 	_outro_badge.modulate.a = 0.0
-	var tw: Tween = create_tween()
-	tw.tween_property(_outro_badge, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _outro_tween != null and _outro_tween.is_valid():
+		_outro_tween.kill()
+	_outro_tween = create_tween()
+	_outro_tween.tween_property(_outro_badge, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _start_enter_pulse() -> void:
@@ -711,6 +731,9 @@ func _finish_animated() -> void:
 	_seek_active = false
 	if _title_tween != null and _title_tween.is_valid():
 		_title_tween.kill()
+	if _outro_tween != null and _outro_tween.is_valid():
+		_outro_tween.kill()
+		_outro_tween = null
 	if _xfade_tween != null and _xfade_tween.is_valid():
 		_xfade_tween.kill()
 	if _exit_tween != null and _exit_tween.is_valid():
@@ -742,6 +765,9 @@ func _finish() -> void:
 	_kill_pulse()
 	_hide_title_instant()
 	visible = false
+	_stage_a.texture = null
+	_stage_b.texture = null
+	_era_textures.clear()
 	modulate.a = 1.0
 	if _audio_ref != null:
 		_audio_ref.set_era_year(restore_era_year)

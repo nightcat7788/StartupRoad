@@ -172,11 +172,11 @@ class StockSparkChart extends Control:
 			draw_string(bold_f, Vector2(avg_x, 31), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_DARK)
 
 
-static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool) -> void:
+static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool, compact: bool = false) -> void:
 	# 双轨现金流月度盈亏总览卡（对照设计稿 #23：流入轨 / 流出轨 / 月净现金流绿底高亮）
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, border, 8, 1, 10, 5, 1 if highlight else 0))
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, border, 8, 1, 8 if compact else 10, 3 if compact else 5, 1 if highlight else 0))
 	parent.add_child(pc)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 2)
@@ -218,13 +218,14 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 	var used_pct: float = clampf(float(state.debt) / float(credit_limit) * 100.0, 0.0, 100.0)
 	var loan_rate_pct: float = StockSim.effective_bank_loan_monthly_rate(state) * 100.0
 	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_WARM)
-	if compact:
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5 if compact else 6)
+	vb.add_theme_constant_override("separation", 3 if compact else 6)
 	card.add_child(vb)
 	vb.add_child(UiWidgets.make_dark_pine_header_bar("中关村商业银行与现金流", "finance", "月息 %.2f%%" % loan_rate_pct))
+	if state.bridge_loan_freeze_until > state.turn_index:
+		var waiver := "债务免息还剩 %d 个月，透支费照计。" % state.grace_months_left() if state.grace_months_left() > 0 else ""
+		vb.add_child(UiWidgets.make_label(waiver + "银行与过桥新贷将于 %s 恢复。" % TradeContracts.month_label(state.bridge_loan_freeze_until), ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true))
 
 	# ---- 双轨现金流月度盈亏总览（compact 模式下流入/流出并排，避免 1366×820 裁切下方借贷按钮）----
 	var cf_pair: BoxContainer = HBoxContainer.new() if compact else vb
@@ -234,15 +235,15 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 	_make_cashflow_card(cf_pair, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流入 / 收入轨", "+%s ↗" % ThemeFactory.fmt_compact_money(inflow), [
 		"主营 %s" % ThemeFactory.fmt_compact_money(sales_in) if compact else ("月销售与分销总入账 %s" % ThemeFactory.fmt_compact_money(sales_in)),
 		"投融 %s" % ThemeFactory.fmt_compact_money(cap_in) if compact else ("投资与融资入账 %s" % ThemeFactory.fmt_compact_money(cap_in)),
-	], false)
+	], false, compact)
 	# 口径同 TurnEngine 月结：fixed_cost 含薪资/房租/广宣/利息与法务护盾/地产持有；广告不在运营支出里
 	_make_cashflow_card(cf_pair, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流出 / 支出轨", "-%s ↘" % ThemeFactory.fmt_compact_money(outflow), [
 		"固定 -%s" % ThemeFactory.fmt_compact_money(fixed_out) if compact else ("固定支出(薪资/房租/广宣/息费/持有) -%s" % ThemeFactory.fmt_compact_money(fixed_out)),
 		"运营 -%s" % ThemeFactory.fmt_compact_money(oper_out) if compact else ("运营支出(补货/研发/签约/商战) -%s" % ThemeFactory.fmt_compact_money(oper_out)),
-	], false)
+	], false, compact)
 	if cap_out > 0:
-		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s ↘" % ThemeFactory.fmt_compact_money(cap_out), [], false)
-	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK if net_cash >= 0 else ThemeFactory.COL_RED_DARK, ThemeFactory.COL_GREEN_SOFT if net_cash >= 0 else ThemeFactory.COL_SURFACE_DANGER, ThemeFactory.COL_GREEN if net_cash >= 0 else ThemeFactory.COL_RED_DARK, "月净现金流", ("+" if net_cash >= 0 else "") + ThemeFactory.fmt_compact_money(net_cash) + (" ↗" if net_cash >= 0 else " ↘"), [], true)
+		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s ↘" % ThemeFactory.fmt_compact_money(cap_out), [], false, compact)
+	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK if net_cash >= 0 else ThemeFactory.COL_RED_DARK, ThemeFactory.COL_GREEN_SOFT if net_cash >= 0 else ThemeFactory.COL_SURFACE_DANGER, ThemeFactory.COL_GREEN if net_cash >= 0 else ThemeFactory.COL_RED_DARK, "月净现金流", ("+" if net_cash >= 0 else "") + ThemeFactory.fmt_compact_money(net_cash) + (" ↗" if net_cash >= 0 else " ↘"), [], true, compact)
 
 	var cf_div: ColorRect = ColorRect.new()
 	cf_div.color = ThemeFactory.COL_CARD_BORDER
@@ -287,26 +288,25 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 	# ---- 借贷业务操作区（申请低息科技贷 / 追加授信 / 提前还款 / 一键全额清偿）----
 	if on_action.is_valid():
 		var op_sp: Control = Control.new()
-		op_sp.custom_minimum_size = Vector2(0, 6)
-		if compact:
-			op_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		op_sp.custom_minimum_size = Vector2(0, 2 if compact else 6)
 		vb.add_child(op_sp)
-		var op_hdr: Label = UiWidgets.make_label("借贷业务操作区", 13, ThemeFactory.COL_TEXT, true)
+		var op_hdr: Label = UiWidgets.make_label("借贷业务操作区", 12 if compact else 13, ThemeFactory.COL_TEXT, true)
 		vb.add_child(op_hdr)
 		var op_grid: GridContainer = GridContainer.new()
 		op_grid.columns = 2
 		op_grid.add_theme_constant_override("h_separation", 8)
-		op_grid.add_theme_constant_override("v_separation", 6)
+		op_grid.add_theme_constant_override("v_separation", 4 if compact else 6)
 		vb.add_child(op_grid)
 		var loan_tiers: Array[int] = [500000, 1000000]
 		if avail_cr >= 50000 and avail_cr < 500000:
 			var lo_dyn: int = maxi(50000, int(floor(float(avail_cr) / 10000.0)) * 10000)
 			loan_tiers = [lo_dyn, 500000]
+		var btn_h_l: float = ThemeFactory.eff_btn_height(26.0 if compact else 30.0)
 		for ti_l in range(loan_tiers.size()):
 			var amt: int = loan_tiers[ti_l]
 			var b_loan: Button = Button.new()
 			b_loan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b_loan.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+			b_loan.custom_minimum_size = Vector2(0, btn_h_l)
 			b_loan.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_loan.text = ("科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if ti_l == 0 else ("追加授信 +%s" % ThemeFactory.fmt_compact_money(amt))
 			b_loan.tooltip_text = "中关村银行科技发展贷（%s）：资金即时到账，按当前月息 %.2f%% 计息（受最高授信额度约束）" % [ThemeFactory.fmt_money(amt), loan_rate_pct]
@@ -319,35 +319,43 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 				b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, amt_cap), "cash"))
 			op_grid.add_child(b_loan)
 		var repay_pre: int = mini(state.debt, 250000)
-		var b_pre: Button = Button.new()
-		b_pre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_pre.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-		b_pre.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-		b_pre.text = "提前还 %s" % ThemeFactory.fmt_compact_money(repay_pre)
-		b_pre.tooltip_text = "提前偿还部分银行低息贷款 %s（越早偿还越省利息），剩余负债 %s" % [ThemeFactory.fmt_money(repay_pre), ThemeFactory.fmt_compact_money(maxi(0, state.debt - repay_pre))]
-		if state.debt <= 0:
-			b_pre.disabled = true
-			b_pre.tooltip_text = "当前无银行负债，无需提前还款"
-		else:
-			ThemeFactory.style_ghost_button(b_pre, ThemeFactory.COL_PRIMARY)
-			UiWidgets.apply_affordability(b_pre, state.cash, repay_pre)
-			var pre_cap: int = repay_pre
-			b_pre.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, pre_cap), "cash"))
-		op_grid.add_child(b_pre)
-		var b_clear: Button = Button.new()
-		b_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_clear.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-		b_clear.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-		b_clear.text = "✓ 清偿 %s" % ThemeFactory.fmt_compact_money(state.debt)
-		b_clear.tooltip_text = "一次性全额清偿银行负债 %s，净空授信额度、利息归零" % ThemeFactory.fmt_money(state.debt)
-		if state.debt <= 0:
-			b_clear.disabled = true
-			b_clear.tooltip_text = "当前无银行负债，授信额度已全额可用"
-		else:
-			ThemeFactory.style_role_button(b_clear, "positive", 7)
-			UiWidgets.apply_affordability(b_clear, state.cash, state.debt)
-			b_clear.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, state.debt), "fanfare"))
-		op_grid.add_child(b_clear)
+		var b_rp1: Button = repayment_button(state, data, repay_pre, "提前还 %s" % ThemeFactory.fmt_compact_money(repay_pre) if repay_pre > 0 else "无待还本金", on_action)
+		b_rp1.custom_minimum_size.y = btn_h_l
+		op_grid.add_child(b_rp1)
+		var b_rp2: Button = repayment_button(state, data, state.debt, "清偿 %s" % ThemeFactory.fmt_compact_money(state.debt) if state.debt > 0 else "无待还贷款", on_action)
+		b_rp2.custom_minimum_size.y = btn_h_l
+		op_grid.add_child(b_rp2)
+
+
+# 还款风险在点击前可见；低于三个月的固定支出时，再点一次才扣款。
+static func repayment_button(state: GameState, data: DataLoader, payment: int, label: String, action: Callable) -> Button:
+	var preview := TurnEngine.repayment_preview(state, data, payment)
+	var sound := "fanfare" if payment >= state.debt else "cash"
+	var pay := func() -> void:
+		action.call(TurnEngine.repay_debt(state, payment), sound)
+	var btn: Button
+	if preview.risk:
+		btn = UiWidgets.make_confirm_action_button(label, "仅余%d月·确认还款" % preview.months, pay, "warning", 4.0, 30.0)
+	else:
+		btn = Button.new()
+		btn.text = label
+		ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
+		UiWidgets.attach_button_juice(btn)
+		btn.pressed.connect(pay)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size.y = ThemeFactory.eff_btn_height(30.0)
+	btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	if state.debt <= 0:
+		btn.disabled = true
+		ThemeFactory.apply_disabled_state(btn, "当前无银行负债，无需还款")
+	elif UiWidgets.apply_affordability(btn, state.cash, payment):
+		btn.tooltip_text = "还款后现金 %s，剩余负债 %s，每月少付利息 %s。预计每月固定支出 %s，未含新进货。" % [
+			ThemeFactory.fmt_money(preview.remaining), ThemeFactory.fmt_money(state.debt - payment),
+			ThemeFactory.fmt_money(preview.interest_saved), ThemeFactory.fmt_money(preview.fixed)]
+		btn.tooltip_text += " 本轮有至少 1 万元本金实际计息后，清债可获声望，每年限一次。"
+		if preview.risk:
+			btn.tooltip_text += " 余款不足三个月固定支出，建议先留足周转金。"
+	return btn
 
 
 static func render_stocks(
@@ -403,18 +411,8 @@ static func render_stocks(
 			lb_row.add_child(bl)
 		if state.debt > 0:
 			var rep_part: int = mini(state.debt, maxi(50000, int(round(float(state.debt) * 0.35 / 10000.0)) * 10000))
-			var b_rep1: Button = Button.new()
-			b_rep1.text = "偿还 %s 债务" % ThemeFactory.fmt_compact_money(rep_part)
-			ThemeFactory.style_ghost_button(b_rep1, ThemeFactory.COL_GREEN_DARK)
-			UiWidgets.apply_affordability(b_rep1, state.cash, rep_part)
-			b_rep1.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, rep_part), "cash"))
-			lb_row.add_child(b_rep1)
-			var b_rep_all: Button = Button.new()
-			b_rep_all.text = "结清全部债务"
-			ThemeFactory.style_ghost_button(b_rep_all, ThemeFactory.COL_PRIMARY)
-			UiWidgets.apply_affordability(b_rep_all, state.cash, state.debt)
-			b_rep_all.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, state.debt), "fanfare"))
-			lb_row.add_child(b_rep_all)
+			lb_row.add_child(repayment_button(state, data, rep_part, "偿还 %s 债务" % ThemeFactory.fmt_compact_money(rep_part), on_action))
+			lb_row.add_child(repayment_button(state, data, state.debt, "结清全部债务", on_action))
 
 		var pre_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
 		box.add_child(pre_card)
@@ -422,7 +420,7 @@ static func render_stocks(
 		pv.add_theme_constant_override("separation", 5)
 		pre_card.add_child(pv)
 		pv.add_child(UiWidgets.make_label("历史预告 · 中国证券交易所筹建中（预计 1990年12月 鸣锣开市）", 14, ThemeFactory.COL_AMBER_HOVER, true))
-		var pd: Label = UiWidgets.make_label("• 1990年12月：上海/深圳证券交易所正式开业，本面板升级为【科创股市】，首批 6 只中关村科技股率先挂牌！\n• 1992年04月：南巡春风与股份制改造浪潮开启，正式开放【企业敲钟 IPO 上市】通道！\n• 1992—2020年：更多电脑、网络、移动与 AI 算力新股将随时代风口陆续 IPO 登陆主板。", 12, ThemeFactory.COL_TEXT_SUB)
+		var pd: Label = UiWidgets.make_label("• 1990年12月：上海/深圳证券交易所正式开业，本面板升级为【科创股市】，首批 6 只中关村科技股率先挂牌！\n• 1992年04月：南巡春风与股份制改造浪潮开启，正式开放【企业敲钟 IPO 上市】通道！\n• 1992—2026年：更多电脑、网络、移动与 AI 算力新股将随时代风口陆续 IPO 登陆主板。", 12, ThemeFactory.COL_TEXT_SUB)
 		pd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pv.add_child(pd)
 		return
@@ -544,13 +542,13 @@ static func render_stocks(
 		var list_scroll: ScrollContainer = ScrollContainer.new()
 		list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		list_scroll.custom_minimum_size = Vector2(0, 144)
-		list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		list_scroll.custom_minimum_size = Vector2(0, 192)
+		UiWidgets.configure_scroll(list_scroll, ScrollContainer.SCROLL_MODE_SHOW_NEVER)
 		ex_v.add_child(list_scroll)
 
 		var list_v: VBoxContainer = VBoxContainer.new()
 		list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list_v.add_theme_constant_override("separation", 3)
+		list_v.add_theme_constant_override("separation", 2)
 		list_scroll.add_child(list_v)
 
 		if shown_stocks.is_empty():
@@ -586,19 +584,14 @@ static func render_stocks(
 			var row_p: PanelContainer = PanelContainer.new()
 			row_p.mouse_filter = Control.MOUSE_FILTER_PASS
 			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
+			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(26.0))
 			var rbg: Color = ThemeFactory.COL_AMBER_SOFT if is_sel else ThemeFactory.COL_SURFACE_RAISED
 			var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_BORDER_LIGHT
-			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 8 if is_sel else 9, 3, 1 if is_sel else 0)
+			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 8 if is_sel else 9, 2, 1 if is_sel else 0)
 			row_p.add_theme_stylebox_override("panel", row_sb)
-			var down_pt: Array = [Vector2(-9999.0, -9999.0)]
-			row_p.gui_input.connect(func(ev: InputEvent) -> void:
-				if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-					if ev.pressed:
-						down_pt[0] = ev.global_position
-					elif ev.global_position.distance_to(down_pt[0]) < 10.0:
-						_stock_list_scroll_y = list_scroll.scroll_vertical
-						on_select.call(sid)
+			UiWidgets.bind_scroll_tap(row_p, func() -> void:
+				_stock_list_scroll_y = list_scroll.scroll_vertical
+				on_select.call(sid)
 			)
 			list_v.add_child(row_p)
 
@@ -674,7 +667,7 @@ static func render_stocks(
 			else:
 				var sel_id_cap: int = int(sel_stock["id"])
 				var sel_pr_f: float = maxf(1.0, float(sel_stock.get("price", 10.0)))
-				var fee_free_ui: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
+				var fee_free_ui: bool = bool(state.founder_talent().get("stock_fee_free", false))
 				var est_buy_total: Callable = func(sh_n: int) -> int:
 					var g_f: float = sel_pr_f * float(sh_n)
 					var f_i: int = 0 if fee_free_ui else maxi(10, int(round(g_f * StockSim.TRADE_FEE_RATE)))
@@ -703,11 +696,12 @@ static func render_stocks(
 				buy_row.add_child(b_s1)
 
 				if held_n > 0:
+					# 清仓使用琥珀警示色二次确认，与红色「买入」彻底区分防误点
 					var b_sall: Button = UiWidgets.make_confirm_action_button(
 						"全部清仓",
 						"确认清仓?",
 						func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"),
-						"danger",
+						"warning",
 						3.0,
 						28.0
 					)
@@ -747,12 +741,12 @@ static func render_stocks(
 				ThemeFactory.style_accent_button(b_sl_buy, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
 				var b_sl_sell: Button = Button.new()
 				b_sl_sell.text = "按比例卖"
-				ThemeFactory.style_ghost_button(b_sl_sell, ThemeFactory.COL_PRIMARY, 8)
+				ThemeFactory.style_accent_button(b_sl_sell, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 				var sync_slider_btns: Callable = func(val_f: float) -> void:
 					var pv: int = int(round(val_f))
 					sl_pct_state[0] = pv
 					var buy_sh: int = int(floor((float(maxi(0, state.cash)) * (float(pv) / 100.0)) / eff_unit_sl / 100.0)) * 100
-					var sell_sh: int = int(round(float(held_n) * (float(pv) / 100.0)))
+					var sell_sh: int = (held_n if pv >= 100 else maxi(1, int(round(float(held_n) * (float(pv) / 100.0))))) if (pv > 0 and held_n > 0) else 0
 					sl_lbl.text = "仓位 %d%%" % pv
 					b_sl_buy.text = "买 %d股" % buy_sh if buy_sh > 0 else "按比例买"
 					b_sl_buy.disabled = pv <= 0 or buy_sh <= 0 or state.cash < int(est_buy_total.call(buy_sh))
@@ -800,10 +794,18 @@ static func render_stocks(
 	var iv: VBoxContainer = VBoxContainer.new()
 	iv.add_theme_constant_override("separation", 5)
 	ipo_card.add_child(iv)
-	var ipo_hdr_r: String = "代码 ZGC8888" if state.ipo_completed else ("主板通道开放" if ipo_open else "1992-04开放")
-	iv.add_child(UiWidgets.make_dark_pine_header_bar("本公司市值管理 · " + ("已上市" if state.ipo_completed else "IPO 筹备"), "trophy", ipo_hdr_r))
+	var is_privatized: bool = state.listing_venue == "privatized"
+	var is_listed_now: bool = state.ipo_completed and not is_privatized
+	var ticker_code: String = "NA8888" if state.listing_venue == "na" else ("NA8888 / HK" if state.listing_venue == "dual" else "ZGC8888")
+	var venue_title: String = "北美科技板" if state.listing_venue == "na" else ("北美+香港双地挂牌" if state.listing_venue == "dual" else "主板上市")
+	var ipo_hdr_r: String = "已私有化退市" if is_privatized else (("代码 " + ticker_code) if is_listed_now else ("主板通道开放" if ipo_open else "1992-04开放"))
+	iv.add_child(UiWidgets.make_dark_pine_header_bar("本公司市值管理 · " + ("私有化归档" if is_privatized else ("已上市" if is_listed_now else "IPO 筹备")), "trophy", ipo_hdr_r))
 
-	if state.ipo_completed:
+	if is_privatized:
+		var priv_l: Label = UiWidgets.make_label("%s 已完成私有化要约摘牌，转为非上市独资架构（二级市场回购、分红与定增已关闭）。" % state.company_name, 12, ThemeFactory.COL_TEXT_SUB, true)
+		priv_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		iv.add_child(priv_l)
+	elif is_listed_now:
 		var own_sh: int = 0
 		var total_sh: int = 0
 		var own_pr: float = 18.0
@@ -819,13 +821,13 @@ static func render_stocks(
 		var founder_pct: float = clampf(float(own_sh) * 100.0 / float(maxi(1, eff_tot_sh)), 0.0, 100.0)
 		var float_pct: float = maxf(0.0, 100.0 - founder_pct)
 		var conf_tag: String = "强劲 AA" if state.reputation >= 75 else ("稳健 A" if state.reputation >= 50 else "观察 B")
-		iv.add_child(UiWidgets.make_label("%s 股份有限公司（ZGC8888 · 主板上市）" % state.company_name, 12, ThemeFactory.COL_TEXT_SUB, true))
+		iv.add_child(UiWidgets.make_label("%s 股份有限公司（%s · %s）" % [state.company_name, ticker_code, venue_title], 12, ThemeFactory.COL_TEXT_SUB, true))
 		iv.add_child(UiWidgets.make_metric_triplet_bay([
 			{"label": "当前股价", "value": "¥%.2f" % own_pr, "sub": "创始人持 %d股" % own_sh, "color": ThemeFactory.COL_TEXT},
 			{"label": "总市值", "value": ThemeFactory.fmt_compact_money(mkt_cap_est), "sub": "持股市值 %s" % ThemeFactory.fmt_compact_money(own_eq_val), "color": ThemeFactory.COL_GOLD_DARK},
 			{"label": "市场信心", "value": conf_tag, "sub": "声望 %s" % state.fmt_rep(), "color": ThemeFactory.COL_PRIMARY},
 		], true))
-		var struct_lbl: Label = UiWidgets.make_label("创始人持股 %.1f%%  |  公众流通 %.1f%%  |  总股本 %s股" % [founder_pct, float_pct, ThemeFactory.fmt_compact_money(eff_tot_sh).trim_prefix("¥")], 11, ThemeFactory.COL_MUTED, true)
+		var struct_lbl: Label = UiWidgets.make_label("创始人持股 %.1f%%  |  公众流通 %.1f%%  |  总股本 %s股" % [founder_pct, float_pct, ThemeFactory.fmt_compact_money(eff_tot_sh).trim_prefix("¥")], 12, ThemeFactory.COL_MUTED, true)
 		struct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		struct_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		iv.add_child(struct_lbl)

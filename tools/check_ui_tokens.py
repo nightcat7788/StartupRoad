@@ -48,6 +48,25 @@ ENTRYPOINT_LINE_BUDGETS = {
     "ui/game_panels.gd": 1050,
     "ui/v2_panels.gd": 250,
     "ui/panels/research_panel.gd": 700,
+    "ui/panels/talent_panel.gd": 1000,
+    "ui/panels/report_panel.gd": 1000,
+    "ui/panels/finance_panel.gd": 1000,
+    "ui/panels/v37/v37_panel_registry.gd": 200,
+    "ui/panels/v37/v37_domestic_widgets.gd": 450,
+    "ui/panels/v38/v38_strategy_widgets.gd": 500,
+    "ui/panels/trade/global_trade_panel.gd": 250,
+    "ui/panels/trade/trade_nodes_view.gd": 220,
+    "ui/panels/trade/trade_shipping_view.gd": 350,
+    "ui/panels/trade/trade_sourcing_view.gd": 250,
+    "ui/panels/trade/trade_capital_view.gd": 350,
+    "ui/panels/trade/short_defense_view.gd": 200,
+    "ui/panels/trade/trade_incident_drawer.gd": 200,
+    "ui/panels/research/research_tech_tree_view.gd": 350,
+    "ui/panels/research/tech_tree_canvas.gd": 300,
+    "ui/panels/hof/hof_progress_view.gd": 260,
+    "ui/hud/twin_city_capsule.gd": 200,
+    "ui/hud/short_war_strip.gd": 120,
+    "ui/start/difficulty_picker.gd": 200,
 }
 
 
@@ -98,8 +117,8 @@ def extract_make_label_sizes(code: str) -> list[int]:
 def main() -> int:
     errors: list[str] = []
 
-    # 1. Zero raw hex Color("#...") in UI panels & panel routers
-    token_checked_files = sorted(PANELS_DIR.rglob("*.gd")) + [
+    # 1. Zero raw hex Color("#...") in UI panels, HUD, start widgets & panel routers
+    token_checked_files = sorted(PANELS_DIR.rglob("*.gd")) + sorted((UI_DIR / "hud").rglob("*.gd")) + sorted((UI_DIR / "start").rglob("*.gd")) + [
         UI_DIR / "game_panels.gd",
         UI_DIR / "v2_panels.gd",
     ]
@@ -151,7 +170,7 @@ def main() -> int:
 
     print(
         f"UI TOKEN & TYPOGRAPHY CHECK PASSED ({len(token_checked_files)} UI scripts, "
-        f"0 raw hex literals, font floor enforced, 5 split entrypoints within budget)."
+        f"0 raw hex literals, font floor enforced, {len(ENTRYPOINT_LINE_BUDGETS)} budgeted entrypoints within budget)."
     )
     return 0
 

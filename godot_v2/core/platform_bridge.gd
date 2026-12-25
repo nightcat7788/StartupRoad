@@ -21,6 +21,16 @@ const STEAM_ACHIEVEMENT_MAP: Dictionary = {
 	"ach_hardware_factory": "STEAM_ACH_HARDWARE_FACTORY",
 	"ach_billion_empire": "STEAM_ACH_BILLION_EMPIRE",
 	"ach_legend_collector": "STEAM_ACH_LEGEND_COLLECTOR",
+	"ach_ocean_freight_10": "STEAM_ACH_OCEAN_FREIGHT_10",
+	"ach_global_network_4": "STEAM_ACH_GLOBAL_NETWORK_4",
+	"ach_twin_cities": "STEAM_ACH_TWIN_CITIES",
+	"ach_bubble_hunter": "STEAM_ACH_BUBBLE_HUNTER",
+	"ach_black_friday_boom": "STEAM_ACH_BLACK_FRIDAY_BOOM",
+	"ach_short_squeeze_win": "STEAM_ACH_SHORT_SQUEEZE_WIN",
+	"ach_lone_summit": "STEAM_ACH_LONE_SUMMIT",
+	"ach_service_master": "STEAM_ACH_SERVICE_MASTER",
+	"ach_global_odm_king": "STEAM_ACH_GLOBAL_ODM_KING",
+	"ach_board_strategist": "STEAM_ACH_BOARD_STRATEGIST",
 }
 
 static var _initialized: bool = false

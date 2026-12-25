@@ -1,6 +1,7 @@
 ﻿param(
     [int]$TimeoutSec = 180,
-    [string]$ShotDir = ""
+    [string]$ShotDir = "",
+    [switch]$DisplayCheck
 )
 
 # render_probe 需要真实 OpenGL3 上下文（headless 无渲染目标，截图全黑），
@@ -90,10 +91,12 @@ if ($projCfg -match 'config/name="([^"]+)"') {
     [void](New-Item -ItemType Directory -Force -Path (Join-Path $probeAppData ('Godot\app_userdata\' + $Matches[1])))
 }
 $envVars['APPDATA'] = $probeAppData
-# 关闭自动画质降档：探针要截 23 张 1920×1080 图，GPU 回读会把帧率拉低，
+# 关闭自动画质降档：探针截取 1920×1080 图像，GPU 回读会把帧率拉低，
 # 触发降档会让探针在"非配置画质"下测量，PERF_GATE 与截图结论都会失真。
 $envVars['ZGC_DISABLE_AUTO_QUALITY'] = '1'
 $envVars['ZGC_DUMMY_AUDIO'] = '1'
+$envVars['ZGC_DISPLAY_CHECK'] = if ($DisplayCheck) { '1' } else { '0' }
+if ($DisplayCheck) { $psi.Arguments += ' --windowed --disable-vsync' }
 $proc = New-Object System.Diagnostics.Process
 $proc.StartInfo = $psi
 [void]$proc.Start()
@@ -118,13 +121,21 @@ $text = ($stdout + "`n" + $stderr)
 
 Write-Host $text
 
-$hasPass = $text.Contains('[PASS] Captured all 23')
+$hasPass = $text -match '(?m)^\[PASS\] Captured all ([1-9]\d*) real OpenGL screenshots cleanly\.'
+if ($hasPass) { $shotCount = $Matches[1] }
 $hasGate = $text.Contains('[PERF_GATE_OK]')
 $hasLayoutOk = $text.Contains('[LAYOUT_OK]')
 $hasErr = ($text -match '(?m)(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|^\s*ERROR:|\bERROR:\s)')
+if ($DisplayCheck) {
+    if ($code -ne 0 -or $timedOut -or $hasErr -or -not $text.Contains('[DISPLAY_OK]')) {
+        Write-Host "[FAIL] Display checks failed (exit=$code)." -ForegroundColor Red
+        exit 1
+    }
+    exit 0
+}
 if ($code -ne 0 -or $timedOut -or -not $hasPass -or -not $hasGate -or -not $hasLayoutOk -or $hasErr) {
     Write-Host "[FAIL] render_probe (exit=$code timeout=$timedOut pass=$hasPass perf_gate=$hasGate layout=$hasLayoutOk err=$hasErr)" -ForegroundColor Red
     exit 1
 }
-Write-Host "[PASS] render_probe: 23 screenshots captured, perf-baseline budgets and layout gate satisfied." -ForegroundColor Green
+Write-Host "[PASS] render_probe: $shotCount screenshots captured, perf-baseline budgets and layout gate satisfied." -ForegroundColor Green
 exit 0

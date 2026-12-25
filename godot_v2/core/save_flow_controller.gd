@@ -60,7 +60,7 @@ func perform_autosave(can_write: bool, rotate_backup: bool = true) -> bool:
 
 
 func save_slot(slot: int) -> bool:
-	if state == null:
+	if state == null or state.bankrupt or slot < 0 or slot > 3:
 		return false
 	if slot == 0:
 		return perform_autosave(true, true)

@@ -50,13 +50,13 @@ static func render(
 	head_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_title.clip_text = true
 	head_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	head_title.mouse_filter = Control.MOUSE_FILTER_STOP
-	head_title.tooltip_text = "与单品「直营/联销/总代」铺货档叠加生效：签约各地分销伙伴后，对方每月按团队与门店履约带宽额外批量提走自研现货、不占自有门店零售上限。"
+	head_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	head_title.tooltip_text = "下游提货不占门店零售上限。前两家由本地仓供货，扩区后直销、联销产品增加仓配费，全国总代已覆盖。单品详情显示净回款。"
 	phb.add_child(head_title)
 
 	var pol_badge: PanelContainer = UiWidgets.make_badge("返利·%s" % String(pol["name"]), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY_HOVER)
 	pol_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pol_badge.mouse_filter = Control.MOUSE_FILTER_STOP
+	pol_badge.mouse_filter = Control.MOUSE_FILTER_PASS
 	pol_badge.tooltip_text = String(pol["desc"])
 	phb.add_child(pol_badge)
 
@@ -65,6 +65,13 @@ static func render(
 	dist_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dist_pips.tooltip_text = "全国分销合作柜位：已签约 %d 家 / 当前开放 %d 家，不占自有门店客流上限" % [state.distributors.size(), avail.size()]
 	phb.add_child(dist_pips)
+	if state.distributors.size() >= 2:
+		var warehouse := UiWidgets.make_label("跨区仓配已计入净价。直销 %.2f%% · 联销 %.2f%% · 总代已覆盖。第 3 至 6 家逐步增加，管理部前 3 人可降低直销仓配费。" % [
+			MarketSim.distribution_logistics_rate(state, 0) * 100.0,
+			MarketSim.distribution_logistics_rate(state, 1) * 100.0,
+		], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		warehouse.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(warehouse)
 
 	var active_own_cnt: int = 0
 	for op_chk in state.own_products:
@@ -169,8 +176,9 @@ static func render(
 			"label": ("%s " % ("●" if state.distributor_policy == pi else "○")) + String(pd["name"]),
 		})
 	top_hb.add_child(UiWidgets.make_batch_menu_button("返利政策 ▾", pol_menu_items, func(sel_pid: String) -> void:
-		on_notify.call(MarketSim.set_distributor_policy(state, int(sel_pid)), "click")
+		on_notify.call_deferred(MarketSim.set_distributor_policy(state, int(sel_pid)), "click")
 	, ThemeFactory.COL_PRIMARY, "DistPolicyMenuBtn"))
+	_render_channel_race(left_vbox, state, data, on_notify)
 
 	# 筛选胶囊
 	left_vbox.add_child(UiWidgets.make_filter_pill_bar([
@@ -290,6 +298,73 @@ static func render(
 
 	# 右 62% 分销商详情检视器
 	_render_distributor_inspector(right_vbox, selected_it, state, data, pol, on_notify)
+
+
+static func _channel_line(host: VBoxContainer, content: String, accent: Color = ThemeFactory.COL_TEXT_SUB) -> void:
+	var line := UiWidgets.make_label(content, ThemeFactory.FONT_META, accent, true)
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host.add_child(line)
+
+
+static func _render_channel_race(host: VBoxContainer, state: GameState, data: DataLoader, on_notify: Callable) -> void:
+	var race := state.channel_race
+	if race.is_empty():
+		var sold := 0
+		for dist in state.distributors:
+			sold += int(dist.get("total_sold", 0))
+		_channel_line(host, "经营满 18 个月、财富榜前三且在约渠道累计提货 350 件后，交货月末开启渠道争夺。当前 %d 件。" % sold)
+		return
+	if state.distributors.is_empty() or state.own_products.is_empty():
+		_channel_line(host, "渠道争夺暂停，签约分销商并持有自研产品后继续。")
+		return
+	if state.acquired_rival_ids.has(str(race.rival_id)):
+		_channel_line(host, "对手已被并购，本轮作废。待其他友商接手后重新开标。")
+		return
+	var card := UiWidgets.make_card(ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARM)
+	host.add_child(card)
+	var rows := VBoxContainer.new()
+	card.add_child(rows)
+	var topic: Dictionary = RivalAiSim.CHANNEL_ROUNDS[int(race.focus)]
+	_channel_line(rows, "%s · 对阵%s  %d 胜 %d 负" % [topic.name, race.rival_name, race.wins, int(race.played) - int(race.wins)], ThemeFactory.COL_BRAND_NAVY)
+	var modes := UiWidgets.make_filter_pill_bar([
+		{"id": false, "label": "销量优先", "tooltip": "按产品热度和代理商偏好选品"},
+		{"id": true, "label": "竞标优先", "tooltip": "持续优先提取本季得分最高的现货，同分按销量选品"},
+	], bool(race.get("bid_first", false)), func(mode: Variant) -> void:
+		# 先完成触控派发，再刷新双栏，避免松手时销毁按钮。
+		on_notify.call_deferred(MarketSim.set_channel_priority(state, bool(mode)), "click")
+	, ThemeFactory.COL_PRIMARY, true)
+	modes.name = "ChannelPriority"
+	rows.add_child(modes)
+	var bids: Array = race.get("bids", [])
+	if not bids.is_empty():
+		var rival_product: Dictionary = bids[0]
+		var quality := " · 品质 %d" % rival_product.quality if int(rival_product.pid) >= 0 else ""
+		_channel_line(rows, "对手投标品 · %s%s" % [rival_product.product, quality])
+	var record := int(race.get("record", 0))
+	var goal := "三连冠解锁渠道大满贯" if record < 3 else ("六连冠解锁渠道双冠王" if record < 6 else "渠道双冠王 · 最长 %d 连冠" % record)
+	_channel_line(rows, "当前 %d 连冠 · %s" % [race.get("streak", 0), goal])
+	var defense := "（含卫冕 +%d）" % race.defense if int(race.defense) > 0 else ""
+	_channel_line(rows, "每月 ≥%d 件且均分 ≥%d%s。三局两胜，下季分销额度胜 +10%%、负 -22%%。" % [race.minimum, race.target, defense])
+	var best := {}
+	for offer in MarketSim.distributor_offers(state, data):
+		if int(offer.bid) > int(best.get("bid", -1)):
+			best = offer
+	if best.is_empty():
+		_channel_line(rows, "暂无可供分销的现货，请补货。", ThemeFactory.COL_AMBER_HOVER)
+	else:
+		_channel_line(rows, "现货最高 %d 分 · %s（%d 件）" % [best.bid, best.op.name, best.op.stock], ThemeFactory.COL_PRIMARY_HOVER)
+		var quote: Dictionary = best.quote
+		if quote.overpriced:
+			_channel_line(rows, "超过认可价 ¥%d，预计提货减少 %d%%，每件结算 ¥%d。" % [quote.max_price, roundi((1.0 - float(quote.demand_mult)) * 100.0), quote.net_unit], ThemeFactory.COL_AMBER_HOVER)
+		_channel_line(rows, "按提货量加权。%s。" % topic.hint)
+	if race.has("last_won"):
+		var shortfall := maxi(0, int(race.get("last_minimum", 0)) - int(race.last_units))
+		var cause := "胜" if race.last_won else ("负，少交 %d 件" % shortfall if shortfall > 0 else "负，评分不足")
+		_channel_line(rows, "上月%s · 提货 %d 件，得分 %d/%d" % [cause, race.last_units, race.last_score, race.last_target])
+	if race.has("result"):
+		_channel_line(rows, race.result, ThemeFactory.COL_PRIMARY_HOVER)
+	var upcoming: Dictionary = RivalAiSim.CHANNEL_ROUNDS[(int(race.focus) + 1) % RivalAiSim.CHANNEL_ROUNDS.size()]
+	_channel_line(rows, "距下轮%s还有 %d 个月" % [upcoming.name, 3 - int(race.played)])
 
 
 static func _render_distributor_inspector(
@@ -473,7 +548,7 @@ static func _render_distributor_inspector(
 			"accent": ThemeFactory.COL_PRIMARY,
 		})
 	pol_vb.add_child(UiWidgets.make_filter_pill_bar(pol_items, state.distributor_policy, func(sel_id: Variant) -> void:
-		on_notify.call(MarketSim.set_distributor_policy(state, int(sel_id)), "click")
+		on_notify.call_deferred(MarketSim.set_distributor_policy(state, int(sel_id)), "click")
 	, ThemeFactory.COL_PRIMARY, true))
 	var pol_desc_l: Label = UiWidgets.make_label("当前生效：%s" % String(pol["desc"]), ThemeFactory.FONT_META, ThemeFactory.COL_PRIMARY_HOVER, true)
 	pol_desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -292,6 +292,31 @@ func _init() -> void:
 		print("[M5_FLOOR  ] price=%.2fx*low mean_monthly=%+.3f%% (cap <= +0.900%%)" % [lmult, mean_f * 100.0])
 		_assert(mean_f <= 0.009, "M5 floor monthly expectation at %.2fx*low <= 0.9%% (got %.3f%%)" % [lmult, mean_f * 100.0])
 
+	# 6. v3.7 防套利与跨洋经营红线（2.5x 改价刷出口、私有化股权套利、硅谷物业估值/收租一致性）
+	var st_v37: GameState = TurnEngine.create_new_game(data, "heir", "v37防套利", 51001, 1, "2010")
+	st_v37.cash = 120000000
+	st_v37.reputation = 85
+	st_v37.own_products.append({"id": 901, "name": "远洋旗舰", "category_id": 18, "kind": "hardware", "weighted_score": 86, "unit_cost": 1000, "base_price": 3000, "sell_price": 3000, "stock": 500, "last_month_sold": 120, "last_month_gross_profit": 240000, "total_sold": 600, "age_months": 5, "obsolete": false})
+	var q_v0: int = int(((GlobalTradeSim.quote_all_lanes(st_v37, 901, "eu", 50)["lanes"] as Array)[0] as Dictionary)["est_gross"])
+	st_v37.own_products[0]["sell_price"] = 7500
+	var q_v1: int = int(((GlobalTradeSim.quote_all_lanes(st_v37, 901, "eu", 50)["lanes"] as Array)[0] as Dictionary)["est_gross"])
+	_assert(q_v1 == q_v0, "v3.7 export_price_spike: 2.5x sell_price spike yields 0 extra overseas est_gross (%d == %d)" % [q_v1, q_v0])
+	st_v37.offshore_structure = true
+	st_v37.total_own_products_launched = 3
+	st_v37.own_products.append({"id": 902, "name": "云平台", "category_id": 19, "kind": "software", "weighted_score": 86, "acquired_from_rival": false})
+	CapitalShortSim.sign_strategic_vc(st_v37, data, "vc_redpine")
+	CapitalShortSim.execute_na_ipo(st_v37, data)
+	st_v37.cash = 600000000
+	var nw_b_pr: int = st_v37.net_worth(data)
+	var pr_r: Dictionary = CapitalShortSim.privatize_delist(st_v37, data)
+	_assert(bool(pr_r.get("ok", false)) and st_v37.net_worth(data) <= nw_b_pr, "v3.7 privatize_arb: privatizing never jumps founder net_worth (after=%d <= before=%d)" % [st_v37.net_worth(data), nw_b_pr])
+	st_v37.year = 2001
+	st_v37.month = 4
+	var lm100: Dictionary = data.landmarks_by_id.get(100, {})
+	var buy_sv_nb: int = EstateSim.current_buy_price(lm100, 2001, 4)
+	var val_sv_nb: int = EstateSim.site_market_value(lm100, "owned", 2001, 4)
+	_assert(val_sv_nb == buy_sv_nb, "v3.7 SV site_market_value passes month (non-bubble buy=%d == val=%d)" % [buy_sv_nb, val_sv_nb])
+
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)

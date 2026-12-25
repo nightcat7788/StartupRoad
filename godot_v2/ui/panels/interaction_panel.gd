@@ -4,56 +4,6 @@ extends RefCounted
 # 员工一对一谈心羁绊、友商掌门外交会谈与名将多轮挖角密约弹窗（Design System V2.8 零裸色值）
 
 
-class _PoachMeterBar extends Control:
-	var label_text: String = ""
-	var val: int = 0
-	var max_val: int = 100
-	var milestone_val: int = 50
-	var milestone_tag: String = "★50可递约"
-	var bar_col: Color = ThemeFactory.COL_PRIMARY
-	var _track_sb: StyleBoxFlat = null
-	var _fill_sb: StyleBoxFlat = null
-
-	func _init(p_label: String, p_val: int, p_max: int, p_ms: int, p_tag: String, p_col: Color) -> void:
-		label_text = p_label
-		val = clampi(p_val, 0, p_max)
-		max_val = maxi(1, p_max)
-		milestone_val = clampi(p_ms, 1, max_val)
-		milestone_tag = p_tag
-		bar_col = p_col
-		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 5, 0, 0, 0)
-		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
-		custom_minimum_size = Vector2(0, 30)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	func _draw() -> void:
-		var cjk_f: Font = ThemeFactory.get_cjk_font()
-		var bold_f: Font = ThemeFactory.get_bold_font()
-		var lw: float = 72.0
-		var rw: float = 52.0
-		var bx: float = lw
-		var bw: float = maxf(60.0, size.x - lw - rw)
-		var by: float = 17.5
-		var bh: float = 9.0
-		draw_string(cjk_f, Vector2(0, by + 8), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		draw_style_box(_track_sb, Rect2(bx, by, bw, bh))
-		var fw: float = bw * (float(val) / float(max_val))
-		if fw > 2.0:
-			draw_style_box(_fill_sb, Rect2(bx, by, fw, bh))
-		var mx: float = bx + bw * (float(milestone_val) / float(max_val))
-		var reached: bool = val >= milestone_val
-		var is_warn: bool = milestone_tag.begins_with("▲")
-		var mcol: Color = ThemeFactory.COL_RED_DARK if is_warn else (ThemeFactory.COL_GOLD if reached else ThemeFactory.COL_AMBER_HOVER)
-		draw_line(Vector2(mx, by - 3.0), Vector2(mx, by + bh + 2.0), mcol, 2.0)
-		draw_circle(Vector2(mx, by - 3.0), 2.2, mcol)
-		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var tx: float = clampf(mx - tw * 0.5, bx, bx + bw - tw)
-		draw_string(bold_f, Vector2(tx, 10.5), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mcol)
-		var vs: String = "%d/%d" % [val, max_val]
-		var vw: float = bold_f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
-
-
 static func render_staff_chat(
 	box: VBoxContainer,
 	state: GameState,
@@ -211,10 +161,14 @@ static func render_rival_interact(
 	hv.add_theme_constant_override("separation", 5)
 	hh.add_child(hv)
 
-	var nh: HBoxContainer = HBoxContainer.new()
-	nh.add_theme_constant_override("separation", 8)
+	var nh: HFlowContainer = HFlowContainer.new()
+	nh.add_theme_constant_override("h_separation", 8)
+	nh.add_theme_constant_override("v_separation", 4)
 	hv.add_child(nh)
-	nh.add_child(UiWidgets.make_label("【友商会谈 · 登门外交】%s · %s" % [String(rv["name"]), ceo_name], 17, ThemeFactory.COL_TEXT, true))
+	nh.add_child(UiWidgets.make_label("【友商会谈 · 登门外交】%s · %s" % [String(rv["name"]), ceo_name], 16, ThemeFactory.COL_TEXT, true))
+	if RivalAiSim.is_nemesis(state, int(rv.get("id", -1))):
+		var nem_arch_i: Dictionary = RivalAiSim.nemesis_archetype(rv)
+		nh.add_child(UiWidgets.make_badge("★ 宿敌 · %s" % String(nem_arch_i.get("label", "劲敌")), ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 	nh.add_child(UiWidgets.make_badge("当前关系：%s %s%d" % [rel_lbl, rsign, rel], rel_col, Color.WHITE))
 
 	hv.add_child(UiWidgets.SpeechQuoteBox.new(NpcEventSim.rival_dialogue_line(state, rv), rel_col))
@@ -314,7 +268,8 @@ static func render_rival_interact(
 		rth.add_child(rtl)
 		var pill_bg: Color = ThemeFactory.COL_RED_SOFT if ra_locked else ThemeFactory.COL_SURFACE_SOFT
 		var pill_fg: Color = ThemeFactory.COL_RED_DARK if ra_locked else ra["col"]
-		rth.add_child(UiWidgets.make_badge(String(ra["cost"]), pill_bg, pill_fg))
+		var pill_txt: String = ("资金不足 · " + String(ra["cost"])) if (ra_block.is_empty() and ra_unafford) else String(ra["cost"])
+		rth.add_child(UiWidgets.make_badge(pill_txt, pill_bg, pill_fg))
 		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 12, ThemeFactory.COL_TEXT_SUB)
 		rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rvv.add_child(rdl)
@@ -369,7 +324,9 @@ static func render_rival_interact(
 			rph.add_child(rpv)
 			var rp_name: String = String(rp2.get("name", ""))
 			var rp_qual: int = int(rp2.get("quality", 60))
-			rpv.add_child(UiWidgets.make_label("%s（%s · 评分 %d）" % [rp_name, String(t2["cat_name"]).split("/")[0], rp_qual], 13, ThemeFactory.COL_TEXT, true))
+			var product_title := UiWidgets.make_label("%s（%s · 评分 %d）" % [rp_name, String(t2["cat_name"]).split("/")[0], rp_qual], 13, ThemeFactory.COL_TEXT, true)
+			product_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rpv.add_child(product_title)
 			# 对照设计稿 #21 02：★评分 + 关系友好折扣标签
 			# 折扣倍率与《中关村商报》口径一致，取自 MarketSim.rival_product_terms 的真实系数（版权 88 折 / 敌对 118%）
 			var tag_row: HFlowContainer = HFlowContainer.new()
@@ -383,8 +340,11 @@ static func render_rival_interact(
 				tag_row.add_child(UiWidgets.make_badge("敌对关系 · 版权118%溢价", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 			else:
 				tag_row.add_child(UiWidgets.make_badge("关系中立 · 无折扣", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
-			rpv.add_child(UiWidgets.make_label("核心技术：%s · 研发方：%s" % [rp_name, String(rp2.get("rival_name", String(rv["name"])))], 12, ThemeFactory.COL_TEXT_SUB))
-			rpv.add_child(UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 授权费 %s · 版权买断价 %s" % [int(t2["cost_price"]), int(t2["retail_price"]), ThemeFactory.fmt_compact_money(int(t2["sign_fee"])), ThemeFactory.fmt_compact_money(buy2)], 12, ThemeFactory.COL_MUTED))
+			var developer := UiWidgets.make_label("核心技术：%s · 研发方：%s" % [rp_name, String(rp2.get("rival_name", String(rv["name"])))], 12, ThemeFactory.COL_TEXT_SUB)
+			var terms := UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 授权费 %s · 版权买断价 %s" % [int(t2["cost_price"]), int(t2["retail_price"]), ThemeFactory.fmt_compact_money(int(t2["sign_fee"])), ThemeFactory.fmt_compact_money(buy2)], 12, ThemeFactory.COL_MUTED)
+			for detail in [developer, terms]:
+				detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				rpv.add_child(detail)
 			var rpa: HFlowContainer = HFlowContainer.new()
 			rpa.add_theme_constant_override("h_separation", 6)
 			rpa.add_theme_constant_override("v_separation", 6)
@@ -472,7 +432,9 @@ static func render_poach_negotiate(
 	tr_row.add_theme_constant_override("v_separation", 4)
 	hv.add_child(tr_row)
 	tr_row.add_child(UiWidgets.make_label("%s（%d岁）" % [String(t.get("name", "")), int(t.get("age", 30))], 16, ThemeFactory.COL_TEXT, true))
-	tr_row.add_child(UiWidgets.make_badge("现任：%s · %s" % [emp_nm, String(t.get("employer_title", "核心高管"))], ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
+	var emp_title_s: String = String(t.get("employer_title", "核心高管"))
+	var emp_badge_s: String = ("现任：%s" % emp_title_s) if emp_nm.is_empty() else ("现任：%s · %s" % [emp_nm, emp_title_s])
+	tr_row.add_child(UiWidgets.make_badge(emp_badge_s, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
 	tr_row.add_child(UiWidgets.make_badge(def_lbl, ThemeFactory.COL_GREEN_SOFT if is_acq else (ThemeFactory.COL_RED_SOFT if def_score >= 22 else ThemeFactory.COL_AMBER_SOFT), def_col))
 	if bool(emp.get("infiltrated", false)):
 		tr_row.add_child(UiWidgets.make_badge("猎头渗透 · 5折/+15%把握", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
@@ -497,14 +459,14 @@ static func render_poach_negotiate(
 	var bars_h: HBoxContainer = HBoxContainer.new()
 	bars_h.add_theme_constant_override("separation", 16)
 	bars_pad.add_child(bars_h)
-	var will_bar: _PoachMeterBar = _PoachMeterBar.new(
+	var will_bar:= UiWidgets.MilestoneBar.new(
 		"跳槽动心度", will_v, 100, TalentSim.POACH_OFFER_MIN_WILLINGNESS, "★50可递约",
-		ThemeFactory.COL_GREEN_DARK if will_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER
+		ThemeFactory.COL_GREEN_DARK if will_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER, true
 	)
 	bars_h.add_child(will_bar)
 	var alert_col: Color = ThemeFactory.COL_RED_DARK if alert_v >= 50 else (ThemeFactory.COL_AMBER_HOVER if alert_v >= 25 else ThemeFactory.COL_MUTED)
-	var alert_bar: _PoachMeterBar = _PoachMeterBar.new(
-		"原东家警觉", alert_v, 100, 50, "▲50高危", alert_col
+	var alert_bar:= UiWidgets.MilestoneBar.new(
+		"原东家警觉", alert_v, 100, 50, "▲50高危", alert_col, true
 	)
 	bars_h.add_child(alert_bar)
 
@@ -627,7 +589,7 @@ static func render_poach_negotiate(
 		ph.add_child(ptl)
 		ph.add_child(UiWidgets.make_badge("把握 %d%%" % pct, pct_bg, pct_col))
 
-		pvb.add_child(UiWidgets.make_label("转会违约金：%s · 月薪 ¥%d" % [ThemeFactory.fmt_compact_money(int(pv.get("fee", 0))), int(pv.get("new_salary", 600))], 12, ThemeFactory.COL_TEXT, true))
+		pvb.add_child(UiWidgets.make_label("转会违约金：%s · 月薪 %s" % [ThemeFactory.fmt_compact_money(int(pv.get("fee", 0))), ThemeFactory.fmt_money(int(pv.get("new_salary", 600)))], 12, ThemeFactory.COL_TEXT, true))
 		var pkl: Label = UiWidgets.make_label(String(pv.get("perk", "")), 11, ThemeFactory.COL_TEXT_SUB)
 		pkl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pvb.add_child(pkl)
@@ -679,3 +641,37 @@ static func render_poach_negotiate(
 	hint_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint_f.tooltip_text = hint_f.text
 	frow.add_child(hint_f)
+
+
+static func append_mentor_section(right_vbox: VBoxContainer, state: GameState, m: Dictionary, tid: int, on_notify: Callable) -> void:
+	if state == null or int(m.get("age", 28)) < 60:
+		return
+	var cands: Array = TalentSim.mentor_candidates(state, tid)
+	var cur_bound: int = int(state.mentor_links.get(str(tid), -1))
+	var sec: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_AMBER_SOFT)
+	right_vbox.add_child(sec)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	sec.add_child(vb)
+	vb.add_child(UiWidgets.make_label("传帮带接班人（满 62 岁荣退自动传承）", 12, ThemeFactory.COL_GOLD_DARK, true))
+	if cands.is_empty():
+		vb.add_child(UiWidgets.make_label("同部门暂无年龄 <60 岁的年轻同事可绑定（招入新人后可指定额外 +3 精传）。", 11, ThemeFactory.COL_TEXT_SUB))
+		return
+	var row: HFlowContainer = HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 4)
+	vb.add_child(row)
+	for i in range(mini(3, cands.size())):
+		var cd: Dictionary = cands[i] as Dictionary
+		var aid: int = int(cd.get("id", -1))
+		var is_b: bool = (aid == cur_bound)
+		var bt: Button = Button.new()
+		bt.text = ("✓ 徒：%s" if is_b else "传 %s") % String(cd.get("name", ""))
+		bt.tooltip_text = "指定为传帮带接班人，退休时额外 +3 技能传承"
+		bt.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
+		ThemeFactory.style_role_button(bt, "gold" if is_b else "secondary", 7)
+		bt.pressed.connect(func() -> void:
+			var next_a: int = -1 if is_b else aid
+			on_notify.call(TalentSim.designate_successor(state, tid, next_a), "fanfare" if next_a >= 0 else "click")
+		)
+		row.add_child(bt)

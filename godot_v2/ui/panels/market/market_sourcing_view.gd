@@ -13,8 +13,6 @@ static var selected_catalog_pid: int = -1
 static var selected_rival_pid: int = -1
 static var narrow_detail_open: bool = false
 
-const PAGE_SIZE_DESKTOP: int = 4
-const PAGE_SIZE_TOUCH: int = 4
 
 
 static func reset_filters() -> void:
@@ -35,9 +33,9 @@ static func reset_view_state() -> void:
 static func _sort_label(mode: String) -> String:
 	match mode:
 		"profit_desc":
-			return "预估月利↓"
+			return "首月毛利↓"
 		"payback_asc":
-			return "回本最快↑"
+			return "授权费回收↑"
 		"margin_desc":
 			return "单台毛利↓"
 		"entry_asc":
@@ -96,6 +94,13 @@ static func _fmt_foot(v: int) -> String:
 	if v >= 10000:
 		return "¥%.1f万" % (float(v) / 10000.0)
 	return ThemeFactory.fmt_money(v)
+
+
+static func compact_layout(body: Control) -> bool:
+	if not body.is_inside_tree():
+		return false
+	var vp := body.get_viewport_rect().size
+	return vp.x < 960.0 or (ThemeFactory.touch_mode_active and (vp.x <= 1150.0 or vp.y <= 660.0))
 
 
 static func render(
@@ -214,11 +219,12 @@ static func _render_catalog_sourcing(
 	var cnt_rising: int = 0
 	var cnt_afford: int = 0
 	var cnt_unsigned: int = 0
-	for raw_p in avail:
-		var p: Dictionary = raw_p as Dictionary
+	var estimates := MarketSim.estimate_catalog_batch(state, data, avail)
+	for i in avail.size():
+		var p: Dictionary = avail[i]
 		var cat: Dictionary = data.categories_by_id.get(int(p.get("category_id", 0)), {})
 		var kind: String = String(cat.get("kind", "software"))
-		var eco: Dictionary = MarketSim.estimate_catalog_economics(state, data, p)
+		var eco: Dictionary = estimates[i]
 		var ttag: Dictionary = MarketSim.catalog_trend_tag(state, data, p)
 		var tcode: String = String(ttag.get("code", "steady"))
 		var signed: bool = bool(p.get("is_signed", false))
@@ -273,9 +279,9 @@ static func _render_catalog_sourcing(
 			var pb: Dictionary = b["p"] as Dictionary
 			match sort_mode:
 				"profit_desc":
-					return int(ea.get("est_monthly_profit", 0)) > int(eb.get("est_monthly_profit", 0))
+					return int(ea.get("first_gross", 0)) > int(eb.get("first_gross", 0))
 				"payback_asc":
-					return float(ea.get("payback_months", 99.0)) < float(eb.get("payback_months", 99.0))
+					return float(ea.get("fee_recovery", 99.0)) < float(eb.get("fee_recovery", 99.0))
 				"margin_desc":
 					return int(ea.get("unit_margin", 0)) > int(eb.get("unit_margin", 0))
 				"entry_asc":
@@ -286,14 +292,15 @@ static func _render_catalog_sourcing(
 		)
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
+	var compact := compact_layout(body)
 	var split: Dictionary = UiWidgets.make_master_detail_split(
-		vp_w,
+		0.0 if compact else vp_w,
 		narrow_detail_open and not filtered.is_empty(),
 		func() -> void:
 			narrow_detail_open = false
 			on_tab.call(2),
 		0.38,
-		520.0,
+		160.0 if compact else 520.0,
 		"MarketCatalogSplit"
 	)
 	body.add_child(split["root"] as Control)
@@ -314,6 +321,8 @@ static func _render_catalog_sourcing(
 	search_box.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	search_box.text_changed.connect(func(new_t: String) -> void:
 		search_draft = new_t
+		if new_t.strip_edges().is_empty():
+			search_keyword = ""
 	)
 	search_box.text_submitted.connect(func(new_t: String) -> void:
 		search_keyword = new_t.strip_edges()
@@ -342,8 +351,8 @@ static func _render_catalog_sourcing(
 
 	var sort_menu_items: Array = [
 		{"id": "default", "label": ("%s " % ("●" if sort_mode == "default" else "○")) + "时代默认"},
-		{"id": "profit_desc", "label": ("%s " % ("●" if sort_mode == "profit_desc" else "○")) + "预估月利 ↓"},
-		{"id": "payback_asc", "label": ("%s " % ("●" if sort_mode == "payback_asc" else "○")) + "回本最快 ↑"},
+		{"id": "profit_desc", "label": ("%s " % ("●" if sort_mode == "profit_desc" else "○")) + "首月毛利 ↓"},
+		{"id": "payback_asc", "label": ("%s " % ("●" if sort_mode == "payback_asc" else "○")) + "授权费回收 ↑"},
 		{"id": "margin_desc", "label": ("%s " % ("●" if sort_mode == "margin_desc" else "○")) + "单台毛利 ↓"},
 		{"id": "entry_asc", "label": ("%s " % ("●" if sort_mode == "entry_asc" else "○")) + "首进门槛 ↑"},
 		{"id": "life_desc", "label": ("%s " % ("●" if sort_mode == "life_desc" else "○")) + "剩余寿命 ↓"},
@@ -369,11 +378,18 @@ static func _render_catalog_sourcing(
 		{"id": "affordable", "label": "可即签 (%d)" % cnt_afford, "accent": ThemeFactory.COL_AGENCY, "tooltip": "尚未代理且当前现金足够立即签约的商品"},
 		{"id": "hide_signed", "label": "未代理 (%d)" % cnt_unsigned, "accent": ThemeFactory.COL_AGENCY, "tooltip": "只看尚未签约代理的新品"},
 	]
-	left_vbox.add_child(UiWidgets.make_filter_pill_bar(filter_items, cat_filter, func(sel_f: Variant) -> void:
+	var choose_filter := func(sel_f: Variant) -> void:
 		cat_filter = String(sel_f)
 		narrow_detail_open = false
 		on_tab.call(2)
-	, ThemeFactory.COL_AGENCY, true))
+	if is_narrow:
+		var filter_title := "筛选"
+		for item in filter_items:
+			if item.id == cat_filter:
+				filter_title = item.label
+		search_hb.add_child(UiWidgets.make_batch_menu_button(filter_title + " ▾", filter_items, choose_filter, ThemeFactory.COL_AGENCY, "CatalogFilterMenu"))
+	else:
+		left_vbox.add_child(UiWidgets.make_filter_pill_bar(filter_items, cat_filter, choose_filter, ThemeFactory.COL_AGENCY, true))
 
 	if filtered.is_empty():
 		var ef_l: Label = UiWidgets.make_label("当前筛选条件下没有匹配的时代货架产品（共开放 %d 款）。" % avail.size(), ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB)
@@ -439,7 +455,7 @@ static func _render_catalog_sourcing(
 		var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - state.turn_index)))
 		var ret_short: String = "剩%d月" % m_ret if m_ret < 12 else ("剩%d年" % (m_ret / 12) if m_ret % 12 == 0 else "约%d年" % maxi(1, int(round(float(m_ret) / 12.0))))
 		var short_cat: String = _short_cat_label(int(p["category_id"]), String(cat.get("name", "科技")))
-		var est_mp: int = int(eco.get("est_monthly_profit", 0))
+		var est_mp: int = int(eco.get("first_gross", 0))
 		var need_cash: int = int(eco.get("need_cash", 0))
 
 		var st_txt: String = "可签约"
@@ -468,7 +484,7 @@ static func _render_catalog_sourcing(
 			st_txt,
 			st_bg,
 			st_fg,
-			"+%s/月" % ThemeFactory.fmt_compact_money(est_mp),
+			"首月毛利 %s" % ThemeFactory.fmt_compact_money(est_mp),
 			ThemeFactory.COL_GREEN_DARK if signed else ThemeFactory.COL_AGENCY_DARK,
 			pid == selected_catalog_pid,
 			func() -> void:
@@ -477,7 +493,7 @@ static func _render_catalog_sourcing(
 					narrow_detail_open = true
 				on_tab.call(2),
 			ThemeFactory.get_product_tex(int(p["category_id"])),
-			"%s · %s" % [_short_vendor_label(String(p["vendor"])), ret_short],
+			"%s · %s" % [ret_short, _short_vendor_label(String(p["vendor"]))],
 			ThemeFactory.COL_GREEN if signed else ThemeFactory.COL_AGENCY,
 			short_cat,
 			ThemeFactory.COL_SURFACE_ALT,
@@ -485,7 +501,8 @@ static func _render_catalog_sourcing(
 		))
 
 	# 右 62% 选品详情检视器
-	_render_catalog_inspector(right_vbox, selected_rec, state, data, max_ag, slots_full, on_tab, on_notify, on_guide_pulse)
+	if not is_narrow or narrow_detail_open:
+		_render_catalog_inspector(right_vbox, selected_rec, state, data, max_ag, slots_full, on_tab, on_notify, on_guide_pulse, is_narrow)
 
 
 static func _render_catalog_inspector(
@@ -497,7 +514,8 @@ static func _render_catalog_inspector(
 	slots_full: bool,
 	on_tab: Callable,
 	on_notify: Callable,
-	on_guide_pulse: Callable
+	on_guide_pulse: Callable,
+	dock_action: bool
 ) -> void:
 	var p: Dictionary = rec["p"] as Dictionary
 	var cat: Dictionary = rec["cat"] as Dictionary
@@ -562,11 +580,9 @@ static func _render_catalog_inspector(
 	var unit_m: int = int(eco.get("unit_margin", 0))
 	var m_pct: int = int(round(float(eco.get("margin_pct", 0))))
 	var est_u: int = int(eco.get("est_monthly_units", 0))
-	var est_mp: int = int(eco.get("est_monthly_profit", 0))
-	var pb_mo: float = float(eco.get("payback_months", 9.9))
-	var exp_pct: int = int(eco.get("exposure_pct", 100))
-	var seat_rk: int = int(eco.get("seat_rank", 1))
-	var est_u_lbl: String = "预估月利 (~%d台·%d席%d%%)" % [est_u, seat_rk, exp_pct] if (exp_pct < 100 or seat_rk >= 3) else ("预估月利 (~%d台/月)" % est_u)
+	var est_mp: int = int(eco.get("first_gross", 0))
+	var pb_mo: float = float(eco.get("fee_recovery", 9.9))
+	var est_u_lbl := "首月毛利（预计 %d 台）" % int(eco.first_units)
 	var pb_col: Color = ThemeFactory.COL_GREEN_DARK if pb_mo <= 2.5 else (ThemeFactory.COL_RED_DARK if pb_mo >= 6.0 else ThemeFactory.COL_AMBER_HOVER)
 	host.add_child(UiWidgets.make_metric_triplet_bay([
 		{
@@ -576,12 +592,12 @@ static func _render_catalog_inspector(
 		},
 		{
 			"label": est_u_lbl,
-			"value": "+%s/月" % ThemeFactory.fmt_compact_money(est_mp),
+			"value": "%s" % ThemeFactory.fmt_money(est_mp),
 			"color": ThemeFactory.COL_AGENCY_DARK,
 		},
 		{
-			"label": "预计回本周期",
-			"value": "%.1f 个月" % pb_mo,
+			"label": "授权费回收 · 足货",
+			"value": ("不足 0.1 月" if pb_mo < 0.1 else "%.1f 个月" % pb_mo) if unit_m > 0 else "无法回收",
 			"color": pb_col,
 		},
 	], false))
@@ -596,13 +612,13 @@ static func _render_catalog_inspector(
 	var tvb: VBoxContainer = VBoxContainer.new()
 	tvb.add_theme_constant_override("separation", 5)
 	terms_pc.add_child(tvb)
-	tvb.add_child(UiWidgets.make_label("签约条款与首进测算", ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_NAVY, true))
+	tvb.add_child(UiWidgets.make_label("满库存预计月销 %d 台 · 按原价进货，未扣固定开支" % est_u, ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_NAVY, true))
 	var price_line: Label = UiWidgets.make_label("进货价 %s · 建议零售价 %s · 预计首进 %d 台（占用 1 个代理柜位）" % [
 		ThemeFactory.fmt_money(int(p["cost_price"])), ThemeFactory.fmt_money(int(p["retail_price"])), init_qty
 	], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 	price_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tvb.add_child(price_line)
-	var fee_lbl: Label = UiWidgets.make_label("授权 %s · 首进门槛 %s" % [_fmt_foot(sign_fee), _fmt_foot(need_cash)], ThemeFactory.FONT_BODY, ThemeFactory.COL_RED_DARK if (not signed and state.cash < need_cash) else ThemeFactory.COL_TEXT, true)
+	var fee_lbl: Label = UiWidgets.make_label("首批投入 %s（含授权 %s）· 首月毛利扣授权后 %s" % [ThemeFactory.fmt_money(need_cash), ThemeFactory.fmt_money(sign_fee), ThemeFactory.fmt_money(int(eco.first_after_fee))], ThemeFactory.FONT_BODY, ThemeFactory.COL_RED_DARK if (not signed and state.cash < need_cash) else ThemeFactory.COL_TEXT, true)
 	fee_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tvb.add_child(fee_lbl)
 
@@ -610,6 +626,10 @@ static func _render_catalog_inspector(
 	var act_hb: HBoxContainer = HBoxContainer.new()
 	act_hb.add_theme_constant_override("separation", 8)
 	host.add_child(act_hb)
+	if dock_action:
+		act_hb.name = "MarketPagerAction"
+	if not signed and not slots_full:
+		act_hb.add_child(UiWidgets.make_label("付款后 %s" % ThemeFactory.fmt_money(int(eco.balance_after)), ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK if state.cash < need_cash else ThemeFactory.COL_TEXT, true))
 	var btn: Button = Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(36.0))
@@ -636,7 +656,7 @@ static func _render_catalog_inspector(
 		btn.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
 		act_hb.add_child(btn)
 	else:
-		btn.text = "差额(需%s)" % _fmt_foot(need_cash) if state.cash < need_cash else "签约+首进%d台 (%s)" % [init_qty, _fmt_foot(need_cash)]
+		btn.text = "首批需 %s" % ThemeFactory.fmt_money(need_cash) if state.cash < need_cash else "签约+首进%d台 (%s)" % [init_qty, ThemeFactory.fmt_money(need_cash)]
 		ThemeFactory.style_role_button(btn, "agency", 7)
 		UiWidgets.attach_button_juice(btn)
 		UiWidgets.apply_affordability(btn, state.cash, need_cash)
@@ -671,14 +691,15 @@ static func _render_rival_sourcing(
 	)
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
+	var compact := compact_layout(body)
 	var split: Dictionary = UiWidgets.make_master_detail_split(
-		vp_w,
+		0.0 if compact else vp_w,
 		narrow_detail_open,
 		func() -> void:
 			narrow_detail_open = false
 			on_tab.call(3),
 		0.38,
-		520.0,
+		160.0 if compact else 520.0,
 		"MarketRivalSplit"
 	)
 	body.add_child(split["root"] as Control)

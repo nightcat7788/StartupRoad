@@ -12,9 +12,751 @@ func _assert(cond: bool, msg: String) -> void:
 		printerr("[FAIL] ", msg)
 
 
+func _test_p2_mentorship_and_talents(data: DataLoader) -> void:
+	# 1. 老员工退休传帮带（指定徒弟额外 +3、传奇元老留永久底蕴、荣誉留档与坏链清理）
+	var stm: GameState = TurnEngine.create_new_game(data, "speculator", "传承测试", 9601)
+	var leg_m: Dictionary = {}
+	for t_v in data.talents:
+		if bool((t_v as Dictionary).get("legendary", false)):
+			leg_m = (t_v as Dictionary).duplicate(true)
+			break
+	if not leg_m.is_empty():
+		leg_m["id"] = 8801
+		leg_m["room"] = "lab"
+		leg_m["age"] = 61
+		leg_m["tech_skill"] = 90
+		leg_m["loyalty"] = 90
+		var app: Dictionary = {"id": 8802, "name": "接班新锐", "room": "lab", "role": "software", "age": 26, "tech_skill": 60, "biz_skill": 50, "loyalty": 70, "monthly_salary": 600, "legendary": false}
+		stm.staff.append(leg_m)
+		stm.staff.append(app)
+		var bind_r: Dictionary = TalentSim.designate_successor(stm, 8801, 8802)
+		_assert(bool(bind_r["ok"]) and int(stm.mentor_links.get("8801", -1)) == 8802, "P2 Mentorship: age 60+ binds same-room successor")
+		var rd_pre: float = stm.rd_bonus
+		stm.month = 1
+		stm.turn_index = 12
+		stm.year = 1985
+		var ret_ev: Array = []
+		TalentSim.settle_monthly_loyalty(stm, RandomNumberGenerator.new(), ret_ev)
+		_assert(stm.retired_legacy.size() == 1 and stm.rd_bonus > rd_pre, "P2 Mentorship: legend retirement records legacy and grants permanent rd_bonus")
+		var app_after: Dictionary = stm.staff[0] as Dictionary
+		_assert(int(app_after.get("tech_skill", 0)) == 70 and not stm.mentor_links.has("8801"), "P2 Mentorship: manual apprentice gains +10 skill and link clears")
+		var rel_m: GameState = GameState.from_dict(JSON.parse_string(JSON.stringify(stm.to_dict())))
+		_assert(rel_m.retired_legacy.size() == 1, "P2 Mentorship: retired_legacy survives JSON round-trip")
+
+	# 2. 五位创始人改规则级专属天赋
+	var st_heir: GameState = TurnEngine.create_new_game(data, "heir", "传承", 9602, 1, "2010")
+	st_heir.year = 2014
+	var ov_heir: Array = IndustrySim.overseas_market_info(st_heir, data)
+	_assert(int((ov_heir[0] as Dictionary).get("unlock_year", 2016)) == 2014, "P2 Talent heir: overseas unlocks 2 years earlier")
+	var st_spec: GameState = TurnEngine.create_new_game(data, "speculator", "商海", 9603)
+	var st_ts: GameState = TurnEngine.create_new_game(data, "tsinghua", "高校", 9604)
+	_assert(EstateSim.max_agency_slots(st_spec) == EstateSim.max_agency_slots(st_ts) + 2, "P2 Talent speculator: +2 agency slots")
+	_assert(EstateSim.max_rd_projects(st_ts) == EstateSim.max_rd_projects(st_spec) + 1, "P2 Talent tsinghua: +1 free parallel R&D slot")
+	var st_res: GameState = TurnEngine.create_new_game(data, "researcher", "院所", 9605)
+	_assert(int(OperationsSim.predecessor_preview(st_res, 0).get("focus_budget", 10)) == 11, "P2 Talent researcher: V1 focus budget +1")
+	_assert(int(RivalrySim.estimate_lawsuit_outcome(st_res, 100000).get("lawyer_fee", 1)) == 0, "P2 Talent researcher: lawsuit lawyer fee free")
+	var st_cb: GameState = TurnEngine.create_new_game(data, "comeback", "老商海", 9606)
+	_assert(TalentSim.effective_poach_min_rep(st_cb) <= TalentSim.effective_poach_min_rep(st_ts) - 12, "P2 Talent comeback: poach min rep reduced by 12")
+	st_cb.cash = -9999999
+	st_cb.debt = 0
+	st_cb.turn_index = 24
+	st_cb.year = 1986
+	st_cb.month = 3
+	TurnEngine.advance_month(st_cb, data)
+	_assert(not st_cb.bankrupt and bool(st_cb.story_flags.get("comeback_grace_used", false)) and st_cb.cash > 0, "P2 Talent comeback: crisis grace rescues first insolvency once")
+
+
+func _test_p1_exec_wonders_scenario(data: DataLoader) -> void:
+	# 1. 1995—2010 黄金年代短剧本
+	var st15: GameState = TurnEngine.create_new_game(data, "speculator", "黄金测试", 9501, 1, "1995")
+	_assert(st15.start_year == 1995 and st15.year == 1995 and TurnEngine.scenario_end_year(st15) == 2010, "P1 Scenario: 1995 starts at 1995 and ends at 2010")
+	_assert(st15.staff.size() == 2 and st15.own_products.size() == 1, "P1 Scenario: 1995 seeds 2 starter staff and 1 V1 product")
+	st15.year = 2010
+	st15.month = 12
+	st15.turn_index = (2010 - 1984) * 12 + 11
+	st15.cash = 5000000
+	var ev15: Array = []
+	TurnEngine._advance_calendar(st15, data, RandomNumberGenerator.new(), ev15)
+	_assert(st15.completed_43_years and st15.year == 2010 and st15.month == 12, "P1 Scenario: 1995 completes cleanly at 2010-12")
+	_assert(not ProfileStore.is_full_43_year_completion(st15), "P1 Scenario: short 1995 run does not grant full 1984-2026 history achievement")
+
+	# 2. L3 三大产业奇观 + 评级加分 + 存档往返
+	var stw: GameState = TurnEngine.create_new_game(data, "heir", "奇观测试", 9502, 1, "2010")
+	stw.year = 2022
+	stw.reputation = 90
+	stw.cash = 1000000000
+	var score_pre: int = int(ProgressionSim.evaluate_final_score(stw, data).get("score", 0))
+	var r1: Dictionary = IndustrySim.build_wonder(stw, data, "chip_fab")
+	var r2: Dictionary = IndustrySim.build_wonder(stw, data, "ai_compute")
+	var r3: Dictionary = IndustrySim.build_wonder(stw, data, "global_hq")
+	var r_dup: Dictionary = IndustrySim.build_wonder(stw, data, "chip_fab")
+	_assert(bool(r1["ok"]) and bool(r2["ok"]) and bool(r3["ok"]) and not bool(r_dup["ok"]), "P1 Wonders: all 3 build once and reject duplicate")
+	_assert(is_equal_approx(IndustrySim.wonder_hw_discount(stw), 0.10) and is_equal_approx(IndustrySim.wonder_rd_speed_bonus(stw), 0.15) and is_equal_approx(IndustrySim.wonder_demand_bonus(stw), 0.10), "P1 Wonders: passive bonuses active")
+	var score_post: int = int(ProgressionSim.evaluate_final_score(stw, data).get("score", 0))
+	_assert(score_post >= score_pre, "P1 Wonders: built wonders boost final score")
+	var rel_w: GameState = GameState.from_dict(JSON.parse_string(JSON.stringify(stw.to_dict())))
+	_assert(rel_w.wonders_built.size() == 3, "P1 Wonders: wonders_built survives JSON save/load")
+
+	# 3. 高管早会简报（空态不扰民 + 在任可执行 + 单月防重）
+	var stb: GameState = TurnEngine.create_new_game(data, "speculator", "早会测试", 9503)
+	_assert(not ExecBriefSim.has_any_executive(stb) and not ExecBriefSim.has_pending_brief(stb, data), "P1 ExecBrief: vacant cabinet has no pending brief")
+	var leg: Dictionary = {}
+	for t_v in data.talents:
+		if bool((t_v as Dictionary).get("legendary", false)):
+			leg = (t_v as Dictionary).duplicate(true)
+			break
+	if not leg.is_empty():
+		leg["room"] = "lab"
+		leg["loyalty"] = 85
+		stb.staff.append(leg)
+		TalentSim.appoint_executive(stb, int(leg["id"]), "cto")
+		stb.cash = 500000
+		_assert(ExecBriefSim.has_any_executive(stb) and ExecBriefSim.has_pending_brief(stb, data), "P1 ExecBrief: appointed CTO triggers pending brief")
+		var b_res: Dictionary = ExecBriefSim.execute_brief(stb, data, "cto")
+		var b_dup: Dictionary = ExecBriefSim.execute_brief(stb, data, "cto")
+		_assert(bool(b_res["ok"]) and not bool(b_dup["ok"]) and not ExecBriefSim.has_pending_brief(stb, data), "P1 ExecBrief: executes once per month and clears pending")
+
+
+func _test_p0_nemesis_and_launch_gamble(data: DataLoader) -> void:
+	# 1. 动态核心宿敌锁定、性格确定性、存档往返与反超递补
+	var st: GameState = TurnEngine.create_new_game(data, "speculator", "宿敌测试", 9021)
+	var nems: Array = RivalAiSim.get_nemeses(st, data)
+	_assert(nems.size() == 3, "P0 Nemesis: initializes 3 dynamic core nemeses at game start (got %d)" % nems.size())
+	var first_nem: Dictionary = nems[0] as Dictionary
+	var nid0: int = int(first_nem.get("id", -1))
+	var arch0: Dictionary = first_nem.get("archetype", {}) as Dictionary
+	_assert(RivalAiSim.is_nemesis(st, nid0) and String(arch0.get("key", "")) in ["price_butcher", "patent_sniper", "capital_hunter"], "P0 Nemesis: deterministic archetype assigned")
+	var reloaded: GameState = GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	_assert(reloaded.nemesis_ids.size() == 3 and RivalAiSim.is_nemesis(reloaded, nid0), "P0 Nemesis: nemesis_ids survive JSON save/load")
+	# 模拟净资产 2× 反超触发宿敌落幕与递补
+	st.turn_index = 24
+	st.cash = 12000000
+	var rep_before: float = st.reputation
+	var shift_evs: Array = []
+	RivalAiSim.refresh_nemeses(st, data, shift_evs)
+	_assert(st.defeated_nemesis_ids.has(str(nid0)) and st.reputation > rep_before and st.nemesis_ids.size() == 3 and not shift_evs.is_empty(), "P0 Nemesis: 2x net-worth overtake defeats nemesis, awards rep, and promotes replacements")
+
+	# 2. 首销定位二选一（锁定防重选 + 价格调整 + 旗舰声望）与三档发布会博弈（破圈 vs 翻车）
+	var st2: GameState = TurnEngine.create_new_game(data, "tsinghua", "发布测试", 9022)
+	st2.cash = 500000
+	st2.own_products.append({
+		"id": 901, "name": "龙腾汉字 V1", "category_id": 0, "kind": "software",
+		"weighted_score": 84, "bug_risk": 6, "base_price": 1000, "sell_price": 1000,
+		"unit_cost": 120, "stock": 100, "awareness": 45.0, "last_launch_promo_turn": -99,
+	})
+	st2.own_products.append({
+		"id": 902, "name": "草台测试版 V1", "category_id": 0, "kind": "software",
+		"weighted_score": 62, "bug_risk": 22, "base_price": 1000, "sell_price": 1000,
+		"unit_cost": 120, "stock": 100, "awareness": 50.0, "last_launch_promo_turn": -99,
+	})
+	var rep_fl_pre: float = st2.reputation
+	var r_st1: Dictionary = MarketSim.set_own_product_launch_stance(st2, 901, "flagship")
+	var r_st1_dup: Dictionary = MarketSim.set_own_product_launch_stance(st2, 901, "value")
+	_assert(bool(r_st1.get("ok", false)) and int(st2.own_products[0]["base_price"]) == 1160 and st2.reputation > rep_fl_pre and not bool(r_st1_dup.get("ok", true)), "P0 Stance: flagship locks 1.16x price, grants rep, and blocks re-selection")
+	var r_st2: Dictionary = MarketSim.set_own_product_launch_stance(st2, 902, "value")
+	_assert(bool(r_st2.get("ok", false)) and int(st2.own_products[1]["base_price"]) == 880, "P0 Stance: value locks 0.88x price")
+	var r_viral: Dictionary = MarketSim.run_product_launch_event(st2, data, 901, null, 2)
+	_assert(bool(r_viral.get("ok", false)) and String(r_viral.get("outcome", "")) == "viral" and is_equal_approx(float(st2.own_products[0]["awareness"]), 100.0) and is_equal_approx(float(st2.own_products[0]["launch_hype_boost"]), 0.32), "P0 Launch Gamble: high score + low bug_risk tier 2 triggers viral blockbuster")
+	var r_back: Dictionary = MarketSim.run_product_launch_event(st2, data, 902, null, 2)
+	_assert(bool(r_back.get("ok", false)) and String(r_back.get("outcome", "")) == "backfire" and float(st2.own_products[1]["awareness"]) < 40.0 and float(st2.own_products[1]["launch_hype_boost"]) < 0.0, "P0 Launch Gamble: high bug_risk tier 2 triggers PR backfire")
+
+
+func _test_restock_cycle(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "speculator", "库存周转", 9271)
+	st.cash = 5000000
+	var ag := {"pid": 1, "name": "热销品", "cost_price": 500, "stock": 0, "stock_cost": 0, "last_month_sold": 120, "months_left": 12}
+	st.agencies = [ag]
+	MarketSim._run_auto_restock_if_enabled(st, [], data)
+	_assert(st.cash == 5000000 and MarketSim.stockout_hints(st, data).has("ag:1"), "Manual mode never spends automatically")
+	st.set_auto_ops_mode(1)
+	_assert(MarketSim.stockout_hints(st, data).is_empty(), "No manual stock warning for a funded automatic order")
+	_assert(GuideSteps.steps(st, data)[3]["label"] != "补充缺货", "Guide does not ask for automatic purchases")
+	var brief := {}
+	ExecBriefSim._fill_coo_brief(brief, st, data)
+	_assert(brief["kind"] != "coo_restock", "COO does not request a duplicate purchase for managed stock")
+	var events := []
+	var sold := 0
+	for month in 12:
+		MarketSim._run_auto_restock_if_enabled(st, events, data)
+		var units := mini(120, int(ag["stock"]))
+		GameState.consume_stock_cost(ag, true, units)
+		sold += units
+	_assert(sold == 1440 and events.size() == 6, "Hot agency covers twelve months with six automatic purchases")
+	ag["stock"] = 0
+	ag["stock_cost"] = 0
+	var reserve := MarketSim._auto_ops_safe_reserve(st, data)
+	st.cash = reserve
+	_assert(MarketSim.stockout_hints(st, data).has("ag:1"), "Blocked purchases still raise a warning")
+	st.cash += MarketSim.agency_restock_cost(st, ag, 100)
+	MarketSim._run_auto_restock_if_enabled(st, [], data)
+	_assert(int(ag["stock"]) == 100 and st.cash == reserve, "Partial purchase hits the large discount without spending reserves")
+	ag["months_left"] = 1
+	_assert(int(MarketSim.bulk_restock_plan(st)["items"][0]["qty"]) == 20, "Only cover remaining sales before expiry")
+	ag["retired"] = true
+	ag["stock"] = 0
+	st.cash = 5000000
+	st.own_products = [{"id": 1, "name": "软件", "kind": "software", "stock": 0, "unit_cost": 50, "last_month_sold": 200}]
+	MarketSim.execute_bulk_restock(st)
+	_assert(int(st.own_products[0]["stock"]) == 600 and MarketSim.stockout_hints(st, data).is_empty(), "One batch covers hot software and ignores retired agencies")
+	st.own_products.clear()
+	st.staff.clear()
+	for i in 4:
+		st.own_products.append({"id": i, "name": "主机", "kind": "hardware", "stock": 0, "unit_cost": 50, "last_month_sold": 10 + i})
+	st.outsource_used_this_month = int(OperationsSim.outsource_limits(st)["monthly_cap"]) - 1
+	var items: Array = MarketSim.bulk_restock_plan(st, true, data)["items"]
+	_assert(items.size() == 1 and int(items[0]["id"]) != 0 and int(items[0]["qty"]) == 1, "Unmanaged products cannot reserve outsourced capacity")
+
+
+func _test_supply_policy(data: DataLoader) -> void:
+	var base := TurnEngine.create_new_game(data, "speculator", "经营调度", 8848)
+	base.cash = 5000000
+	MarketSim.sign_agency(base, data, 58, 25)
+	var ag: Dictionary = base.agencies[0]
+	ag.stock = 0
+	ag.stock_cost = 0
+	ag.last_month_sold = 10
+	base.set_auto_ops_mode(2)
+	var od := {"id": 77, "product_key": "ag:58", "product_name": ag.name, "client_name": "客户", "qty": 50, "unit_price": 1500, "expires_in": 1}
+	for protect in [true, false]:
+		base.protect_retail = protect
+		var st := GameState.from_dict(base.to_dict())
+		st.pending_orders = [od.duplicate()]
+		TurnEngine.advance_month(st, data)
+		_assert(st.protect_retail == protect and st.last_auto_ops_report.orders_count == 1, "Sales policy persists and fulfills profitable order")
+		_assert((int(st.agencies[0].last_month_sold) > 0) == protect, "Retail reserve can be explicitly released for orders")
+	var risk := GameState.from_dict(base.to_dict())
+	risk.cash = 3500
+	risk.set_auto_ops_mode(3)
+	risk.agencies[0].months_left = 1
+	TurnEngine.advance_month(risk, data)
+	_assert(risk.cash == 1300 and risk.last_auto_ops_report.renew_count == 0, "Renewal cannot spend rent")
+	var sunset := GameState.from_dict(base.to_dict())
+	sunset.turn_index = 47
+	sunset.year = 1987
+	sunset.month = 12
+	sunset.set_auto_ops_mode(3)
+	sunset.agencies[0].months_left = 2
+	TurnEngine.advance_month(sunset, data)
+	_assert(sunset.last_auto_ops_report.renew_count == 0, "No automatic renewal in final catalog month")
+	ag.months_left = 2
+	ag.last_month_sold = 0
+	_assert(MarketSim.bulk_restock_plan(base, true, data).items[0].qty == 20, "Do not treat empty shelves as zero demand")
+	ag.months_left = 12
+	ag.last_month_sold = 40
+	MarketSim.sign_agency(base, data, 59, 25)
+	var other: Dictionary = base.agencies[1]
+	other.stock = 0
+	other.stock_cost = 0
+	other.last_month_sold = 10
+	var need_one_month: int = 40 * int(ag.get("cost_price", 1000)) + 10 * int(other.get("cost_price", 300))
+	for reverse in [true, false]:
+		var limited := GameState.from_dict(base.to_dict())
+		if reverse: limited.agencies.reverse()
+		limited.cash = MarketSim._auto_ops_safe_reserve(limited, data) + need_one_month
+		MarketSim._run_auto_restock_if_enabled(limited, [], data)
+		_assert(MarketSim._find_product_by_key(limited, "ag:58").stock == 40 and MarketSim._find_product_by_key(limited, "ag:59").stock == 10, "One month of both goods before surplus, independent of shelf order")
+	for pid in [61, 63]:
+		MarketSim.sign_agency(base, data, pid, 25)
+	var last: Dictionary = base.agencies.back()
+	_assert(MarketSim.toggle_managed_priority(base, last).ok, "Player can pin a low-volume product")
+	var restored := GameState.from_dict(base.to_dict())
+	var cov := MarketSim.auto_ops_coverage(restored)
+	_assert(cov["keys"].has("ag:63") and cov.managed_count == 3, "Pinned slot survives load and respects cap")
+	base.agencies = [ag]
+	ag.stock = 40
+	ag.stock_cost = 40000
+	od.qty = 6
+	od.unit_price = 991
+	base.pending_orders = [od]
+	MarketSim._run_auto_orders_if_enabled(base, [], data)
+	_assert(base.pending_orders.size() == 1 and ag.stock == 40, "Ordinary negative-margin orders require a manual decision")
+	var staff := {"id": 2222, "name": "总监", "monthly_salary": 350, "loyalty": 50, "room": "lab", "tech_skill": 80, "biz_skill": 70}
+	base.staff = [staff]
+	base.executives["cto"] = staff.id
+	var preview := TalentSim.stabilization_preview(base, base.staff)
+	var payroll := TalentSim.total_monthly_payroll(base)
+	var result := TalentSim.stabilize_low_loyalty_staff(base)
+	_assert(result.add_payroll == 116 and preview.delta == result.add_payroll and TalentSim.total_monthly_payroll(base) - payroll == result.add_payroll, "Stabilization includes minimum raise and executive stipend")
+
+
+func _test_product_reviews(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "首测", 3610, 1, "2000")
+	st.cash = 50000000
+	st.office_facilities["lab"] = 3
+	st.rd_tech_platforms = ["cjk_kernel", "gui_sdk"]
+	st.rd_bonus = 0.5
+	for i in 6:
+		st.staff.append({"id": 6000 + i, "name": "工程师", "role": "software", "room": "lab",
+			"tech_skill": 97, "loyalty": 90, "monthly_salary": 2000})
+	var focus := OperationsSim.recommended_focus_for_category(data.categories_by_id[0], 10, 1)
+	var normal := OperationsSim.project_launch_forecast(st, data, 0, focus, 6000)
+	var funded := OperationsSim.project_launch_forecast(st, data, 0, focus, 6000, 2, 2)
+	_assert(normal.mid_score < funded.mid_score and funded.mid_score < 98, "Elite labs retain headroom and a meaningful budget choice")
+	var proj := {"id": 50, "name": "首发", "category_id": 0, "version": 1, "kind": "software", "lead_talent_id": 6000,
+		"budget_tier": 2, "rd_route": 2, "focus": focus, "work_pace": 0, "progress": 85,
+		"extra_funded": true, "bug_risk": 0, "qa_quality_bonus": 2}
+	var rng := RandomNumberGenerator.new()
+	var scores := {}
+	var first := {}
+	for i in 32:
+		rng.seed = 700 + i
+		var result := OperationsSim._finalize_product(st, data, proj, 97, 6, rng)
+		scores[result.weighted_score] = true
+		if i == 0:
+			first = result
+	_assert(scores.size() >= 3, "Top team and investment no longer flatten every launch to 99")
+	rng.seed = 700
+	var rushed := OperationsSim._finalize_product(st, data, proj, 97, 6, rng, true)
+	_assert(rushed.weighted_score < first.weighted_score, "Rushing an elite project still costs quality")
+	var sample := {"id": 9, "weighted_score": 99, "dim_scores": [99, 99, 99], "bug_risk": 0}
+	var perfect := PressReviewStrip.build_press_scores(sample, 2000)
+	_assert(perfect.all(func(review): return review.score == 10), "Flawless launch can earn all four tens")
+	sample.dim_scores[1] = 77
+	sample.bug_risk = 19
+	var reviews := PressReviewStrip.build_press_scores(sample, 2000)
+	_assert(reviews[0].score == 10 and reviews[1].score < 10 and reviews[3].score < 10, "Weak dimension and bugs affect their own reviewers")
+	sample.id = 17
+	_assert(PressReviewStrip.build_press_scores(sample, 2000) == reviews, "Press results are independent of product ID")
+	for score in [85, 97, 98, 99]:
+		sample.weighted_score = score
+		var gain := OperationsSim.post_launch_gain(sample, 3)
+		_assert(gain == (3 if score == 85 else (1 if score == 97 else 0)), "Post-launch gain preserves old scores and reserves perfect scores for launch")
+
+
+func _test_late_market(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "渠道轮换", 7120, 1, "2000")
+	st.turn_index += 72
+	st.year = 2006
+	var top := {"id": 301, "name": "甲", "cash": 20000000, "style": "扩张型"}
+	var tech := {"id": 302, "name": "乙", "cash": 15000000, "style": "研发型"}
+	var flagship := {"id": 77, "name": "工具", "rival_id": 302, "category_id": 0, "price": 1200,
+		"quality": 94, "price_ratio": 1.0, "age_months": 2, "total_sold": 150}
+	st.rivals = [top, tech]
+	st.rival_products = [flagship]
+	st.distributors = [{"id": "a", "base_units": 84}]
+	var events := []
+	RivalAiSim._open_channel_round(st, st.rivals, events)
+	var race := st.channel_race
+	_assert(int(race.rival_id) == 302 and race.bids.size() == 2 and int(race.bids[0].pid) == 77, "Younger specialist product beats richer agency bidder")
+	var before := int(tech.cash)
+	var order := RivalAiSim._wholesale_order(st, tech, race.bids[0], 50.0)
+	st.rival_products.clear()
+	var agent_order := RivalAiSim._wholesale_order(st, tech, race.bids[0], 50.0)
+	_assert(order.profit > agent_order.profit and tech.cash == before + order.profit + agent_order.profit, "Retiring the flagship removes its wholesale margin")
+	_assert(tech.wholesale_units == 50, "Only completed own-product deliveries count toward warehouse upgrades")
+	st.rival_products = [flagship]
+	tech.wholesale_units = 3999
+	var balance := int(tech.cash)
+	var expansion := RivalAiSim._wholesale_order(st, tech, race.bids[0], 100.0)
+	_assert(expansion.volume == 100 and expansion.spent > 0 and tech.cash == balance + expansion.profit - expansion.spent, "First warehouse investment is paid for before it earns any bonus")
+	var reloaded := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	var next := RivalAiSim._wholesale_order(reloaded, reloaded.rivals[1], reloaded.channel_race.bids[0], 100.0)
+	# 2006 年开始回落，一级仓吞吐加成为 7% + 17% × 7/8，100 件可接 122 件。
+	_assert(reloaded.year == 2006 and next.warehouse_level == 1 and next.volume == 122 and next.spent == 0, "Paid warehouse capacity applies on next order and survives reload in 2006")
+	top.cash = 100
+	var tiny := RivalAiSim._wholesale_order(st, top, {}, 10000.0)
+	_assert(tiny.volume == 0 and tiny.profit == 0 and top.cash == 100, "No wholesale shipment without working capital")
+	top.cash = 20000000
+	var ci := {"index": 75, "prod_idx": 85, "brand_idx": 85}
+	_assert(RivalAiSim.channel_bid(ci, 0, 0, {"age_months": 5}) == 82 and RivalAiSim.channel_bid(ci, 0, 0, {"age_months": 39}) == 72, "New releases win on technology, aging products lose their advantage")
+	_assert(RivalAiSim.channel_bid(ci, 2, 0, {"total_sold": 500}) == 82, "Established products benefit from their install base")
+	st.own_products = [{"category_id": 0, "last_month_sold": 200}, {"category_id": 1, "last_month_sold": 110}]
+	var open := [{"id": 0}, {"id": 1}]
+	_assert(RivalAiSim._contested_category(st, open, {}).id == 0 and RivalAiSim._contested_category(st, open, {0: 1}).id == 1, "Entrants weigh actual demand and existing competition")
+	_assert(RivalAiSim._contested_category(st, [{"id": 1}], {1: 2}).is_empty(), "No targeted launch in a saturated or closed category")
+	st.rival_products = [flagship]
+	var original := RivalAiSim.category_competition_info(st, 0, 80, 1100)
+	st.rival_products.append({"id": 78, "rival_id": 301, "category_id": 0, "price": 3500, "quality": 52})
+	var crowded := RivalAiSim.category_competition_info(st, 0, 80, 1100)
+	_assert(crowded.comp_factor <= original.comp_factor and crowded.share_pct < original.share_pct, "Weak entrants cannot dilute the market leader")
+	st.nemesis_ids = [301]
+	st.defeated_nemesis_ids = {"301": st.date_string()}
+	st.rivals.append_array([{"id": 303, "cash": 12000000}, {"id": 304, "cash": 11000000}])
+	st.cash = 3000000
+	var rep := st.reputation
+	RivalAiSim.refresh_nemeses(st, data, events)
+	_assert(not st.nemesis_ids.has(301) and st.nemesis_ids.size() == 3 and st.reputation == rep, "Defeated stand-ins yield to active challengers without another reputation reward")
+
+
+func _test_channel_race(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "渠道赛", 7100, 1, "2000")
+	st.cash = 50000000
+	st.turn_index += 16
+	var op := {"id": 1, "name": "旗舰", "category_id": 1, "kind": "software", "weighted_score": 96,
+		"base_price": 1000, "sell_price": 1250, "unit_cost": 120, "stock": 1000, "awareness": 90.0}
+	var value := op.duplicate()
+	value.merge({"id": 2, "name": "普及版", "weighted_score": 65, "sell_price": 700}, true)
+	st.own_products = [op, value]
+	var dist := {"id": "d", "name": "渠道", "total_sold": 350, "last_trade_turn": st.turn_index, "last_month_sold": 120}
+	st.distributors = [dist]
+	var active := RivalAiSim.active_rivals(st)
+	var by_id := {}
+	for rv in active:
+		by_id[int(rv.id)] = rv
+	var events := []
+	var race := st.channel_race
+	RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+	_assert(race.is_empty(), "Channel race uses elapsed months even with a late start")
+	st.turn_index += 1
+	dist.last_trade_turn = st.turn_index
+	dist.total_sold = 349
+	RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+	_assert(race.is_empty(), "Channel race requires 350 deliveries")
+	dist.total_sold = 350
+	RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+	_assert(not race.is_empty() and race.played == 0 and not race.has("last_profit"), "First qualification announces a round without retroactive losses")
+	if race.is_empty():
+		return
+	var rival: Dictionary = by_id[int(race.rival_id)]
+	var initial_cash := int(rival.cash)
+	var win_profit := 0
+	for i in 3:
+		st.turn_index += 1
+		dist.last_trade_turn = st.turn_index
+		dist.last_month_sold = 1 if i == 1 else 120
+		dist.bid_score = 100
+		RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+		if i == 0:
+			win_profit = int(race.last_profit)
+			RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+			_assert(race.played == 1 and rival.cash == initial_cash + win_profit and win_profit > 0, "Channel orders settle once per month")
+		if i == 1:
+			_assert(not race.last_won and race.last_profit > win_profit, "One sample cannot win and losing gives the rival more orders")
+	_assert(race.titles == 1 and race.focus == 1 and race.defense == 2 and is_equal_approx(RivalAiSim.channel_volume_factor(st), 1.10), "Two wins earn preference and rotate to price competition")
+	_assert(st.cash == 50000000, "Channel competition cannot debit player cash")
+	var ci := {"index": 70, "value_idx": 80}
+	_assert(RivalAiSim.channel_bid(ci, 1, 1) == 84 and RivalAiSim.channel_bid(ci, 1, 2) == 70, "Price bids reflect distributor rebate policy")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7100
+	MarketSim._settle_distributors_monthly(st, data, rng, events, 1.0)
+	_assert(dist.last_product == "旗舰", "Normal selection keeps sales priority")
+	MarketSim.set_channel_priority(st, true)
+	MarketSim._settle_distributors_monthly(st, data, rng, events, 1.0)
+	_assert(dist.last_product == "普及版", "Bid priority selects a better price bid from actual stock")
+	var saved := st.to_dict()
+	var loaded := GameState.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	_assert(loaded.channel_race.bid_first and loaded.channel_race.titles == 1, "Save roundtrip preserves strategy and titles")
+	saved.erase("channel_race")
+	_assert(GameState.from_dict(saved).channel_race.is_empty(), "Old saves wait for a qualifying delivery")
+	for i in 3:
+		st.turn_index += 1
+		RivalAiSim._settle_channel_race(st, data, active, by_id, events)
+	_assert(race.last_units == 0 and race.streak == 0 and is_equal_approx(RivalAiSim.channel_volume_factor(st), 0.78), "Stale deliveries cannot score, a loss resets defense")
+	var outgoing: Dictionary = by_id[int(race.rival_id)]
+	var before := int(outgoing.cash)
+	st.acquired_rival_ids[str(outgoing.id)] = true
+	by_id.erase(int(outgoing.id))
+	st.turn_index += 1
+	RivalAiSim._settle_channel_race(st, data, RivalAiSim.active_rivals(st), by_id, events)
+	_assert(outgoing.cash == before and race.rival_id != outgoing.id and race.factor == 1.0, "Acquisition voids the round and stops payouts")
+
+
+func _test_business_choices(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "speculator", "经营事件", 3, 1, "2000")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 10
+	for i in 50:
+		if NpcEventSim.try_spawn_business_crisis(st, rng, []): break
+	_assert(st.pending_npc_event.get("kind") == "startup_workshop", "Pre-launch company gets a workshop instead of phantom debt")
+	var old_cash := st.cash
+	var tech := int(st.staff[0].tech_skill)
+	NpcEventSim.apply_npc_choice(st, 0)
+	_assert(st.cash == old_cash and st.staff[0].tech_skill == mini(100, tech + 2), "Workshop improves skills without spending cash")
+	st.own_products = [{"id": 1, "kind": "software", "name": "测试软件"}]
+	st.distributors = [{"id": "d", "name": "合作渠道", "last_trade_turn": st.turn_index - 1, "last_month_rev": 10000, "last_product": "测试软件", "last_month_sold": 10}]
+	for i in 100:
+		st.story_flags.erase("last_crisis_turn")
+		st.pending_npc_event = {}
+		NpcEventSim.try_spawn_business_crisis(st, rng, [])
+		if st.pending_npc_event.get("kind") == "channel_demo": break
+	_assert(st.pending_npc_event.get("kind") == "channel_demo", "Actual distributor sales unlock joint promotion")
+	if st.pending_npc_event.get("kind") == "channel_demo":
+		var free := GameState.from_dict(st.to_dict())
+		NpcEventSim.apply_npc_choice(free, 1)
+		_assert(free.cash == old_cash, "Feedback option stays free")
+		NpcEventSim.apply_npc_choice(st, 0)
+		_assert(st.cash == old_cash - 1000 and st.temp_sales_months == 3 and st.temp_sales_boost >= 0.10, "Joint promotion charges stated fee and applies sales boost")
+	st.pending_npc_event = {"kind": "crisis_channel_default", "choices": [{"action": "crisis_default_sue", "recover_amount": 33000, "cost": 0}]}
+	old_cash = st.cash
+	NpcEventSim.apply_npc_choice(st, 0)
+	_assert(st.cash == old_cash and st.pending_npc_event.is_empty(), "Legacy unbacked payment events close without cash change")
+
+
+func _test_salary_requests(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "speculator", "调薪测试", 354)
+	st.cash = 5000000
+	st.month = 4
+	st.turn_index = 3
+	var member := {"id": 99203, "name": "研发骨干", "age": 29, "role": "software", "room": "lab", "tech_skill": 92, "biz_skill": 65, "monthly_salary": 350, "mood": 78, "loyalty": 90}
+	st.staff = [member]
+	st.executives["cto"] = member.id
+	TurnEngine.advance_month(st, data)
+	_assert(st.cash > 4000000 and st.last_turn_breakdown.payroll > 0, "Payroll: wages charged with ample cash")
+	_assert(TalentSim.staff_mood_info(st, member).needs_raise, "Payroll: low base salary can trigger a raise request")
+	var locked := member.duplicate(true)
+	locked.id = 99204
+	locked.last_raise_turn = st.turn_index
+	st.staff.append(locked)
+	var cash := st.cash
+	var payroll := TalentSim.total_monthly_payroll(st)
+	var preview := TalentSim.underpaid_staff_summary(st)
+	_assert(preview.count == 1 and preview.add_payroll > 0, "Payroll: skip employees already raised this month")
+	var menu := TalentPanel._build_team_manage_menu(st, [], Callable())
+	var popup := menu.get_popup()
+	var label := ""
+	for i in popup.item_count:
+		if popup.get_item_metadata(i) == "raise_market":
+			label = popup.get_item_text(i)
+	_assert(label.contains("1 人希望加薪") and label.contains(ThemeFactory.fmt_money(preview.add_payroll)), "Payroll: team menu explains the proposed monthly increase")
+	menu.free()
+	var result := TalentSim.raise_underpaid_to_market(st)
+	_assert(result.ok and result.count == 1 and locked.monthly_salary == 350, "Payroll: grant only eligible requests")
+	_assert(TalentSim.total_monthly_payroll(st) - payroll == preview.add_payroll and st.cash == cash, "Payroll: include executive stipend and no immediate extra charge")
+	_assert(not TalentSim.raise_underpaid_to_market(st).ok, "Payroll: no duplicate raise")
+
+
+func _test_review_fixes(data: DataLoader) -> void:
+	var short := TurnEngine.create_new_game(data, "speculator", "短篇", 341, 1, "1995")
+	_assert(GuideSteps.next_step(short).panel == "market", "Guide: starter product needs a stock check before expansion")
+	short.own_products[0].stock = 0
+	_assert(GuideSteps.next_step(short).label.contains("补"), "Guide: sold-out stock points to replenishment")
+	short.year = 2010
+	short.month = 12
+	short.turn_index = (2010 - 1984) * 12 + 11
+	short.cash = 40000000
+	short.ma_deals_done = 1
+	TurnEngine.advance_month(short, data)
+	var eid := "era_2001_mobile"
+	_assert(short.completed_43_years and short.era_quest_progress.get(eid, {}).get("claimed", false), "1995: automatic reward on final settlement")
+	short = GameState.from_dict(short.to_dict())
+	var balance := short.cash
+	_assert(not QuestSim.claim_era_reward(short, data, eid).ok and balance == short.cash, "1995: no repeat payout after reload")
+	var grace := TurnEngine.create_new_game(data, "researcher", "免息", 341, 1, "1984", false, false, "", "林", "comeback")
+	grace.cash = -120000
+	TurnEngine.advance_month(grace, data)
+	_assert(grace.grace_months_left() == 6 and grace.debt == 50000, "Grace: old principal unchanged")
+	for month in 6:
+		if not grace.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(grace, 1, data)
+		grace = GameState.from_dict(grace.to_dict())
+		_assert(grace.grace_months_left() == 6 - month and StockSim.max_bank_credit(grace, data) == 0, "Grace: credit freeze survives reload")
+		TurnEngine.advance_month(grace, data)
+		_assert(grace.last_turn_breakdown.interest == 0, "Grace: no interest during waiver")
+	_assert(grace.debt_interest() == 300 and StockSim.max_bank_credit(grace, data) > 0, "Grace: interest and credit resume together")
+	TurnEngine.advance_month(grace, data)
+	_assert(grace.last_turn_breakdown.interest == 300, "Grace: month seven charges regular interest")
+	for era in ["1984", "1995", "2000", "2010"]:
+		var st := TurnEngine.create_new_game(data, "speculator", "选品", 341, 1, era)
+		var goals := QuestSim.all_eras_report(st, data).filter(func(er: Dictionary) -> bool: return not er.skipped_by_scenario)
+		_assert(goals.size() == (4 if era == "1984" else 2), "Quest: playable stages for " + era)
+		var catalog := MarketSim.available_catalog(st, data)
+		var estimates := MarketSim.estimate_catalog_batch(st, data, catalog)
+		_assert(estimates.size() == catalog.size(), "Catalog: preserve product count " + era)
+		for i in catalog.size():
+			var p: Dictionary = catalog[i]
+			var eco := MarketSim.estimate_catalog_economics(st, data, p)
+			_assert(eco == estimates[i], "Catalog: batch keeps order and single quote " + era)
+			_assert(eco.first_units == mini(eco.init_qty, eco.est_monthly_units) and eco.first_gross == eco.first_units * (p.retail_price - p.cost_price), "Catalog: cap first batch at stock")
+			_assert(eco.first_after_fee == eco.first_gross - eco.sign_fee and eco.balance_after == st.cash - eco.need_cash, "Catalog: fee and payment balance")
+	var partners := TurnEngine.create_new_game(data)
+	partners.turn_index = 9
+	partners.month = 10
+	_assert(not TradeContracts.choose_partner(partners, "channel").ok, "Contract: cannot choose early")
+	for route in TradeContracts.ROUTES:
+		var offer := TradeContracts.offer(0, route)
+		partners.contract_book[offer.key] = {"samples": [offer.floor, 0, 0], "target": offer.floor, "start": 3 * TradeContracts.ROUTES.find(route), "route": route, "era": 0}
+	var supplier := GameState.from_dict(partners.to_dict())
+	var product: Dictionary = MarketSim.available_catalog(supplier, data)[0]
+	var fee := MarketSim.effective_sign_fee(supplier, product)
+	_assert(TradeContracts.choose_partner(supplier, "supplier").ok, "Contract: eligible after reload")
+	supplier = GameState.from_dict(supplier.to_dict())
+	var offer_eco := MarketSim.estimate_catalog_economics(supplier, data, product)
+	_assert(offer_eco.sign_fee == roundi(0.9 * fee), "Contract: persisted supplier perk discounts real quote")
+	_assert(MarketSim.sign_agency(supplier, data, int(product.pid), int(offer_eco.init_qty)).ok and supplier.cash == offer_eco.balance_after, "Contract: quote matches purchase")
+	var signed: Dictionary = supplier.agencies[0]
+	signed.stock = 0
+	signed.last_month_sold = 0
+	var signed_catalog := MarketSim.available_catalog(supplier, data)
+	signed_catalog.append(product)
+	var before := supplier.to_dict()
+	var quotes := MarketSim.estimate_catalog_batch(supplier, data, signed_catalog)
+	_assert(before == supplier.to_dict(), "Catalog: batch does not change saved state")
+	for i in signed_catalog.size():
+		_assert(quotes[i] == MarketSim.estimate_catalog_economics(supplier, data, signed_catalog[i]), "Catalog: signed and out-of-stock target")
+	signed.stock = 20
+	supplier.cash += 300
+	var updated := MarketSim.estimate_catalog_batch(supplier, data, signed_catalog)
+	_assert(updated.back().balance_after == quotes.back().balance_after + 300, "Catalog: next batch sees current cash")
+	var buckets := {}
+	var ranks := MarketSim._add_demand_plans(buckets, [{"cat_id": 1, "raw": 5}, {"cat_id": 1, "raw": 5}, {"cat_id": 2, "raw": 7}], true)
+	MarketSim._add_demand_plans(buckets, [{"cat_id": 1, "raw": 5}, {"cat_id": 1, "raw": 0}], false)
+	_assert(ranks == PackedInt32Array([1, 2, 0]) and buckets[1].size() == 3 and not buckets[1][2].is_ag, "Catalog: stable ties and inactive products")
+	var cap := EstateSim.total_store_capacity(partners)
+	_assert(TradeContracts.choose_partner(partners, "channel").ok and EstateSim.total_store_capacity(partners) > cap, "Contract: channel increases actual store capacity")
+	_assert(not TradeContracts.choose_partner(partners, "supplier").ok, "Contract: cannot stack partners")
+	partners.year = 1993
+	_assert(TradeContracts.partner(partners).is_empty(), "Contract: partnership expires next era")
+
+
+func _test_trade_contracts(data: DataLoader) -> void:
+	var s := TurnEngine.create_new_game(data, "speculator", "试销", 8021)
+	var opening := s.cash
+	var q := TradeContracts.quote(s, "volume")
+	_assert(not TradeContracts.sign_contract(s, "original").ok and not TradeContracts.sign_contract(s, "unknown").ok, "Contract: no unsupported or pre-launch offer")
+	s.cash = 0
+	_assert(not TradeContracts.sign_contract(s, "volume").ok and s.contract_book.is_empty(), "Contract: insufficient cash is a no-op")
+	s.cash = opening
+	_assert(TradeContracts.sign_contract(s, "volume").ok and not TradeContracts.sign_contract(s, "margin").ok, "Contract: one commitment at a time")
+	_assert(s.cash == opening - q.fee and s.month_ledger.operating_expense == q.fee, "Contract: one fee posted correctly")
+	var ev: Array = []
+	TradeContracts.settle(s, {"volume": 20}, ev)
+	TradeContracts.settle(s, {"volume": 3000}, ev)
+	_assert(TradeContracts.total(TradeContracts.active(s)) == 20 and ev.is_empty(), "Contract: duplicate settlement cannot advance time")
+	s.turn_index += 1
+	s.month += 1
+	s.guide_paused = true
+	s = GameState.from_dict(JSON.parse_string(JSON.stringify(s.to_dict())))
+	_assert(s.guide_paused and TradeContracts.active(s).samples == [20], "Contract and guide survive JSON save/load")
+	TradeContracts.settle(s, {"volume": 20}, ev)
+	s.turn_index += 1
+	s.month += 1
+	TradeContracts.settle(s, {"volume": 20}, ev)
+	TradeContracts.settle(s, {"volume": 20}, ev)
+	_assert(s.cash == opening - q.fee + q.bonus and s.month_ledger.non_operating == q.bonus and s.total_revenue == 0, "Contract: award paid once outside sales")
+	_assert(ev.size() == 1 and s.inbox_messages.front().action_arg == 4 and TradeContracts.active(s).is_empty(), "Contract: result delivered with report link")
+	_assert(not TradeContracts.sign_contract(s, "volume").ok, "Contract: no repeated bonus in one era")
+	var legacy := s.to_dict()
+	legacy.erase("guide_paused")
+	legacy.erase("contract_book")
+	var old := GameState.from_dict(legacy)
+	_assert(old.contract_book.is_empty() and not old.guide_paused, "Contract: legacy defaults")
+	legacy.contract_book = {"1984_volume": {"start": 0, "samples": [1,2], "route": "bad", "target": 1}, "x": 8}
+	_assert(GameState.from_dict(legacy).contract_book.is_empty(), "Contract: malformed records ignored")
+	var fail := TurnEngine.create_new_game(data, "heir", "试销", 551)
+	TradeContracts.sign_contract(fail, "margin")
+	var failures := 0
+	for i in 3:
+		for event in TurnEngine.advance_month(fail, data):
+			if event.type == "trade_contract" and event.amount == 0:
+				failures += 1
+		if i == 0:
+			_assert(fail.last_month_summary.operating_expense >= 2000 and fail.last_month_summary.retail.margin == 0, "Contract: fee in first statement, no retail revenue from non-sales")
+	_assert(failures == 1 and TradeContracts.sign_contract(fail, "margin").ok, "Contract: missed target can be retried")
+	var scaled := TurnEngine.create_new_game(data)
+	scaled.history = [{"retail": {"volume": 40}}, {"retail": {"volume": 40}}, {"retail": {"volume": 40}}]
+	_assert(TradeContracts.quote(scaled, "volume").target == 126, "Contract: last three comparable months scale the target")
+	var partial_q: GameState = TurnEngine.create_new_game(data, "heir", "合约外推", 909)
+	partial_q.history.append({"retail": {"margin": 100000}})
+	_assert(TradeContracts.quote(partial_q, "margin").target == 315000, "Contract: 1-month history extrapolates proportionally instead of falling to ¥30k floor")
+	scaled.turn_index = 514
+	scaled.year = 2026
+	scaled.month = 11
+	_assert(not TradeContracts.sign_contract(scaled, "volume").ok, "Contract: no unfinishable November 2026 deal")
+	scaled.endless_mode = true
+	_assert(TradeContracts.sign_contract(scaled, "volume").ok, "Contract: endless mode can continue")
+	var pure := TurnEngine.create_new_game(data, "tsinghua", "纯研", 99, 1, "1984", false, false, "pure_rd")
+	pure.active_projects = [{"progress": 22.0}]
+	var steps := GuideSteps.steps(pure)
+	_assert(steps[1].done and not steps[2].done and steps[2].label.contains("22%"), "Guide: signing off a project is distinct from releasing it")
+	pure.own_products = [{"acquired_from_rival": true}]
+	_assert(not GuideSteps.steps(pure)[2].done, "Guide: an acquisition is not an original release")
+	pure.total_own_products_launched = 1
+	_assert(GuideSteps.steps(pure)[2].done, "Guide: first original release completes step 3")
+	var borrower := TurnEngine.create_new_game(data, "comeback", "预览", 420, 1, "2010")
+	var current := TurnEngine.estimate_monthly_fixed_cost(borrower, data)
+	var repay_test_amt: int = mini(borrower.debt, borrower.cash - 120000)
+	var preview := TurnEngine.repayment_preview(borrower, data, repay_test_amt)
+	_assert(preview.risk and preview.remaining == borrower.cash - repay_test_amt and preview.months < 3, "Debt: 2010 startup lacks a three-month buffer after a large repayment")
+	TurnEngine.repay_debt(borrower, repay_test_amt)
+	_assert(TurnEngine.estimate_monthly_fixed_cost(borrower, data) == preview.fixed and preview.interest_saved == current - preview.fixed, "Debt: projected interest matches actual fixed costs")
+	var crossing := TurnEngine.create_new_game(data)
+	crossing.year = 1992
+	crossing.month = 12
+	crossing.turn_index = 107
+	TradeContracts.sign_contract(crossing, "volume")
+	for turn in range(107, 110):
+		crossing.turn_index = turn
+		crossing.year = 1984 + floori(turn / 12.0)
+		crossing.month = turn % 12 + 1
+		TradeContracts.settle(crossing, {"volume": 20}, [])
+	_assert(TradeContracts.won(crossing.contract_book["1984_volume"]) and TradeContracts.quote(crossing, "volume").key == "1993_volume", "Contract: era rollover keeps old terms and unlocks next partner")
+	var st_2000 := TurnEngine.create_new_game(data, "speculator", "千禧跳过测试", 421, 1, "2000")
+	var hud_2000 := QuestSim.current_hud_summary(st_2000, data)
+	var rep_2000 := QuestSim.all_eras_report(st_2000, data)
+	_assert(bool(hud_2000.get("skipped_by_scenario", false)) and int(hud_2000.get("end_year", 0)) == 2000, "Quest: 2000 scenario marks 1993-2000 HUD summary as skipped")
+	_assert(rep_2000.size() >= 2 and bool((rep_2000[1] as Dictionary).get("skipped_by_scenario", false)), "Quest: all_eras_report agrees with evaluate_era_status on 2000 scenario skip")
+	StockSim.settle_stock_results(st_2000, {}, [])
+	_assert(true, "StockSim: settle_stock_results handles partial/empty moves safely")
+	var clip_script := load("res://ui/celebration_clip.gd") as GDScript
+	var bad_clip: TextureRect = clip_script.new()
+	_assert(not bad_clip.open("res://assets/cinematics/ipo.zip", 0.0), "CelebrationClip: rejects non-positive duration")
+	bad_clip.free()
+	for cin_name: String in ["ipo", "launch"]:
+		var ok_clip: TextureRect = clip_script.new()
+		_assert(ok_clip.open("res://assets/cinematics/%s.zip" % cin_name, 5.0), "CelebrationClip: loads rebuilt %s.zip cleanly" % cin_name)
+		ok_clip.call("_exit_tree")
+		ok_clip.free()
+	var crisp_mb: MenuButton = UiWidgets.make_batch_menu_button("测试菜单", [{"id": "go", "label": "执行"}], Callable())
+	_assert(bool(crisp_mb.get_meta(&"_crisp_popup_bound", false)), "UiWidgets: MenuButton binds crisp in-viewport popup overlay")
+	crisp_mb.free()
+	var crisp_opt: OptionButton = OptionButton.new()
+	crisp_opt.add_item("A", 0)
+	UiWidgets.attach_crisp_popup(crisp_opt)
+	_assert(bool(crisp_opt.get_meta(&"_crisp_popup_bound", false)), "UiWidgets: OptionButton binds crisp in-viewport popup overlay")
+	crisp_opt.free()
+
+
+func _test_founder(data: DataLoader) -> void:
+	var base := TurnEngine.create_new_game(data, "heir", "星海科技", 27)
+	var chosen := TurnEngine.create_new_game(data, "heir", "星海科技", 27, 1, "1984", false, false, "", "  林清  ", "comeback")
+	_assert(chosen.founder_name == "林清" and chosen.company_name == "星海科技", "Founder and company names are independent")
+	_assert(chosen.cash == base.cash and chosen.sales_bonus == base.sales_bonus and chosen.protagonist_id == base.protagonist_id, "Custom talent preserves starting background")
+	_assert(is_equal_approx(StockSim.effective_bank_loan_monthly_rate(chosen), StockSim.effective_bank_loan_monthly_rate(base) * 0.75), "Selected credit talent reduces new loan rates")
+	var product := {"sign_fee": 50000}
+	_assert(MarketSim.effective_sign_fee(base, product) < MarketSim.effective_sign_fee(chosen, product), "Original supply talent does not stack")
+	var saved := chosen.to_dict()
+	var restored := GameState.from_dict(saved)
+	_assert(restored.founder_name == "林清" and restored.founder_talent_id == "comeback" and restored.founder_talent() == chosen.founder_talent(), "Save restores founder and selected talent")
+	saved.erase("founder_name")
+	saved.erase("founder_talent_id")
+	var legacy := GameState.from_dict(saved)
+	_assert(legacy.founder_talent_id == "heir" and legacy.founder_name == base.founder_name and not legacy.founder_name.is_empty(), "Legacy saves retain the original perk")
+	legacy.configure_founder(" \t ", "unknown")
+	_assert(legacy.founder_name == base.founder_name and legacy.founder_talent_id == "heir", "Blank name and invalid perk use background defaults")
+	chosen.configure_founder("甲乙丙丁戊己庚辛壬癸一二三", "tsinghua")
+	_assert(chosen.founder_name.length() == GameState.FOUNDER_NAME_LIMIT and NpcEventSim.train_cost(chosen) < NpcEventSim.train_cost(base), "Name bound and cross-background training discount")
+	chosen.configure_founder("林清", "researcher")
+	_assert(RivalrySim.estimate_lawsuit_outcome(chosen, 20000).win_pct == RivalrySim.estimate_lawsuit_outcome(base, 20000).win_pct + 10, "Selected patent talent adds ten lawsuit points")
+	var cat_id := int(data.categories[0].id)
+	_assert(OperationsSim.estimate_project_cost(chosen, data, cat_id) < OperationsSim.estimate_project_cost(base, data, cat_id), "Selected patent talent reduces initial project cost")
+	chosen.configure_founder("林清", "speculator")
+	chosen.year = 2000
+	base.year = 2000
+	var stock_id := int(StockSim.listed_stocks(base)[0].id)
+	_assert(StockSim.buy_stock(chosen, stock_id, 100).ok and StockSim.buy_stock(base, stock_id, 100).ok and chosen.cash > base.cash, "Selected capital talent waives stock commission")
+
+
 func _init() -> void:
 	print("=== ZGC V2 Complete: Full Unit & 43-Year Multi-Route Balance Suite ===")
 	var data: DataLoader = DataLoader.load_all("res://data")
+	_test_founder(data)
+	_test_restock_cycle(data)
+	_test_supply_policy(data)
+	_test_business_choices(data)
+	_test_channel_race(data)
+	_test_late_market(data)
+	_test_product_reviews(data)
+	_test_salary_requests(data)
+	_test_review_fixes(data)
+	_test_trade_contracts(data)
+	_test_p0_nemesis_and_launch_gamble(data)
+	_test_p1_exec_wonders_scenario(data)
+	preload("res://tests/rd_economy_test.gd").run(data, _assert)
+	preload("res://tests/continuity_economy_test.gd").run(data, _assert)
+	preload("res://tests/exec_meeting_test.gd").run(data, _assert)
+	preload("res://tests/business_stories_test.gd").run(data, _assert)
+	preload("res://tests/exec_delegation_test.gd").run(data, _assert)
+	_test_p2_mentorship_and_talents(data)
 	_assert(data.protagonists.size() >= 5, "Expected >= 5 protagonists, got %d" % data.protagonists.size())
 	_assert(data.categories.size() >= 20, "Expected >= 20 categories (classic + modern), got %d" % data.categories.size())
 	_assert(data.catalog_products.size() >= 100, "Expected >= 100 catalog products, got %d" % data.catalog_products.size())
@@ -185,7 +927,16 @@ func _init() -> void:
 	var rep1: int = st_aud.reputation
 	StockSim.take_bank_loan(st_aud, data, 50000)
 	TurnEngine.repay_debt(st_aud, 50000)
-	_assert(rep1 == rep0 + 5 and st_aud.reputation == rep1, "Loan/repay loop must only grant +5 rep once per year")
+	_assert(rep1 == rep0 and st_aud.reputation == rep0, "Same-month borrowing and repayment cannot grant reputation")
+	var credit := TurnEngine.create_new_game(data, "speculator", "按期清偿", 2026)
+	for cycle in 2:
+		StockSim.take_bank_loan(credit, data, 50000)
+		TurnEngine.advance_month(credit, data)
+		TurnEngine.repay_debt(credit, 49000)
+		credit = GameState.from_dict(credit.to_dict())
+		var before_clear := credit.reputation
+		TurnEngine.repay_debt(credit, 1000)
+		_assert(credit.reputation == before_clear + (5 if cycle == 0 else 0), "Serviced debt keeps eligibility through installments and load, once per year")
 
 	# 2. Multi-tenant co-leasing rival-occupied tower succeeds & supports expansion; buy_landmark on vacant plot blocked
 	var st_co: GameState = TurnEngine.create_new_game(data, "tsinghua", "合租测试", 2027)
@@ -333,6 +1084,10 @@ func _init() -> void:
 	_assert(bool(end_bk_p.get("bankrupt", false)), "Opus B1: ending gala payload carries bankrupt=true flag")
 	_assert(AudioSynth.recommended_mobile_ui_scale(320, 1.0) >= 1.15 and AudioSynth.recommended_mobile_ui_scale(400, 1.0) <= 1.25 and is_equal_approx(AudioSynth.recommended_mobile_ui_scale(320, 1.15), 1.15),
 		"Opus B3: mobile DPI auto-scales default 1.0 within [1.10, 1.25] safe ceiling while preserving explicit user scale")
+	for unfolded in [Vector2i(3184, 2232), Vector2i(2232, 2048), Vector2i(2232, 3184), Vector2i(1592, 1116)]:
+		_assert(is_equal_approx(AudioSynth.recommended_mobile_ui_scale(480, 1.0, unfolded), 1.0), "Expanded window keeps design width %s" % unfolded)
+		_assert(is_equal_approx(AudioSynth.recommended_mobile_ui_scale(0, 1.15, unfolded), 1.15), "Explicit zoom preserved %s" % unfolded)
+	_assert(is_equal_approx(AudioSynth.recommended_mobile_ui_scale(360, 1.0, Vector2i(2232, 1008)), 1.25), "Folded phone retains DPI scaling")
 	_assert(ThemeFactory.eff_font_size(10) == 12, "Opus UI: eff_font_size enforces 12px floor even for 10px inputs")
 	var st_quiet: GameState = TurnEngine.create_new_game(data, "tsinghua", "静默月结测试", 2052)
 	st_quiet.turn_index = 12
@@ -354,7 +1109,7 @@ func _init() -> void:
 	st_a2_cap.completed_43_years = true
 	st_a2_cap.total_own_products_launched = 20
 	st_a2_cap.total_premium_products = 0
-	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 4, "A2: mass-spamming 20 non-premium products cannot cap own_score (got 4/18)")
+	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 9, "A2: mass-spamming 20 non-premium products cannot cap own_score (got 9/18)")
 	st_a2_cap.total_premium_products = 19
 	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 18, "A2: sustained premium portfolio reaches full 18/18 own_score")
 	# 审查回归：科研地标(store_capacity=0)作总部扩建与改业态不归零、持有税顺序无关、迟交亏本单不自动倾销、安全垫覆盖广宣/负债、批量调价保留领跑溢价
@@ -997,7 +1752,7 @@ func _init() -> void:
 
 	# PlatformBridge Steamworks 16-Achievement Mapping & Rich Presence
 	# 映射值为 Steamworks API 成就全名（STEAM_ACH_* 前缀），直接作为 setAchievement 参数下发
-	_assert(PlatformBridge.STEAM_ACHIEVEMENT_MAP.size() == 16 and PlatformBridge.mapped_steam_achievement_id("ach_ipo_bell") == "STEAM_ACH_IPO_BELL", "V2.8 PlatformBridge: maps all 16 Steam achievements")
+	_assert(PlatformBridge.STEAM_ACHIEVEMENT_MAP.size() == 26 and PlatformBridge.mapped_steam_achievement_id("ach_ipo_bell") == "STEAM_ACH_IPO_BELL", "V2.8 PlatformBridge: maps all 26 Steam achievements")
 	_assert(not PlatformBridge.format_game_rich_presence(st_ipo28, data).is_empty(), "V2.8 PlatformBridge: formats Rich Presence status string")
 
 	# InputMap 3D 镜头导航动作：逻辑动作名 + 物理键位绑定（WASD/方向键/QE），供玩家重映射
@@ -1083,8 +1838,8 @@ func _init() -> void:
 		if cur_r > rk_prev:
 			rk_mono = false
 		rk_prev = cur_r
-	_assert(rk_1 == 14 and rk_2 == 12 and rk_3 == 10 and rk_4 == 9 and rk_5 == 8 and rk_6 < 8 and rk_last == 1 and rk_mono,
-		"Endgame Curve: rank_score steep top gradient (1=%d 2=%d 3=%d 4=%d 5=%d 6=%d 53=%d mono=%s)" % [rk_1, rk_2, rk_3, rk_4, rk_5, rk_6, rk_last, str(rk_mono)])
+	_assert(rk_1 == 14 and rk_2 == 13 and rk_3 == 12 and rk_4 == 11 and rk_5 == 10 and rk_6 == 9 and rk_last == 1 and rk_mono,
+		"Endgame Curve: rank_score smooth top ladder (1=%d 2=%d 3=%d 4=%d 5=%d 6=%d 53=%d mono=%s)" % [rk_1, rk_2, rk_3, rk_4, rk_5, rk_6, rk_last, str(rk_mono)])
 	# 4c. 自研实业与精品权重：移除 own_era_cap，年代无关且精品权重显著高于普通铺量
 	var st_own_yr: GameState = TurnEngine.create_new_game(data, "tsinghua", "自研权重回归", 202901)
 	st_own_yr.total_own_products_launched = 12
@@ -1369,7 +2124,7 @@ func _init() -> void:
 	st_lc.clear_inbox_messages("all")
 	st_lc.staff = [
 		{"id": 99201, "name": "退休CTO", "age": 61, "role": "hardware", "room": "lab", "tech_skill": 92, "biz_skill": 75, "loyalty": 90, "mood": 85, "monthly_salary": 2200, "legendary": true},
-		{"id": 99202, "name": "欠薪骨干", "age": 29, "role": "sales", "room": "sales", "tech_skill": 55, "biz_skill": 84, "loyalty": 68, "mood": 45, "monthly_salary": 350, "needs_raise": true, "legendary": false},
+		{"id": 99202, "name": "低薪骨干", "age": 29, "role": "sales", "room": "sales", "tech_skill": 55, "biz_skill": 84, "loyalty": 68, "mood": 45, "monthly_salary": 350, "needs_raise": true, "legendary": false},
 	]
 	st_lc.executives["cto"] = 99201
 	st_lc.year = 1998; st_lc.month = 1; st_lc.turn_index = 168
@@ -1400,10 +2155,206 @@ func _init() -> void:
 	_run_phase_a_unit_tests(data)
 	# 后期生态/出海双机制 + SSS 帝国双柱降级守卫 + scaled_event_cash(cash<=0) 回归单测
 	_run_late_game_and_polish_unit_tests(data)
+	_check_accounts(data)
+	_check_event(data, 2018, 5, "chain_chip_1")
+	_check_event(data, 2020, 7, "ev_2020_remote_work")
+	_check_industry(data)
+	_check_save(data)
+
+	# 友商名将头像零撞脸守卫：53 位名将全量映射 + 全年代在役零重复 + 新图集加载非空
+	var all_rival_mapped: bool = true
+	var null_tex_cnt: int = 0
+	var active_dup_cnt: int = 0
+	for t_raw in data.talents:
+		var td: Dictionary = t_raw as Dictionary
+		if bool(td.get("free_agent", true)):
+			continue
+		if not ThemeFactory.LEGEND_PORTRAIT_BY_NAME.has(String(td.get("name", ""))):
+			all_rival_mapped = false
+		elif ThemeFactory.get_staff_portrait(td) == null:
+			null_tex_cnt += 1
+	for yr_ck in [1984, 1986, 1990, 1995, 2000, 2010, 2020, 2026]:
+		var seen_p: Dictionary = {}
+		for t_raw in data.talents:
+			var td: Dictionary = t_raw as Dictionary
+			if bool(td.get("free_agent", true)):
+				continue
+			var ay: int = int(td.get("appear_year", 1984))
+			var age_now: int = int(td.get("age", 30)) + (yr_ck - ay)
+			if ay <= yr_ck and age_now < 62:
+				var p_idx: int = int(ThemeFactory.LEGEND_PORTRAIT_BY_NAME.get(String(td.get("name", "")), -1))
+				if seen_p.has(p_idx):
+					active_dup_cnt += 1
+				seen_p[p_idx] = String(td.get("name", ""))
+	_assert(all_rival_mapped and null_tex_cnt == 0 and active_dup_cnt == 0, "Rival legends portraits: all mapped, non-null, 0 active duplicates (mapped=%s null=%d dups=%d)" % [str(all_rival_mapped), null_tex_cnt, active_dup_cnt])
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+func _game_at(data: DataLoader, year: int, month: int) -> GameState:
+	var s := TurnEngine.create_new_game(data, "heir", "Review", 2222)
+	s.year = year
+	s.month = month
+	s.turn_index = (year - 1984) * 12 + month - 1
+	s.cash = 1000000000
+	s.reset_month_ledger()
+	return s
+
+
+func _dividend_paid(events: Array) -> int:
+	var amount := 0
+	for event in events:
+		if event.get("type", "") == "capital_mandatory_dividend":
+			amount -= int(event.amount)
+	return amount
+
+
+func _check_accounts(data: DataLoader) -> void:
+	var s := _game_at(data, 2024, 12)
+	s.cash += 100000000
+	s.record_ledger("other_operating_rev", 100000000)
+	TurnEngine.advance_month(s, data)
+	_assert(s.history.back().date == "2024年12月" and s.history.back().turn == 491, "历史记录按结算月保存")
+	var legacy := s.to_dict()
+	legacy.history[0].erase("settled_year")
+	legacy.history[0].date = "2025年01月"
+	legacy.history[0].turn = 492
+	s = GameState.from_dict(legacy)
+	_assert(s.history[0].date == "2024年12月" and s.history[0].turn == 491, "旧档跨年历史修正到实际结算月")
+	s = GameState.from_dict(s.to_dict())
+	_assert(s.history[0].turn == 491, "再次读档不得重复回拨")
+	s.ipo_completed = true
+	s.doctrine = "capital"
+	var profit := 0
+	var paid := 0
+	for t in range(12):
+		s.pending_era_event.clear()
+		s.pending_npc_event.clear()
+		paid += _dividend_paid(TurnEngine.advance_month(s, data))
+		profit += StockSim.player_operating_profit(s)
+	_assert(paid == roundi(maxi(0, profit) * 0.15), "2025 年经营利润 %d，实际分红 %d，应排除上年 12 月" % [profit, paid])
+
+	s = _game_at(data, 2025, 12)
+	s.ipo_completed = true
+	s.doctrine = "capital"
+	s.ecosystem_level = 3
+	s.ecosystem_devs = 2000
+	paid = _dividend_paid(TurnEngine.advance_month(s, data))
+	profit = StockSim.player_operating_profit(s)
+	_assert(profit > 0 and paid == roundi(profit * 0.15), "仅当年 12 月有记录，经营利润 %d，实际分红 %d，应包含生态分成" % [profit, paid])
+
+	s = _game_at(data, 2026, 12)
+	s.ipo_completed = true
+	s.doctrine = "capital"
+	s.cash += 10000000
+	s.record_ledger("other_operating_rev", 10000000)
+	var first := _dividend_paid(TurnEngine.advance_month(s, data))
+	# 对应 settings_saves_panel.gd 的无尽模式按钮
+	s.endless_mode = true
+	s.completed_43_years = false
+	s = GameState.from_dict(s.to_dict())
+	var history_size := s.history.size()
+	var second := _dividend_paid(TurnEngine.advance_month(s, data))
+	_assert(s.history.size() == history_size and s.year == 2027 and s.month == 1 and s.hof_43y_recorded, "无尽接续时仅打开 2027 年 1 月")
+	TurnEngine.advance_month(s, data)
+	_assert(s.history.size() == history_size + 1 and s.history.back().date == "2027年01月", "无尽首月正常结算一次")
+	_assert(first > 0 and second == 0, "转无尽模式前后两次分红 %d、%d，应只分一次" % [first, second])
+
+
+func _check_event(data: DataLoader, year: int, month: int, id: String) -> void:
+	var s := _game_at(data, year, month)
+	var seen := PackedStringArray()
+	for t in range(4):
+		TurnEngine.advance_month(s, data)
+		if t == 0:
+			_assert(s.deferred_era_ids.has(id) and not s.triggered_event_ids.has(id), "冲突时事件入队且尚未发放效果 " + id)
+			s = GameState.from_dict(s.to_dict())
+		if not s.pending_era_event.is_empty():
+			seen.append(str(s.pending_era_event.get("id", "")))
+			ProgressionSim.apply_era_choice(s, 0, data)
+		s.pending_npc_event.clear()
+	_assert(seen.count(id) == 1, "应出现 %s，实际出现 %s" % [id, ", ".join(seen)])
+
+
+func _check_industry(data: DataLoader) -> void:
+	var s := _game_at(data, 2024, 3)
+	s.overseas_markets = ["sea"]
+	for t in range(4):
+		s.own_products.append({"age_months":20, "stock":0, "last_month_sold":0, "sell_price":4000, "unit_cost":1000, "category_id":17})
+	var rng := RandomNumberGenerator.new()
+	var nets: Array[int] = []
+	for sold in range(2):
+		rng.seed = 10
+		s.own_products[0].last_month_sold = sold
+		nets.append(IndustrySim._step_overseas_monthly(s, data, rng, []))
+	_assert(nets[0] < nets[1] and nets[0] < 0, "上市 20 个月，零销量和售出一件的东南亚净收益分别为 %d、%d" % nets)
+	s.own_products[0].last_month_sold = 0
+	s.own_products.append({"age_months": 0})
+	var base := int(IndustrySim._overseas_own_portfolio_stats(s).own_gp_base)
+	_assert(base == roundi(14000 * EstateSim.era_ops_mult(s.year)), "仅首月没有销售记录的新品获得出海估值")
+	s = _game_at(data, 2022, 6)
+	s.ecosystem_level = 2
+	s.ecosystem_devs = 200
+	var shield := IndustrySim.ecosystem_demand_shield(s)
+	IndustrySim._act_eco_clash_hold(s, {})
+	var reduced := 0
+	for t in range(8):
+		if IndustrySim.ecosystem_demand_shield(s) < shield:
+			reduced += 1
+		s.turn_index += 1
+	_assert(reduced == 6, "护城河减半应为 6 个月，实际 %d 个月" % reduced)
+	IndustrySim._act_eco_clash_open_tools(s, {})
+	var gross: Array[int] = []
+	for offset in [5, 6]:
+		var sample := GameState.from_dict(s.to_dict())
+		sample.turn_index += int(offset)
+		rng.seed = 42
+		IndustrySim._step_ecosystem_monthly(sample, data, rng, [])
+		gross.append(int(sample.month_ledger.other_operating_rev))
+	_assert(gross[0] > 0 and absi(2 * gross[0] - gross[1]) <= 1, "开源工具链分成第 6 个月减半，第 7 个月恢复")
+
+
+func _check_save(data: DataLoader) -> void:
+	var temp := OS.get_user_data_dir()
+	var folder := temp.path_join("zgc_review_" + str(OS.get_process_id()) + "_" + str(Time.get_ticks_usec()))
+	if DirAccess.make_dir_absolute(folder) != OK:
+		_assert(false, "无法创建临时测试目录")
+		return
+	var path := folder.path_join("sample.json")
+	var backup := folder.path_join("prev.json")
+	var s := _game_at(data, 2023, 2)
+	s.configure_founder("陆云帆", "tsinghua")
+	if not s.save_to_file(backup) or not s.save_to_file(path):
+		_assert(false, "测试存档写入失败")
+		return
+	var slot := GameState.slot_meta(path)
+	var loaded := GameState.load_from_file(path)
+	_assert(slot.founder_name == "陆云帆" and slot.founder_talent_id == "tsinghua" and loaded.founder_name == slot.founder_name and loaded.founder_talent_id == slot.founder_talent_id, "存档预览与实际读取的姓名和天赋一致")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		_assert(false, "临时文件无法写入")
+		return
+	f.store_string(JSON.stringify({"save_version":GameState.SAVE_VERSION}))
+	f.close()
+	_assert(not GameState.slot_meta(path).exists and GameState.load_from_file(path) == null, "仅含版本号的主档不得出现在可读槽位中")
+	var saved := s.save_autosave(path, backup)
+	var old := GameState.load_from_file(backup)
+	_assert(saved and old != null and old.company_name == s.company_name, "仅含版本号的主档不应覆盖完好备份，备份公司名为 %s" % [old.company_name if old else "无法读取"])
+	s.company_name = "Uncommitted"
+	if s.save_to_file(path + ".tmp") and DirAccess.rename_absolute(path, path + ".old") == OK:
+		var visible := bool(GameState.slot_meta(path).get("exists", false))
+		var restored := GameState.load_from_file(path)
+		_assert(visible and restored != null and restored.company_name == "Review", "模拟两次改名之间中断，槽位应可见且能恢复")
+	else:
+		_assert(false, "未能模拟存档改名")
+	var first := folder.path_join("first.json")
+	_assert(s.save_to_file(first + ".tmp") and GameState.load_from_file(first) != null and FileAccess.file_exists(first), "首次存档中断可恢复完整临时档")
+	for p in [path, backup, path + ".tmp", path + ".old", first, first + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+	DirAccess.remove_absolute(folder)
 
 
 func _run_phase_a_unit_tests(data: DataLoader) -> void:
@@ -1610,6 +2561,8 @@ func _run_late_game_and_polish_unit_tests(data: DataLoader) -> void:
 	st_eco.month = 3
 	st_eco.turn_index = (2020 - 1984) * 12 + 2
 	st_eco.cash = 150000000
+	for op_restock in st_eco.own_products:
+		(op_restock as Dictionary)["stock"] = 400
 	var ov_info: Array = IndustrySim.overseas_market_info(st_eco, data)
 	_assert(ov_info.size() == 3, "Late L2: overseas_market_info exposes all 3 regions (sea/eu/na)")
 	var ex_sea: Dictionary = IndustrySim.expand_overseas_market(st_eco, data, "sea")

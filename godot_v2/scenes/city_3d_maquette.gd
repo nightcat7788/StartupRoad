@@ -26,10 +26,7 @@ var _camera_focus_active: bool = false
 
 func _ready() -> void:
 	_rng.seed = 19840818
-	for i in range(LOT_TO_LANDMARK.size()):
-		var lid: int = LOT_TO_LANDMARK[i]
-		if lid >= 0:
-			_landmark_to_lot[lid] = i
+	_sync_landmark_to_lot()
 	_init_materials()
 	_setup_environment_and_camera()
 	_build_static_island_and_canal()
@@ -79,11 +76,17 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
 	_active_filter = "all"
+	active_city = state.active_city if (state != null and state.sv_opened and state.active_city == "sv") else "zgc"
+	_sync_landmark_to_lot()
 	set_selected_landmark(-1)
 	set_hovered_landmark(-1)
 	set_event_landmarks([])
 	_last_build_sig = ""
 	rebuild_buildings_if_needed(true)
+
+
+func set_city(city_id: String) -> void:
+	_apply_city_swap(city_id)
 
 
 func set_event_landmarks(ids: Array) -> void:
@@ -107,22 +110,41 @@ func set_hovered_landmark(lm_id: int) -> void:
 func set_filter(fkey: String) -> void:
 	if _active_filter == fkey:
 		return
-	_active_filter = fkey
-	rebuild_buildings_if_needed(true)
+	_switch_filter_layer(fkey)
 
 
-func set_graphics_quality(tier: String) -> void:
+var _high_detail: bool = true
+
+
+# 共享网格只在跨过距离阈值时切换，避免缩放临界点反复上传几何体。
+func _sync_mesh_detail() -> void:
+	var near_detail := _high_detail and cam_dist < (320.0 if _near_detail else 280.0)
+	if _near_detail == near_detail or _unit_sphere_mesh == null:
+		return
+	_near_detail = near_detail
+	_sync_canopy_detail(near_detail)
+	_unit_sphere_mesh.radial_segments = 20 if near_detail else 10
+	_unit_sphere_mesh.rings = 12 if near_detail else 5
+	_unit_cyl_mesh.radial_segments = 28 if near_detail else 16
+	if _sun != null:
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if near_detail and not OS.has_feature("mobile") else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_shadow_fit_far = -1.0
+
+
+func set_graphics_quality(tier: String, mobile := AudioSynth.is_mobile_platform()) -> void:
+	_high_detail = tier == "high"
+	_sync_mesh_detail()
 	var is_low: bool = (tier == "low")
 	if _sun != null:
 		_sun.shadow_enabled = not is_low
-		if tier == "medium":
-			_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		elif not is_low:
-			_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		# 手机标准档只绘制一次阴影，减少全景拖动时的重复提交。
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if mobile and tier == "medium" else (
+			DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if _near_detail and not mobile else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
 	if _env != null:
 		_env.glow_enabled = not is_low
 	if _sky_mat != null:
-		_sky_mat.set_shader_parameter("u_clouds_enabled", 0.0 if is_low else 1.0)
+		var clouds_off := is_low or OS.get_environment("ZGC_SKY_CLOUDS_OFF").strip_edges() == "1"
+		_sky_mat.set_shader_parameter("u_clouds_enabled", 0.0 if clouds_off else 1.0)
 	_shadow_fit_far = -1.0
 	_update_shadow_fit()
 
@@ -136,24 +158,23 @@ func get_landmark_lot_center(lm_id: int) -> Vector3:
 
 
 func set_camera_preset(preset: String, smooth: bool = true) -> void:
-	# 未知 key 一律回退到默认全景（对照设计稿 #31 的定稿主界面构图：机位拉远压低，
-	# 让核心主岛与三座跨桥副岛同时入画，并露出浮岛悬崖与云海层次）
 	var key: String = preset if CAMERA_PRESETS.has(preset) else "overview"
-	var p: Dictionary = CAMERA_PRESETS[key]
+	var p: Dictionary = MaquetteSvParams.resolve_sv_preset(preset) if active_city == "sv" else (CAMERA_PRESETS[key] as Dictionary)
 	_goal_target = p["target"]
 	_goal_yaw = float(p["yaw"])
 	_goal_pitch = float(p["pitch"])
 	_goal_dist = float(p["dist"])
-	_camera_level_key = key
+	_camera_level_key = preset if (active_city == "sv" and MaquetteSvParams.SV_CAMERA_PRESETS.has(preset)) else key
 	_camera_focus_active = false
 	if not smooth:
 		_snap_camera_to_goal()
 
 
 func get_camera_level() -> String:
-	# 供 HUD 显示当前镜头层级：overview / region / street / top / focus（选中聚焦）/ free（玩家手动移动后）
 	if _camera_focus_active:
 		return "focus"
+	if active_city == "sv":
+		return String(MaquetteSvParams.resolve_sv_preset(_camera_level_key).get("level", "free")) if not _camera_level_key.is_empty() else "free"
 	if _camera_level_key.is_empty() or not CAMERA_PRESETS.has(_camera_level_key):
 		return "free"
 	return String((CAMERA_PRESETS[_camera_level_key] as Dictionary)["level"])
@@ -269,6 +290,31 @@ func zoom_by(factor: float) -> void:
 	_camera_focus_active = false
 
 
+# 触摸坐标以 3D 视口像素计。让手指下方的地面点跟着指尖移动，捏合中心不漂移。
+func move_touch_camera(previous: Vector2, current: Vector2, factor: float) -> void:
+	if camera == null:
+		return
+	var from_ray := camera.project_ray_normal(previous)
+	var to_ray := camera.project_ray_normal(current)
+	var next_dist := clampf(cam_dist * factor, 72.0, 1080.0)
+	var altitude := camera.global_position.y - cam_target.y
+	var offset := camera.global_position - cam_target
+	# 贴近地平线时射线近乎平行，限制交点距离，避免轻扫跨过整张地图。
+	var before := offset + from_ray * (altitude / maxf(-from_ray.y, 0.18))
+	var after := (offset + to_ray * (altitude / maxf(-to_ray.y, 0.18))) * (next_dist / cam_dist)
+	var shift := before - after
+	cam_target.x = clampf(cam_target.x + shift.x, -435.0, 435.0)
+	cam_target.z = clampf(cam_target.z + shift.z, -485.0, 245.0)
+	cam_dist = next_dist
+	_goal_target = cam_target
+	_goal_dist = cam_dist
+	_goal_yaw = cam_yaw
+	_goal_pitch = cam_pitch
+	_camera_level_key = ""
+	_camera_focus_active = false
+	_apply_camera_immediate()
+
+
 func step_simulation(delta: float, anim_time: float, night_intensity: float, day_phase: float) -> void:
 	_anim_t = anim_time
 	# 平滑轨道相机阻尼（静默收敛后跳过每帧 look_at 重算，供 2D 铭牌脏检查零重绘）
@@ -303,30 +349,6 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 			er_i.scale = Vector3(ev_pulse, 1.0, ev_pulse)
 
 
-func pick_landmark_at(local_pos: Vector2) -> int:
-	if camera == null:
-		return -1
-	var ro: Vector3 = camera.project_ray_origin(local_pos)
-	var rd: Vector3 = camera.project_ray_normal(local_pos)
-	var best_id: int = -1
-	var best_t: float = 1e12
-	for lid_v in _landmark_boxes.keys():
-		var lid: int = int(lid_v)
-		var info: Dictionary = _landmark_boxes[lid]
-		if not bool(info.get("open", false)):
-			continue
-		var aabb: AABB = info["aabb"]
-		if aabb.has_point(ro):
-			continue
-		var hit: Variant = aabb.intersects_ray(ro, rd)
-		if hit != null:
-			var t: float = ro.distance_to(hit as Vector3)
-			if t < best_t:
-				best_t = t
-				best_id = lid
-	return best_id
-
-
 func project_landmark_screen_pos(lm_id: int) -> Vector2:
 	if camera == null or not _landmark_boxes.has(lm_id):
 		return Vector2(-999.0, -999.0)
@@ -344,15 +366,61 @@ func project_world_pos(world_pt: Vector3) -> Vector2:
 	return camera.unproject_position(world_pt)
 
 
-func get_map_label_anchors() -> Array[Dictionary]:
+func has_campaign_signs() -> bool:
+	return not _ad_surfaces.is_empty()
+
+
+func get_map_label_anchors(campaign_only: bool = false) -> Array[Dictionary]:
+	# 仅相机移动时复用地块与岛屿信息，仍每帧按新视角投影。
+	if _anchor_cache.has(campaign_only):
+		return _anchor_cache[campaign_only]
 	var out: Array[Dictionary] = []
-	out.append_array(_map_label_anchors)
+	_anchor_cache[campaign_only] = out
+	if campaign_only:
+		for anchor in _map_label_anchors:
+			if anchor.has("spot") and anchor.kind == "ad_banner":
+				out.append(anchor)
+		return out
+	var bit := int(FILTER_BITS.get(_active_filter, 0))
+	if bit == 0:
+		out.append_array(_map_label_anchors)
+	else:
+		for anchor in _map_label_anchors:
+			if (int(anchor.get("filter_mask", ALWAYS_VISIBLE)) & bit) != 0:
+				out.append(anchor)
 	var ey: int = _era_year()
+	if active_city == "sv":
+		out.append_array(MaquetteSvParams.sv_static_label_anchors())
+		return out
+	var island_vac_counts: Dictionary = {}
+	if data != null and state != null:
+		for lm_i in data.landmarks:
+			var ik_l: String = String(lm_i.get("expansion_island", ""))
+			if ik_l.is_empty():
+				continue
+			var lid_i: int = int(lm_i.get("id", -1))
+			if EstateSim.is_vacant_plot(lm_i) and EstateSim.is_landmark_open(lm_i, ey) and EstateSim.get_site_by_landmark(state, lid_i).is_empty():
+				island_vac_counts[ik_l] = int(island_vac_counts.get(ik_l, 0)) + 1
 	for sa in _static_label_anchors:
-		if sa.has("sub_84"):
+		if sa.has("island_key"):
 			var copy_sa: Dictionary = sa.duplicate()
-			copy_sa["sub"] = String(sa["sub_84"]) if ey < 1995 else (String(sa["sub_95"]) if ey < 2014 else String(sa["sub"]))
+			var ik_s: String = String(sa.get("island_key", ""))
+			var oy_s: int = int(sa.get("open_year", 1992))
+			var locked_s: bool = ey < oy_s
+			var vac_n: int = int(island_vac_counts.get(ik_s, 0))
+			copy_sa["island_locked"] = locked_s
+			copy_sa["island_vacant_count"] = vac_n
+			if locked_s:
+				copy_sa["tag"] = "%d年开放" % oy_s
+				copy_sa["sub"] = String(sa["sub_84"]) if ey < 1995 else ("预计 %d 年跨桥通车 · 储备规划中" % oy_s)
+			else:
+				copy_sa["tag"] = ("%d空地可拍" % vac_n) if vac_n > 0 else "已开放"
+				copy_sa["sub"] = String(sa["sub_84"]) if ey < 1995 else (String(sa["sub_95"]) if ey < 2014 else String(sa["sub"]))
 			out.append(copy_sa)
+		elif sa.has("sub_84"):
+			var copy_sa2: Dictionary = sa.duplicate()
+			copy_sa2["sub"] = String(sa["sub_84"]) if ey < 1995 else (String(sa["sub_95"]) if ey < 2014 else String(sa["sub"]))
+			out.append(copy_sa2)
 		else:
 			out.append(sa)
 	return out
@@ -375,6 +443,7 @@ func _apply_camera_immediate() -> void:
 	var cy: float = cos(cam_yaw)
 	var offset: Vector3 = Vector3(sy * cp, sp, cy * cp) * cam_dist
 	camera.look_at_from_position(cam_target + offset, cam_target, Vector3.UP)
+	_sync_mesh_detail()
 	_update_shadow_fit()
 
 

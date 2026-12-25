@@ -72,6 +72,7 @@ static func render_factory(
 	var cap_bar: UiWidgets.FactoryCapacityBar = null
 	if total_cap > 0:
 		cap_bar = _add_factory_cap_strip(box, state, factories, total_cap, avail_cap, eng_cnt, on_action, on_goto_map)
+	V37DomesticWidgets.render_factory_yield_card(box, state, on_action)
 
 	var ctx: Dictionary = {
 		"box": box, "state": state, "data": data, "on_action": on_action,
@@ -88,7 +89,7 @@ static func render_factory(
 	var tab_items: Array = [
 		{"id": 0, "label": "全部产线与代工", "icon": "factory"},
 		{"id": 1, "label": "自有制造工厂 (%d产线 · %d基地)" % [hw_prods.size(), factories.size()], "icon": "factory", "accent": ThemeFactory.COL_PRIMARY},
-		{"id": 2, "label": "外部合作代工 (%d厂 · %d单)" % [unlocked_foundries.size(), state.oem_contracts.size()], "icon": "market", "accent": ThemeFactory.COL_AMBER_HOVER},
+		{"id": 2, "label": ("委外/OEM·ODM (%d厂 · %d单)" % [unlocked_foundries.size(), state.oem_contracts.size() + state.global_odm_offers.size()]) if V38StrategySim.odm_unlocked(state) else ("委外代工 / 接OEM单 (%d厂 · %d单)" % [unlocked_foundries.size(), state.oem_contracts.size()]), "icon": "market", "accent": ThemeFactory.COL_AMBER_HOVER},
 	]
 	box.add_child(UiWidgets.make_segmented_tab_bar(tab_items, factory_tab, func(sel_id: Variant) -> void:
 		factory_tab = clampi(int(sel_id), 0, 2)
@@ -96,6 +97,8 @@ static func render_factory(
 		_factory_list_scroll_y = 0
 		rerender.call(false)
 	, ThemeFactory.COL_TEAL))
+	if factory_tab == 2:
+		V38StrategyWidgets.render_global_odm_section(box, state, data, on_action)
 
 	var vp_w: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1280.0
 	var split: Dictionary = UiWidgets.make_master_detail_split(
@@ -218,24 +221,7 @@ static func _build_factory_pulse_bar(state: GameState, factory_cnt: int, total_c
 		{"k": "硬件制造成本", "v": "直降 %d%%" % disc_pct if disc_pct > 0 else "代工 %.2f× (+%d%%)" % [af_mult, int(round((af_mult - 1.0) * 100.0))], "c": ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB},
 		{"k": "累计 OEM 净利", "v": ThemeFactory.fmt_compact_money(state.total_oem_profit), "c": ThemeFactory.COL_AMBER_HOVER},
 	]
-	for idx in range(cells.size()):
-		if idx > 0:
-			hb.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_BORDER_LIGHT, 20))
-		var cd: Dictionary = cells[idx] as Dictionary
-		var cell: HBoxContainer = HBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 5)
-		var kl: Label = UiWidgets.make_label(String(cd["k"]), 12, ThemeFactory.COL_TEXT_SUB)
-		kl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		cell.add_child(kl)
-		var vl: Label = UiWidgets.make_label(String(cd["v"]), 13, cd["c"] as Color, true)
-		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		vl.clip_text = true
-		vl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		cell.add_child(vl)
-		hb.add_child(cell)
+	UiWidgets.add_metric_cells(hb, cells)
 	if total_cap <= 0 and on_goto_map.is_valid():
 		var b_gm: Button = Button.new()
 		b_gm.text = "地图建厂 →"
@@ -297,7 +283,7 @@ static func _add_factory_cap_strip(
 	b_more.pressed.connect(on_goto_map)
 	ch2.add_child(b_more)
 
-	var cap_bar: UiWidgets.FactoryCapacityBar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap)
+	var cap_bar: UiWidgets.FactoryCapacityBar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap, FactorySim.odm_reserved_capacity(state))
 	cap_v.add_child(cap_bar)
 	return cap_bar
 
@@ -368,7 +354,7 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 					"status_bg": ThemeFactory.COL_PRIMARY_SOFT if total_cap > 0 else ThemeFactory.COL_AMBER_SOFT,
 					"status_fg": ThemeFactory.COL_PRIMARY if total_cap > 0 else ThemeFactory.COL_AMBER_HOVER,
 					"badge2": "%d分" % int(hp.get("weighted_score", 0)), "badge2_bg": ThemeFactory.COL_SURFACE_ALT, "badge2_fg": ThemeFactory.COL_TEXT_SUB,
-					"subtitle": "成本 ¥%d · 售价 ¥%d" % [unit_show, int(hp.get("sell_price", 0))],
+					"subtitle": "成本 %s · 售价 %s" % [ThemeFactory.fmt_money(unit_show), ThemeFactory.fmt_money(int(hp.get("sell_price", 0)))],
 					"kpi": "库存 %d" % int(hp.get("stock", 0)),
 					"kpi_col": ThemeFactory.COL_GREEN_DARK if int(hp.get("stock", 0)) > 0 else ThemeFactory.COL_RED_DARK,
 					"accent": ThemeFactory.COL_PRIMARY if total_cap > 0 else ThemeFactory.COL_AMBER_HOVER,
@@ -400,9 +386,9 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 					"status_bg": ThemeFactory.COL_AMBER_SOFT if is_max else ThemeFactory.COL_GREEN_SOFT,
 					"status_fg": ThemeFactory.COL_AMBER_HOVER if is_max else ThemeFactory.COL_GREEN_DARK,
 					"badge2": "%d台/月" % cap_now, "badge2_bg": ThemeFactory.COL_AGENCY_SOFT, "badge2_fg": ThemeFactory.COL_AGENCY_DARK,
-					"subtitle": "满级上限" if is_max else "扩建至 Lv.%d" % (f_lv + 1),
-					"kpi": "Lv.5 上限" if is_max else ThemeFactory.fmt_compact_money(up_c),
-					"kpi_col": ThemeFactory.COL_TEXT_SUB if is_max else ThemeFactory.COL_PRIMARY,
+					"subtitle": "",
+					"kpi": "Lv.5 满级" if is_max else "升Lv.%d %s" % [f_lv + 1, ThemeFactory.fmt_compact_money(up_c)],
+					"kpi_col": ThemeFactory.COL_TEXT_SUB if is_max else ThemeFactory.COL_AMBER_HOVER,
 					"accent": ThemeFactory.COL_TEAL,
 					"tex": ThemeFactory.get_building_tex_for_landmark(f_lm, "factory") if not f_lm.is_empty() else ThemeFactory.get_icon("factory"),
 				})
@@ -415,7 +401,7 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 			var ef_rem: int = int(ef["remaining_cap"])
 			var lim_note: String = "该厂已接满" if int(ef.get("own_remaining_cap", 0)) <= 0 else ("共享池已满" if int(ef.get("pool_remaining_cap", 0)) <= 0 else "可接委托")
 			items.append({
-				"key": "foundry:%s" % ef_id, "kind": "ext_foundry", "section": "外部合作代工厂 (%d)" % unlocked_foundries.size(), "data": ef,
+				"key": "foundry:%s" % ef_id, "kind": "ext_foundry", "section": "委托外部代工厂 · 我方付款 (%d)" % unlocked_foundries.size(), "data": ef,
 				"title": String(ef["name"]), "status": "✓ 委产中" if is_sel_ef else lim_note,
 				"status_bg": ThemeFactory.COL_AGENCY_SOFT if is_sel_ef else (ThemeFactory.COL_RED_SOFT if ef_rem <= 0 else ThemeFactory.COL_SURFACE_ALT),
 				"status_fg": ThemeFactory.COL_AGENCY_DARK if is_sel_ef else (ThemeFactory.COL_RED_DARK if ef_rem <= 0 else ThemeFactory.COL_TEXT_SUB),
@@ -428,7 +414,7 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 			})
 		if state.oem_contracts.is_empty():
 			items.append({
-				"key": "guide:no_oem", "kind": "guide_no_oem", "section": "外部 OEM 代工订单",
+				"key": "guide:no_oem", "kind": "guide_no_oem", "section": "承接 OEM 订单 · 建厂赚钱",
 				"title": "本月 OEM 订单已全部完成", "status": "待下月刷新",
 				"status_bg": ThemeFactory.COL_GREEN_SOFT, "status_fg": ThemeFactory.COL_GREEN_DARK,
 				"badge2": "", "badge2_bg": Color(0, 0, 0, 0), "badge2_fg": Color(0, 0, 0, 0),
@@ -441,7 +427,7 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 				var units: int = int(c["units"])
 				var can_acc: bool = total_cap > 0 and avail_cap >= units and eng_cnt >= 1
 				items.append({
-					"key": "oem:%d" % int(c["id"]), "kind": "oem_contract", "section": "外部 OEM 代工订单 (%d)" % state.oem_contracts.size(), "data": c,
+					"key": "oem:%d" % int(c["id"]), "kind": "oem_contract", "section": "承接 OEM 订单 · 建厂赚加工费 (%d)" % state.oem_contracts.size(), "data": c,
 					"title": String(c["item_name"]), "status": "可承接" if can_acc else ("缺建厂" if total_cap <= 0 else ("缺品控" if eng_cnt < 1 else "产能不足")),
 					"status_bg": ThemeFactory.COL_GREEN_SOFT if can_acc else ThemeFactory.COL_AMBER_SOFT,
 					"status_fg": ThemeFactory.COL_GREEN_DARK if can_acc else ThemeFactory.COL_AMBER_HOVER,
@@ -513,9 +499,10 @@ static func _hw_discount_breakdown(state: GameState) -> Dictionary:
 			leg_disc = maxf(leg_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
 	var plat_disc: float = float(OperationsSim.tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
 	var cto_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0))
+	var wonder_disc: float = IndustrySim.wonder_hw_discount(state)
 	var cto_mem: Dictionary = TalentSim.executive_member(state, "cto")
 	return {
-		"leg_disc": leg_disc, "plat_disc": plat_disc, "cto_disc": cto_disc,
+		"leg_disc": leg_disc, "plat_disc": plat_disc, "cto_disc": cto_disc, "wonder_disc": wonder_disc,
 		"cto_name": String(cto_mem.get("name", "")) if not cto_mem.is_empty() else "",
 	}
 
@@ -560,7 +547,7 @@ static func _render_hw_detail(right_vbox: VBoxContainer, hp: Dictionary, ctx: Di
 
 	right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
 		{"label": "当前库存", "value": "%d 台" % int(hp.get("stock", 0)), "color": ThemeFactory.COL_TEXT},
-		{"label": "生产单件成本", "value": "¥%d" % active_c, "sub": "零售价 ¥%d" % sell_p, "color": ThemeFactory.COL_PRIMARY},
+		{"label": "生产单件成本", "value": ThemeFactory.fmt_money(active_c), "sub": "零售价 " + ThemeFactory.fmt_money(sell_p), "color": ThemeFactory.COL_PRIMARY},
 		{"label": "单台毛利", "value": "%s¥%d" % ["+" if unit_margin >= 0 else "", unit_margin], "color": ThemeFactory.COL_GREEN_DARK if unit_margin > 0 else ThemeFactory.COL_RED_DARK},
 	], true))
 
@@ -583,9 +570,10 @@ static func _render_hw_detail(right_vbox: VBoxContainer, hp: Dictionary, ctx: Di
 	cv.add_child(UiWidgets.make_label(cto_s, 12, ThemeFactory.COL_PRIMARY if cto_d > 0.001 else ThemeFactory.COL_MUTED, cto_d > 0.001))
 	var plat_d: float = float(bd["plat_disc"])
 	var leg_d: float = float(bd["leg_disc"])
-	if plat_d > 0.001 or leg_d > 0.001:
-		cv.add_child(UiWidgets.make_label("• 研发平台与传奇专家减免：平台 -%.0f%% · 研发专家 -%.0f%%" % [plat_d * 100.0, leg_d * 100.0], 12, ThemeFactory.COL_PRIMARY))
-	var final_line: String = ("=> 自有产线实付 ¥%d/台（底限 0.54×）· 委外补产（%s）¥%d/台" % [eff_c, af_name.left(6), ext_c]) if total_cap > 0 else ("=> 当前代工实付 ¥%d/台（底限 0.68×，自建工厂后可降至 0.54×）" % ext_c)
+	var wonder_d: float = float(bd["wonder_disc"])
+	if plat_d > 0.001 or leg_d > 0.001 or wonder_d > 0.001:
+		cv.add_child(UiWidgets.make_label("• 研发平台/专家/奇观减免：平台 -%.0f%% · 专家 -%.0f%% · 芯片奇观 -%.0f%%" % [plat_d * 100.0, leg_d * 100.0, wonder_d * 100.0], 12, ThemeFactory.COL_PRIMARY))
+	var final_line: String = ("=> 自有产线实付 ¥%d/台（底限 0.50×）· 委外补产（%s）¥%d/台" % [eff_c, af_name.left(6), ext_c]) if total_cap > 0 else ("=> 当前代工实付 ¥%d/台（底限 0.68×，自建工厂后可降至 0.50×）" % ext_c)
 	cv.add_child(UiWidgets.make_label(final_line, 12, ThemeFactory.COL_TEXT, true))
 
 	# 排产补货按钮组
@@ -627,7 +615,7 @@ static func _render_hw_detail(right_vbox: VBoxContainer, hp: Dictionary, ctx: Di
 			var ov_q: int = mini(int(active_foundry.get("batch_small", 40)), af_rem)
 			var b_ov: Button = Button.new()
 			b_ov.text = "委外补产 +%d (%s)" % [ov_q, ThemeFactory.fmt_compact_money(ext_c * ov_q)]
-			b_ov.tooltip_text = "自有产能已满，临时委托【%s】补产（单价 ¥%d）" % [af_name, ext_c]
+			b_ov.tooltip_text = "自有产能已满，临时委托【%s】补产（单价 %s）" % [af_name, ThemeFactory.fmt_money(ext_c)]
 			ThemeFactory.style_ghost_button(b_ov, ThemeFactory.COL_AMBER_HOVER)
 			UiWidgets.apply_affordability(b_ov, state.cash, ext_c * ov_q)
 			b_ov.pressed.connect(func() -> void: on_action.call(FactorySim.commission_external_foundry(state, hpid, af_id, ov_q), "cash"))
@@ -795,6 +783,7 @@ static func _render_foundry_detail(right_vbox: VBoxContainer, ef: Dictionary, ct
 	if not is_sel_ef and on_select_foundry.is_valid():
 		var b_sel: Button = Button.new()
 		b_sel.text = "切换为当前委托代工厂"
+		b_sel.tooltip_text = "切换工厂工作台当前委托代工厂（卖场自动补货默认走最高已解锁代工厂）"
 		ThemeFactory.style_role_button(b_sel, "agency", 8)
 		UiWidgets.attach_button_juice(b_sel)
 		b_sel.pressed.connect(func() -> void: on_select_foundry.call(ef_id))
@@ -821,7 +810,7 @@ static func _render_foundry_detail(right_vbox: VBoxContainer, ef: Dictionary, ct
 			var pr_row: HBoxContainer = HBoxContainer.new()
 			pr_row.add_theme_constant_override("separation", 8)
 			pv.add_child(pr_row)
-			var pl: Label = UiWidgets.make_label("%s · 库存 %d · 单价 ¥%d" % [String(hp["name"]), int(hp.get("stock", 0)), ext_c], 12, ThemeFactory.COL_TEXT_SUB)
+			var pl: Label = UiWidgets.make_label("%s · 库存 %d · 单价 %s" % [String(hp["name"]), int(hp.get("stock", 0)), ThemeFactory.fmt_money(ext_c)], 12, ThemeFactory.COL_TEXT_SUB)
 			pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			pr_row.add_child(pl)
 			var b_go: Button = Button.new()

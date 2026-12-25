@@ -19,10 +19,8 @@ const MAX_MAP_LABELS: int = 8
 const FIRST_ENTRY_LABEL_SEC: float = 6.0
 const LOD_CLOSE_MAX_DIST: float = 235.0
 const LOD_MID_MAX_DIST: float = 480.0
-const FAR_BADGE_SIZE: float = 20.0
+const FAR_BADGE_SIZE: float = 22.0
 const FLOATER_STAGGER_SEC: float = 0.06
-const IGPU_ADAPTER_KEYWORDS: Array[String] = ["intel", "uhd", "iris", "apple", "llvmpipe", "swiftshader", "softpipe"]
-const DGPU_ADAPTER_KEYWORDS: Array[String] = ["rtx", "gtx", "geforce", "radeon rx", "radeon pro", "quadro"]
 const LABEL_TRY_OFFSETS: Array[Vector2] = [
 	Vector2(0.0, -26.0), Vector2(0.0, 26.0),
 	Vector2(0.0, -52.0), Vector2(0.0, 52.0),
@@ -40,7 +38,6 @@ const TOUCH_ROT_ARM_ACCUM: float = 0.05   # 同向累计阈值（约 3°）：�
 const TOUCH_ROT_ARM_STREAK: int = 4       # 需要的连续同向帧数（双指是否稳定的判据）
 const TOUCH_ROT_PINCH_FACTOR: float = 2.5 # 正在捏合时阈值放大，避免缩放途中被误判成旋转
 const TOUCH_ROT_GAIN: float = 240.0       # 手指角度 → 镜头偏航的增益（沿用既有手感）
-const TOUCH_PAN_PINCH_DAMP: float = 0.25  # 捏合过程中的中点漂移只按 25% 计入平移
 
 var data: DataLoader = null
 var state: GameState = null
@@ -51,6 +48,14 @@ var _drag_button: int = MOUSE_BUTTON_LEFT
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _last_mouse: Vector2 = Vector2.ZERO
 var _touch_points: Dictionary = {}
+var _single_touch_id := -1
+var _touch_origin := Vector2.ZERO
+var _touch_moved := false
+const TOUCH_SLOP := 7.0
+var _pan_previous := Vector2.ZERO
+var _touch_pending := false
+var _pinch_a := -1
+var _pinch_b := -1
 var _multi_touch_active: bool = false
 var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
@@ -86,6 +91,7 @@ var _vp_rect: TextureRect = null
 var _sub_vp: SubViewport = null
 var _maquette: Node3D = null
 var _graphics_quality: String = "high"
+var _mobile_rendering := AudioSynth.is_mobile_platform()
 var _last_subvp_size: Vector2i = Vector2i.ZERO
 var _map_labels_overlay: Control = null
 var _label_hit_rects: Array[Dictionary] = []
@@ -93,16 +99,16 @@ var _label_draw_items: Array[Dictionary] = []
 var _label_placed_rects: Array[Rect2] = []
 var _label_occluder_rects: Array[Rect2] = []
 var _hud_occluders: Array[Control] = []
-var _last_labels_sig: String = ""
+var _last_label_state: Array = []
 var _labels_dirty: bool = true
 var _labels_hint_left: float = 0.0
 var labels_draw_count: int = 0
 var _cached_sys_phase: float = 0.0
 var _cached_sys_phase_msec: int = -10000
-var _cached_discrete_gpu: int = -1
-var _last_2d_labels_synced: int = -1
+var _campaign_only := false
 var _modal_paused: bool = false
 var _modal_pause_countdown: int = 0
+var _background_paused := false
 
 var _hd_pill_hq: StyleBoxFlat = null
 var _hd_pill_owned: StyleBoxFlat = null
@@ -126,21 +132,21 @@ var _floater_3d_box: StyleBoxFlat = null
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	# v3.0 Opt1 3D 沙盘全图建筑浮标牌（统一深海黑蓝磨砂底 + 六色语义亮边框，彻底替换旧暗松绿底）
-	_floater_3d_box = ThemeFactory.make_box(Color(0.114, 0.173, 0.243, 0.92), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 5)
-	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 7)
-	_hd_pill_owned = ThemeFactory.make_box(Color(0.082, 0.145, 0.240, 0.94), ThemeFactory.COL_GREEN, 12, 1, 0, 0, 5)
-	_hd_pill_rival = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.94), Color(0.937, 0.267, 0.267, 0.58), 12, 1, 0, 0, 5)
-	_hd_pill_vacant = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.92), Color(0.961, 0.620, 0.043, 0.58), 12, 1, 0, 0, 4)
-	_hd_pill_neutral = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.88), ThemeFactory.COL_HUD_BORDER, 11, 1, 0, 0, 4)
-	_hd_pill_hover = ThemeFactory.make_box(Color(0.110, 0.195, 0.340, 0.98), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 9)
-	_hd_pill_public = ThemeFactory.make_box(Color(0.082, 0.145, 0.235, 0.91), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
-	_hd_pill_street = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.86), ThemeFactory.COL_HUD_BORDER, 10, 1, 0, 0, 3)
-	_hd_pill_ad = ThemeFactory.make_box(Color(0.09, 0.17, 0.29, 0.94), ThemeFactory.COL_GOLD, 10, 1, 0, 0, 8)
+	# 晴空晨光 3D 沙盘瓷白浮标牌（半透瓷白底 + 语义色细描边，彻底去除黑底补丁）
+	_floater_3d_box = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.96), ThemeFactory.COL_CARD_BORDER, 12, 1, 0, 0, 5)
+	_hd_pill_hq = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.96), ThemeFactory.COL_GOLD, 12, 2, 0, 0, 7)
+	_hd_pill_owned = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.94), ThemeFactory.COL_POSITIVE_BORDER, 12, 2, 0, 0, 5)
+	_hd_pill_rival = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.94), ThemeFactory.COL_DANGER_BORDER, 12, 2, 0, 0, 5)
+	_hd_pill_vacant = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.94), ThemeFactory.COL_WARNING_BORDER, 12, 2, 0, 0, 5)
+	_hd_pill_neutral = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.92), ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 4)
+	_hd_pill_hover = ThemeFactory.make_box(Color(0.91, 0.95, 1.0, 0.98), ThemeFactory.COL_AGENCY, 12, 2, 0, 0, 9)
+	_hd_pill_public = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.90), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
+	_hd_pill_street = ThemeFactory.make_box(Color(0.96, 0.98, 1.0, 0.86), ThemeFactory.COL_BORDER_LIGHT, 8, 1, 0, 0, 2)
+	_hd_pill_ad = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.95), ThemeFactory.COL_GOLD, 10, 2, 0, 0, 8)
 	_ensure_floater_pool()
 	mouse_exited.connect(func() -> void:
+		# 模拟光标移入 HUD 不应中断已由地图捕获的手指。
 		_dragging = false
-		_reset_touch_state()
 		if _hover_tip != null:
 			_hover_tip.visible = false
 		if _maquette != null:
@@ -150,17 +156,20 @@ func _ready() -> void:
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			_mark_labels_dirty()
 	)
-	get_viewport().size_changed.connect(func() -> void:
-		_sync_3d_viewport_resolution()
-		_mark_labels_dirty()
-	)
-	resized.connect(func() -> void:
-		_sync_3d_viewport_resolution()
-		_mark_labels_dirty()
-	)
+	get_viewport().size_changed.connect(_on_vp_size_changed)
+	resized.connect(_on_vp_size_changed)
 	_build_2d_overlays()
 	if not defer_3d_init:
 		ensure_3d_maquette_ready()
+
+
+func _on_vp_size_changed() -> void:
+	# 折叠切换后旧坐标不能继续参与拖动或双指缩放。
+	if not _touch_points.is_empty():
+		_reset_touch_state()
+		_dragging = false
+	_sync_3d_viewport_resolution()
+	_mark_labels_dirty()
 
 
 func ensure_3d_maquette_ready() -> void:
@@ -172,12 +181,10 @@ func ensure_3d_maquette_ready() -> void:
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
-	_sub_vp.msaa_3d = Viewport.MSAA_2X
-	# 高画质仅用 MSAA：FXAA 会把窗框/铺装缝等细部整体糊化
 	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 场景零点光源/聚光灯，关闭 positional shadow atlas 省去 16~64MB 闲置显存
 	_sub_vp.positional_shadow_atlas_size = 0
-	_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	_sync_render_activity()
 	add_child(_sub_vp)
 	move_child(_sub_vp, 0)
 
@@ -203,6 +210,7 @@ func ensure_3d_maquette_ready() -> void:
 func _build_2d_overlays() -> void:
 	# 3D 高清矢量 2D 地标铭牌与路标覆盖层（按显示器原生 DPI 实时投影渲染，静默态脏检查零重绘）
 	_map_labels_overlay = Control.new()
+	_map_labels_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_map_labels_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# 地标铭牌可见性由 _labels_should_draw() 在每帧统一判定（默认隐藏，筛选/悬停/选中/新手首入时才显示）
 	_map_labels_overlay.visible = false
@@ -222,7 +230,7 @@ func _build_2d_overlays() -> void:
 	_hover_tip.visible = false
 	_hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_tip.custom_minimum_size = Vector2(264, 0)
-	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.95), ThemeFactory.COL_AGENCY, 11, 1, 12, 9, 12)
+	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.97), ThemeFactory.COL_AGENCY, 11, 1, 12, 9, 12)
 	ht_sb.border_width_top = 2
 	_hover_tip.add_theme_stylebox_override("panel", ht_sb)
 	add_child(_hover_tip)
@@ -235,22 +243,22 @@ func _build_2d_overlays() -> void:
 	ht_hdr.add_theme_constant_override("separation", 8)
 	ht_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(ht_hdr)
-	_hover_tip_title = UiWidgets.make_label("", 14, ThemeFactory.COL_DARK_TEXT, true)
+	_hover_tip_title = UiWidgets.make_label("", 14, ThemeFactory.COL_TEXT, true)
 	_hover_tip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hover_tip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ht_hdr.add_child(_hover_tip_title)
 	_hover_tip_badge = PanelContainer.new()
 	_hover_tip_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hover_tip_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.84, 0.65, 0.28, 0.24), ThemeFactory.COL_HUD_GOLD_BORDER, 4, 1, 6, 1))
-	_hover_tip_badge_lbl = UiWidgets.make_label("", 10, ThemeFactory.COL_GOLD_LIGHT, true)
+	_hover_tip_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 6, 1))
+	_hover_tip_badge_lbl = UiWidgets.make_label("", 10, ThemeFactory.COL_GOLD_DARK, true)
 	_hover_tip_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_tip_badge.add_child(_hover_tip_badge_lbl)
 	ht_hdr.add_child(_hover_tip_badge)
 
-	_hover_tip_meta = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_LIGHT, true)
+	_hover_tip_meta = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_DARK, true)
 	_hover_tip_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(_hover_tip_meta)
-	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_DARK_MUTED)
+	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_TEXT_SUB)
 	_hover_tip_sub.custom_minimum_size = Vector2(240, 0)
 	_hover_tip_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hover_tip_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -259,6 +267,65 @@ func _build_2d_overlays() -> void:
 
 func _mark_labels_dirty() -> void:
 	_labels_dirty = true
+
+
+# 大尺寸视口对 3D 成像做边缘抗锯齿。HUD 和文字仍直接画在窗口上。
+var _edge_aa: ShaderMaterial
+
+
+func _sync_antialiasing(target: Vector2i) -> void:
+	var use_edges := _graphics_quality != "low" and (target.x * target.y >= 5000000 or (_graphics_quality == "medium" and _mobile_rendering))
+	var samples := Viewport.MSAA_DISABLED if use_edges or _graphics_quality == "low" else Viewport.MSAA_2X
+	if _sub_vp.msaa_3d != samples:
+		_sub_vp.msaa_3d = samples
+	if _vp_rect == null:
+		return
+	if use_edges and _edge_aa == null:
+		var shader := Shader.new()
+		shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+uniform bool mobile_detail = false;
+float luminance(vec3 rgb) {
+	return dot(rgb, vec3(0.299, 0.587, 0.114));
+}
+void fragment() {
+	vec2 px = TEXTURE_PIXEL_SIZE;
+	vec3 center = texture(TEXTURE, UV).rgb;
+	float l = luminance(center);
+	vec3 a = texture(TEXTURE, UV - px * 0.5).rgb;
+	vec3 b = texture(TEXTURE, UV + vec2(0.5, -0.5) * px).rgb;
+	vec3 c = texture(TEXTURE, UV + vec2(-0.5, 0.5) * px).rgb;
+	vec3 d = texture(TEXTURE, UV + px * 0.5).rgb;
+	float nw = luminance(a);
+	float ne = luminance(b);
+	float sw = luminance(c);
+	float se = luminance(d);
+	float contrast = max(max(nw, ne), max(sw, se)) - min(min(nw, ne), min(sw, se));
+	if (mobile_detail) {
+		// 沿差异较小的对角线消锯齿，并对中低反差的纹理做限幅补偿。复用上面四个采样。
+		vec3 mean = (a+b+c+d) * 0.25;
+		float delta = abs(nw-se) - abs(ne-sw);
+		vec3 along = mix(a+d, b+c, smoothstep(-0.04, 0.04, delta)) * 0.5;
+		float weight = smoothstep(0.05, 0.22, abs(delta)) * 0.48;
+		float detail = clamp((l - luminance(mean)) * 0.48, -0.028, 0.028);
+		center = mix(center + detail * (1.0 - smoothstep(0.12, 0.35, contrast)), along, weight);
+	} else if (contrast > max(0.045, 0.10 * l)) {
+		vec2 edge = vec2(nw + ne - sw - se, sw + nw - ne - se);
+		edge *= px * (0.8 / max(0.001, max(abs(edge.x), abs(edge.y))));
+		vec3 adjacent = 0.5 * (texture(TEXTURE, UV - edge).rgb + texture(TEXTURE, UV + edge).rgb);
+		// 主要沿轮廓混合，保护孤立的窗框、高光和细线。
+		float weight = 0.65 * (1.0 - smoothstep(0.15, 0.55, abs(luminance(adjacent) - l)));
+		center = mix(center, adjacent, weight);
+	}
+	COLOR = vec4(center, 1.0);
+}
+"""
+		_edge_aa = ShaderMaterial.new()
+		_edge_aa.shader = shader
+	if use_edges:
+		_edge_aa.set_shader_parameter("mobile_detail", _mobile_rendering)
+	_vp_rect.material = _edge_aa if use_edges else null
 
 
 func _sync_3d_viewport_resolution() -> void:
@@ -283,82 +350,55 @@ func _sync_3d_viewport_resolution() -> void:
 			if fb_w > phys_w:
 				phys_w = fb_w
 				phys_h = fb_h
+	var target_sz := _map_render_size(phys_w, phys_h, _graphics_quality, _mobile_rendering)
+	var old_samples := _sub_vp.msaa_3d
+	_sync_antialiasing(target_sz)
+	var needs_redraw := target_sz != _last_subvp_size or old_samples != _sub_vp.msaa_3d
+	if target_sz != _last_subvp_size:
+		_last_subvp_size = target_sz
+		_sub_vp.size = target_sz
+		_labels_dirty = true
+	# 修改分辨率或 MSAA 会重建缓冲。弹窗下只补绘一帧，随后恢复暂停。
+	if _modal_paused and needs_redraw:
+		_modal_pause_countdown = 1
+		_sync_render_activity()
+
+
+static func _map_render_size(phys_w: float, phys_h: float, quality: String, is_mobile: bool) -> Vector2i:
 	var mult: float = 1.0
 	var max_w: int = 3840
 	var max_h: int = 2160
-	var is_mobile: bool = OS.has_feature("mobile")
-	var is_discrete: bool = _is_discrete_desktop_gpu()
-	match _graphics_quality:
+	var hard_pixel_cap := 0
+	match quality:
 		"low":
 			mult = 0.72 if is_mobile else 0.85
 			max_w = 1280 if is_mobile else 1920
 			max_h = 720 if is_mobile else 1080
 		"medium":
-			mult = 0.90 if is_mobile else 1.0
-			max_w = 1920 if is_mobile else 2560
-			max_h = 1080 if is_mobile else 1440
-		_:
-			# 桌面高画质分档：独显保 2K 底线超采至 4K；集显/Retina Mac 1080p 适度超采、>=2K 原生渲染避免 3.6× 过载
+			# 标准档在预算内逐像素渲染，避免原图先缩到 90% 再插值放大。
+			max_w = 2560
+			max_h = 1440
 			if is_mobile:
-				mult = 1.0
+				# 按总像素给超宽屏分配预算，避免 20:9 手机被 1920 宽度硬性压到 864 行。
+				mult = minf(1.0, sqrt(2073600.0 / maxf(1.0, phys_w * phys_h)))
+		_:
+			# 高画质直接匹配物理像素，避免额外超采样和缩放模糊。
+			if is_mobile:
+				# 展开的折叠屏需要更多行。沿用原 2400×1200 的像素总量，按屏幕比例分配。
 				max_w = 2400
-				max_h = 1200
-			elif is_discrete:
-				var min_2k_mult: float = 2560.0 / maxf(1.0, phys_w)
-				mult = clampf(maxf(1.20, min_2k_mult), 1.0, 1.40) if phys_w < 3600.0 else 1.0
-				max_w = 3840
-				max_h = 2160
-			else:
-				mult = clampf(2560.0 / maxf(1.0, phys_w), 1.0, 1.25) if phys_w < 2560.0 else 1.0
-				max_w = 3840
-				max_h = 2160
+				max_h = 2400
+				hard_pixel_cap = 2400 * 1200
+				mult = minf(1.0, sqrt(float(hard_pixel_cap) / maxf(1.0, phys_w * phys_h)))
 	# 统一等比缩放封顶，确保超宽屏/竖屏下 SubViewport 宽高比与 TextureRect 严格一致
 	var scale_f: float = minf(mult, minf(float(max_w) / maxf(1.0, phys_w), float(max_h) / maxf(1.0, phys_h)))
 	var target_sz: Vector2i = Vector2i(
 		maxi(320, int(round(phys_w * scale_f))),
 		maxi(180, int(round(phys_h * scale_f)))
 	)
-	if _graphics_quality == "high" and not is_mobile:
-		# SSAA(>1.12x) 与 MSAA_4X 不再叠加，防止集显/Retina 掉帧；原生高分独显保留 MSAA_4X
-		var want_msaa: Viewport.MSAA = Viewport.MSAA_4X if (scale_f <= 1.12 and is_discrete) else Viewport.MSAA_2X
-		if _sub_vp.msaa_3d != want_msaa:
-			_sub_vp.msaa_3d = want_msaa
-	if target_sz != _last_subvp_size:
-		_last_subvp_size = target_sz
-		_sub_vp.size = target_sz
-		_labels_dirty = true
-
-
-func _is_discrete_desktop_gpu() -> bool:
-	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
-		return false
-	if _cached_discrete_gpu >= 0:
-		return _cached_discrete_gpu == 1
-	# gl_compatibility 下 get_video_adapter_type() 恒返 OTHER(0)，改为按适配器名称匹配独显关键词并排除集显
-	var adapter: String = RenderingServer.get_video_adapter_name().to_lower()
-	var res: bool = false
-	if not adapter.is_empty():
-		var excluded: bool = false
-		for kw in IGPU_ADAPTER_KEYWORDS:
-			if adapter.contains(kw):
-				excluded = true
-				break
-		if not excluded:
-			for kw in DGPU_ADAPTER_KEYWORDS:
-				if adapter.contains(kw):
-					res = true
-					break
-	_cached_discrete_gpu = 1 if res else 0
-	return res
-
-
-func _sync_2d_labels_to_maquette(active: bool) -> void:
-	var flag: int = 1 if active else 0
-	if _last_2d_labels_synced == flag:
-		return
-	_last_2d_labels_synced = flag
-	if _maquette != null and _maquette.has_method("set_2d_labels_active"):
-		_maquette.call("set_2d_labels_active", active)
+	# 两边分别四舍五入后仍须满足总像素上限。
+	if hard_pixel_cap > 0 and target_sz.x * target_sz.y > hard_pixel_cap:
+		target_sz.y = floori(float(hard_pixel_cap) / target_sz.x)
+	return target_sz
 
 
 func _local_to_subvp_pos(local_pos: Vector2) -> Vector2:
@@ -389,10 +429,23 @@ func set_hud_occluder_controls(ctrls: Array) -> void:
 
 func _pick_3d_landmark(local_pos: Vector2) -> int:
 	# 优先命中高清 2D 地标铭牌，再命中飞行中的广告飞艇横幅，最后回退 3D 建筑体包围盒射线拾取
+	var nearest_id := -1
+	var nearest_dist := INF
 	for i in range(_label_hit_rects.size() - 1, -1, -1):
 		var item: Dictionary = _label_hit_rects[i]
-		if (item["rect"] as Rect2).has_point(local_pos):
+		var rect: Rect2 = item["rect"]
+		if rect.has_point(local_pos):
 			return int(item["id"])
+		# 扩展触控热区时优先真实命中，边缘重叠则取最近的标记。
+		if ThemeFactory.touch_mode_active:
+			var margin := (Vector2(44, 44) - rect.size).max(Vector2.ZERO) * 0.5
+			if Rect2(rect.position - margin, rect.size + margin * 2.0).has_point(local_pos):
+				var d := rect.get_center().distance_squared_to(local_pos)
+				if d < nearest_dist:
+					nearest_dist = d
+					nearest_id = int(item["id"])
+	if nearest_id != -1:
+		return nearest_id
 	if _maquette != null:
 		var awp: Vector3 = _maquette.get_airship_world_pos()
 		if awp.length_squared() > 1.0:
@@ -400,40 +453,37 @@ func _pick_3d_landmark(local_pos: Vector2) -> int:
 			if a_vp.x > -9000.0:
 				var a_scr: Vector2 = _subvp_to_local_pos(a_vp)
 				var s_hit: float = clampf(size.x / 1366.0, 0.75, 1.50)
+				var a_edge: Vector2 = _maquette.project_world_pos(awp + Vector3(10.0, 4.5, 0.0))
+				if a_edge.x > -9000.0:
+					s_hit = clampf(absf(_subvp_to_local_pos(a_edge).x - a_scr.x) / 56.0, 0.35, 1.50)
 				var hit_rx: float = (135.0 if _maquette.is_airship_ad_active() else 72.0) * s_hit
 				var hit_ry: float = (38.0 if _maquette.is_airship_ad_active() else 28.0) * s_hit
 				if absf(local_pos.x - a_scr.x) <= hit_rx and absf(local_pos.y - a_scr.y) <= hit_ry:
 					return -100
 	if _maquette != null:
-		return _maquette.pick_landmark_at(_local_to_subvp_pos(local_pos))
+		return _maquette.pick_landmark_at(_local_to_subvp_pos(local_pos), not diorama_mode)
 	return -1
 
 
-func _compute_labels_dirty_sig() -> String:
-	if _maquette == null or _sub_vp == null:
-		return ""
-	var ct: Vector3 = _maquette.cam_target
-	var occ_bits: String = ""
+# 相机和 HUD 可独立移动。直接比较投影与遮挡区域，绘制时复用同一批矩形。
+func _sync_label_layout() -> void:
+	var bounds: Array[Rect2] = []
+	var origin := get_global_position()
 	for oc in _hud_occluders:
 		if is_instance_valid(oc) and oc.is_visible_in_tree():
-			var gr: Rect2 = oc.get_global_rect()
-			occ_bits += "|%d,%d,%d,%d" % [int(round(gr.position.x)), int(round(gr.position.y)), int(round(gr.size.x)), int(round(gr.size.y))]
-	var turn_i: int = state.turn_index if state != null else 0
-	var net_i: int = int(state.last_month_summary.get("net_delta", 0)) if state != null else 0
-	return "%.2f,%.2f,%.2f|%.4f,%.4f,%.2f|%dx%d|%dx%d|%s|%d|%d|%d|%d|%d|%s|%s" % [
-		ct.x, ct.y, ct.z,
-		float(_maquette.cam_yaw), float(_maquette.cam_pitch), float(_maquette.cam_dist),
-		int(round(size.x)), int(round(size.y)),
-		_sub_vp.size.x, _sub_vp.size.y,
-		active_filter,
-		1 if diorama_mode else 0,
-		_hovered_landmark_id,
-		_selected_landmark_id,
-		turn_i,
-		net_i,
-		String(_maquette.get("_last_build_sig")),
-		occ_bits,
+			var rect := oc.get_global_rect()
+			if rect.size.x > 4.0 and rect.size.y > 4.0:
+				bounds.append(Rect2(rect.position - origin, rect.size).grow(8.0))
+	var current := [
+		_maquette.camera.global_transform, size, _sub_vp.size, _maquette._last_build_sig,
+		state.turn_index if state != null else 0,
+		int(state.last_month_summary.get("net_delta", 0)) if state != null else 0,
 	]
+	if _labels_dirty or current != _last_label_state or bounds != _label_occluder_rects:
+		_last_label_state = current
+		_label_occluder_rects = bounds
+		_labels_dirty = false
+		_map_labels_overlay.queue_redraw()
 
 
 func _labels_should_draw() -> bool:
@@ -449,7 +499,7 @@ func _draw_3d_map_labels_overlay() -> void:
 	_label_hit_rects.clear()
 	if _map_labels_overlay == null or _maquette == null or size.x < 100.0:
 		return
-	var anchors: Array[Dictionary] = _maquette.get_map_label_anchors()
+	var anchors: Array[Dictionary] = _maquette.get_map_label_anchors(_campaign_only)
 	if anchors.is_empty():
 		return
 	var cam_dist: float = float(_maquette.cam_dist)
@@ -461,6 +511,8 @@ func _draw_3d_map_labels_overlay() -> void:
 	var public_alpha: float = clampf((695.0 - cam_dist) / 75.0, 0.0, 1.0)
 	var bold_font: Font = ThemeFactory.get_bold_font()
 	var reg_font: Font = ThemeFactory.get_cjk_font()
+	var canvas_xf := _map_labels_overlay.get_screen_transform()
+	var canvas_inv := canvas_xf.affine_inverse()
 
 	var candidates: Array[Dictionary] = []
 	for a in anchors:
@@ -483,8 +535,12 @@ func _draw_3d_map_labels_overlay() -> void:
 					continue
 		if kind == "street" and (street_alpha < 0.05 or active_filter != "all"):
 			continue
-		if kind == "landmark_public" and (public_alpha < 0.05 or active_filter != "all"):
-			continue
+		if kind == "landmark_public":
+			var is_isl_banner: bool = a.has("island_key")
+			if not is_isl_banner and (public_alpha < 0.05 or active_filter != "all"):
+				continue
+			if is_isl_banner and active_filter != "all" and active_filter != "vacant":
+				continue
 		if kind == "ad_banner" and active_filter != "all" and active_filter != "own":
 			continue
 		var vp_pt: Vector2 = _maquette.project_world_pos(a["world_pos"] as Vector3)
@@ -506,16 +562,18 @@ func _draw_3d_map_labels_overlay() -> void:
 				prio = 85
 			elif bool(a.get("is_owned", false)):
 				prio = 75
+			elif bool(a.get("is_nemesis", false)):
+				prio = 70
 			elif bool(a.get("is_rival", false)):
 				prio = 65
 			elif String(a.get("zone_type", "")) == "mall" and not bool(a.get("is_vacant", false)):
 				prio = 60 if lid == 0 else 56
 			elif bool(a.get("is_vacant", false)):
-				prio = 52
+				prio = 80 if active_filter == "vacant" else 64
 			else:
 				prio = 38
 		elif kind == "landmark_public":
-			prio = 60 if int(a.get("priority", 1)) >= 4 else 22
+			prio = 76 if a.has("island_key") else (60 if int(a.get("priority", 1)) >= 4 else 22)
 		else:
 			prio = 12
 		if is_far_archipelago and active_filter == "all" and not is_hl and prio < 50:
@@ -537,24 +595,16 @@ func _draw_3d_map_labels_overlay() -> void:
 		return (x["scr"] as Vector2).y < (y["scr"] as Vector2).y
 	)
 
-	_label_placed_rects.clear()
-	_label_occluder_rects.clear()
+	_label_placed_rects.assign(_label_occluder_rects)
 	_label_draw_items.clear()
 	var drawn_n: int = 0
 	var top_safe: float = 72.0
 	var bot_safe: float = size.y - 82.0
-	var local_origin: Vector2 = get_global_position()
-	for oc in _hud_occluders:
-		if is_instance_valid(oc) and oc.is_visible_in_tree():
-			var gr: Rect2 = oc.get_global_rect()
-			if gr.size.x > 4.0 and gr.size.y > 4.0:
-				var loc_r: Rect2 = Rect2(gr.position - local_origin, gr.size).grow(8.0)
-				_label_placed_rects.append(loc_r)
-				_label_occluder_rects.append(loc_r)
 
+	var eff_label_cap: int = 16 if (is_far or active_filter == "vacant") else MAX_MAP_LABELS
 	for cand in candidates:
-		# 标签硬上限：非高亮（悬停/选中）铭牌最多画 MAX_MAP_LABELS 个，避免满屏文字墙
-		if drawn_n >= MAX_MAP_LABELS and not bool(cand["hl"]):
+		# 标签硬上限：近中景严格 MAX_MAP_LABELS 防文字墙；远景紧凑圆标与空地筛选态放宽至 16 让「拍」标牌稳定可见
+		if drawn_n >= eff_label_cap and not bool(cand["hl"]):
 			continue
 		var a: Dictionary = cand["anchor"]
 		var scr: Vector2 = cand["scr"]
@@ -567,56 +617,59 @@ func _draw_3d_map_labels_overlay() -> void:
 		var tag_txt: String = ""
 		var sub_txt: String = ""
 		var style: StyleBoxFlat = _hd_pill_neutral
-		var title_col: Color = ThemeFactory.COL_DARK_TEXT
-		var tag_col: Color = ThemeFactory.COL_DARK_MUTED
-		var tag_bg: Color = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.28)
-		var ptr_col: Color = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.80)
+		var title_col: Color = ThemeFactory.COL_TEXT
+		var tag_col: Color = ThemeFactory.COL_TEXT_SUB
+		var tag_bg: Color = ThemeFactory.COL_AGENCY_SOFT
+		var ptr_col: Color = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.85)
 		var alpha_m: float = 1.0
 		var is_badge: bool = false
 		var badge_glyph: String = ""
-		var badge_bg: Color = ThemeFactory.COL_DARK_CARD
-		var badge_bd: Color = ThemeFactory.COL_HUD_BORDER
-		var badge_tx: Color = ThemeFactory.COL_DARK_TEXT
+		var badge_bg: Color = ThemeFactory.COL_SURFACE_RAISED
+		var badge_bd: Color = ThemeFactory.COL_CARD_BORDER
+		var badge_tx: Color = ThemeFactory.COL_TEXT
 
 		if kind == "street":
 			alpha_m = street_alpha
 			style = _hd_pill_street
-			title_col = Color(ThemeFactory.COL_DARK_TEXT.r, ThemeFactory.COL_DARK_TEXT.g, ThemeFactory.COL_DARK_TEXT.b, alpha_m)
-			ptr_col = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.72 * alpha_m)
+			title_col = Color(ThemeFactory.COL_TEXT.r, ThemeFactory.COL_TEXT.g, ThemeFactory.COL_TEXT.b, alpha_m)
+			ptr_col = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.78 * alpha_m)
 			if is_closeup:
 				sub_txt = String(a.get("sub", ""))
 		elif kind == "ad_banner":
 			style = _hd_pill_ad
-			title_col = ThemeFactory.COL_BRAND_CREAM_TEXT
-			ptr_col = ThemeFactory.COL_GOLD_LIGHT
-			var raw_ad_t: String = title
-			if raw_ad_t.begins_with("广告 · "):
-				raw_ad_t = raw_ad_t.substr(5)
-			elif raw_ad_t.begins_with("品牌广告 · "):
-				raw_ad_t = raw_ad_t.substr(7)
-			elif raw_ad_t.contains(" · "):
-				raw_ad_t = raw_ad_t.split(" · ", false, 1)[0]
-			var short_ad: String = raw_ad_t.split(" ", false, 1)[0]
-			if short_ad.length() > 8:
-				short_ad = short_ad.left(8)
-			title = ("广宣 · %s" % short_ad) if not short_ad.is_empty() else "广宣中"
+			title_col = ThemeFactory.COL_TEXT
+			ptr_col = ThemeFactory.COL_GOLD
+			# 投放标语可以含空格、间隔号，不能从展示文案反推或截成首个词。
+			var caption := String(a.get("caption", title)).strip_edges()
+			title = ("广宣 · " + caption) if a.has("spot") else caption
 			tag_txt = String(a.get("tag", "广宣")).left(8)
-			tag_col = ThemeFactory.COL_DARK_CARD
-			tag_bg = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.96)
+			tag_col = ThemeFactory.COL_GOLD_DARK
+			tag_bg = ThemeFactory.COL_AMBER_SOFT
 			sub_txt = ""
 		elif kind == "landmark_public":
-			alpha_m = public_alpha
+			var is_isl_b: bool = a.has("island_key")
+			alpha_m = 0.96 if is_isl_b else public_alpha
 			style = _hd_pill_public
-			title_col = Color(ThemeFactory.COL_GREEN_SOFT.r, ThemeFactory.COL_GREEN_SOFT.g, ThemeFactory.COL_GREEN_SOFT.b, alpha_m)
-			ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.86 * alpha_m)
-			if is_far and not is_hl:
-				is_badge = true
-				badge_glyph = "公"
-				badge_bg = ThemeFactory.COL_DARK_SURFACE
-				badge_bd = ThemeFactory.COL_AGENCY_BORDER
-				badge_tx = ThemeFactory.COL_AGENCY_SOFT
-			elif is_closeup:
-				sub_txt = String(a.get("sub", ""))
+			if is_isl_b:
+				var isl_locked: bool = bool(a.get("island_locked", false))
+				title_col = ThemeFactory.COL_MUTED if isl_locked else ThemeFactory.COL_TEXT
+				ptr_col = ThemeFactory.COL_BORDER if isl_locked else ThemeFactory.COL_GOLD
+				tag_txt = String(a.get("tag", ""))
+				tag_col = ThemeFactory.COL_MUTED if isl_locked else ThemeFactory.COL_GOLD_DARK
+				tag_bg = ThemeFactory.COL_SURFACE_MUTED if isl_locked else ThemeFactory.COL_AMBER_SOFT
+				if is_closeup:
+					sub_txt = String(a.get("sub", ""))
+			else:
+				title_col = Color(ThemeFactory.COL_AGENCY_DARK.r, ThemeFactory.COL_AGENCY_DARK.g, ThemeFactory.COL_AGENCY_DARK.b, alpha_m)
+				ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.86 * alpha_m)
+				if is_far and not is_hl:
+					is_badge = true
+					badge_glyph = "公"
+					badge_bg = ThemeFactory.COL_AGENCY_SOFT
+					badge_bd = ThemeFactory.COL_AGENCY
+					badge_tx = ThemeFactory.COL_AGENCY_DARK
+				elif is_closeup:
+					sub_txt = String(a.get("sub", ""))
 		else:
 			var is_hq_a: bool = bool(a.get("is_hq", false))
 			var is_own_a: bool = bool(a.get("is_owned", false))
@@ -629,70 +682,82 @@ func _draw_3d_map_labels_overlay() -> void:
 			var show_kpi: bool = is_closeup or (not is_far and is_hl) or (_selected_landmark_id == lid)
 			if is_far and not is_hl:
 				is_badge = true
-				badge_bg = ThemeFactory.COL_DARK_CARD
+				badge_bg = ThemeFactory.COL_SURFACE_RAISED
 				if is_hq_a:
 					badge_glyph = "总"
-					badge_bd = ThemeFactory.COL_GOLD_LIGHT
-					badge_tx = ThemeFactory.COL_GOLD_LIGHT
-					ptr_col = ThemeFactory.COL_GOLD_LIGHT
+					badge_bg = ThemeFactory.COL_GOLD
+					badge_bd = ThemeFactory.COL_GOLD_DARK
+					badge_tx = ThemeFactory.COL_BRAND_NAVY
+					ptr_col = ThemeFactory.COL_GOLD
 				elif is_own_a:
 					if is_con_a:
 						badge_glyph = "建"
-						badge_bd = ThemeFactory.COL_GOLD_LIGHT
-						badge_tx = ThemeFactory.COL_GOLD_LIGHT
+						badge_bg = ThemeFactory.COL_AMBER_SOFT
+						badge_bd = ThemeFactory.COL_GOLD_DARK
+						badge_tx = ThemeFactory.COL_GOLD_DARK
 					elif is_land_a:
 						badge_glyph = "地"
+						badge_bg = ThemeFactory.COL_PRIMARY_SOFT
 						badge_bd = ThemeFactory.COL_GREEN
-						badge_tx = ThemeFactory.COL_GREEN_SOFT
+						badge_tx = ThemeFactory.COL_GREEN_DARK
 					elif role_k == "store":
 						badge_glyph = "店"
+						badge_bg = ThemeFactory.COL_PRIMARY_SOFT
 						badge_bd = ThemeFactory.COL_GREEN
-						badge_tx = ThemeFactory.COL_GREEN_SOFT
+						badge_tx = ThemeFactory.COL_GREEN_DARK
 					elif role_k == "lab":
 						badge_glyph = "研"
-						badge_bd = ThemeFactory.COL_AGENCY_BORDER
-						badge_tx = ThemeFactory.COL_AGENCY_SOFT
+						badge_bg = ThemeFactory.COL_AGENCY_SOFT
+						badge_bd = ThemeFactory.COL_AGENCY
+						badge_tx = ThemeFactory.COL_AGENCY_DARK
 					elif role_k == "factory":
 						badge_glyph = "厂"
-						badge_bd = ThemeFactory.COL_GOLD
-						badge_tx = ThemeFactory.COL_GOLD_LIGHT
+						badge_bg = ThemeFactory.COL_AMBER_SOFT
+						badge_bd = ThemeFactory.COL_GOLD_DARK
+						badge_tx = ThemeFactory.COL_GOLD_DARK
 					else:
 						badge_glyph = "己"
+						badge_bg = ThemeFactory.COL_PRIMARY_SOFT
 						badge_bd = ThemeFactory.COL_GREEN
-						badge_tx = ThemeFactory.COL_GREEN_SOFT
+						badge_tx = ThemeFactory.COL_GREEN_DARK
 					ptr_col = badge_bd
 				elif is_riv_a:
-					badge_glyph = "竞"
-					badge_bd = ThemeFactory.COL_RIVAL
-					badge_tx = ThemeFactory.COL_RIVAL_SOFT
-					ptr_col = ThemeFactory.COL_RIVAL
+					var is_nem_b: bool = bool(a.get("is_nemesis", false))
+					badge_glyph = "敌" if is_nem_b else "竞"
+					badge_bg = ThemeFactory.COL_RED if is_nem_b else ThemeFactory.COL_RIVAL_SOFT
+					badge_bd = ThemeFactory.COL_GOLD_DARK if is_nem_b else ThemeFactory.COL_RIVAL
+					badge_tx = Color.WHITE if is_nem_b else ThemeFactory.COL_RIVAL
+					ptr_col = ThemeFactory.COL_RED if is_nem_b else ThemeFactory.COL_RIVAL
 				elif is_vac_a:
+					var zt_v: String = String(a.get("zone_type", "mixed"))
 					badge_glyph = "拍"
-					badge_bd = ThemeFactory.COL_GOLD
-					badge_tx = ThemeFactory.COL_GOLD_LIGHT
-					ptr_col = ThemeFactory.COL_GOLD_LIGHT
+					badge_bg = ThemeFactory.COL_AMBER_SOFT
+					badge_bd = ThemeFactory.COL_GREEN if zt_v == "mall" else (ThemeFactory.COL_AGENCY if zt_v == "rd_office" else (ThemeFactory.COL_GOLD_DARK if zt_v == "factory" else ThemeFactory.COL_GOLD_DARK))
+					badge_tx = ThemeFactory.COL_GOLD_DARK
+					ptr_col = badge_bd
 				else:
 					badge_glyph = "商" if (lid == 0 or String(a.get("zone_type", "")) == "mall") else "楼"
-					badge_bd = ThemeFactory.COL_HUD_BORDER
-					badge_tx = ThemeFactory.COL_DARK_TEXT
-					ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.78)
+					badge_bg = ThemeFactory.COL_PRIMARY_SOFT if badge_glyph == "商" else ThemeFactory.COL_AGENCY_SOFT
+					badge_bd = ThemeFactory.COL_GREEN if badge_glyph == "商" else ThemeFactory.COL_AGENCY
+					badge_tx = ThemeFactory.COL_GREEN_DARK if badge_glyph == "商" else ThemeFactory.COL_AGENCY_DARK
+					ptr_col = Color(badge_bd.r, badge_bd.g, badge_bd.b, 0.86)
 			else:
 				if is_hl:
 					style = _hd_pill_hover
-					title_col = ThemeFactory.COL_BRAND_CREAM_TEXT
-					ptr_col = ThemeFactory.COL_GOLD_LIGHT
+					title_col = ThemeFactory.COL_AGENCY_DARK
+					ptr_col = ThemeFactory.COL_AGENCY
 				if is_hq_a:
 					if not is_hl:
 						style = _hd_pill_hq
-						title_col = ThemeFactory.COL_DARK_TEXT
-						ptr_col = ThemeFactory.COL_GOLD_LIGHT
+						title_col = ThemeFactory.COL_TEXT
+						ptr_col = ThemeFactory.COL_GOLD
 					tag_txt = "总部"
-					tag_col = ThemeFactory.COL_GOLD_LIGHT
-					tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
+					tag_col = ThemeFactory.COL_GOLD_DARK
+					tag_bg = ThemeFactory.COL_AMBER_SOFT
 				elif is_own_a:
 					if not is_hl:
 						style = _hd_pill_owned
-						title_col = ThemeFactory.COL_DARK_TEXT
+						title_col = ThemeFactory.COL_TEXT
 						ptr_col = ThemeFactory.COL_GREEN
 					if is_con_a:
 						tag_txt = "在建·%d月" % int(a.get("build_months_left", 1))
@@ -706,39 +771,46 @@ func _draw_3d_map_labels_overlay() -> void:
 						tag_txt = "工厂"
 					else:
 						tag_txt = "我方"
-					tag_col = ThemeFactory.COL_GOLD_LIGHT if is_con_a else (ThemeFactory.COL_GREEN_SOFT if (String(a.get("mode", "")) == "owned" or is_land_a) else ThemeFactory.COL_GOLD_LIGHT)
-					tag_bg = Color(ThemeFactory.COL_AMBER.r, ThemeFactory.COL_AMBER.g, ThemeFactory.COL_AMBER.b, 0.38) if is_con_a else (Color(ThemeFactory.COL_GREEN.r, ThemeFactory.COL_GREEN.g, ThemeFactory.COL_GREEN.b, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.24))
+					tag_col = ThemeFactory.COL_AMBER if is_con_a else (ThemeFactory.COL_GREEN_DARK if (String(a.get("mode", "")) == "owned" or is_land_a) else ThemeFactory.COL_GOLD_DARK)
+					tag_bg = ThemeFactory.COL_AMBER_SOFT if is_con_a else (ThemeFactory.COL_PRIMARY_SOFT if (String(a.get("mode", "")) == "owned" or is_land_a) else ThemeFactory.COL_AMBER_SOFT)
 				elif is_riv_a:
+					var is_nem_p: bool = bool(a.get("is_nemesis", false))
 					if not is_hl:
 						style = _hd_pill_rival
-						title_col = ThemeFactory.COL_DARK_TEXT
-						ptr_col = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.90)
+						title_col = ThemeFactory.COL_RED_DARK if is_nem_p else ThemeFactory.COL_TEXT
+						ptr_col = ThemeFactory.COL_RED if is_nem_p else Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.90)
 					var rnm: String = String(a.get("rival_name", "友商"))
-					tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
-					tag_col = ThemeFactory.COL_RIVAL_SOFT
-					tag_bg = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.56)
+					var rnm_s: String = rnm.left(4) if rnm.length() > 4 else rnm
+					var nem_s: String = String(a.get("nemesis_short", "宿敌"))
+					tag_txt = ("★宿敌·%s" % nem_s) if is_nem_p else rnm_s
+					tag_col = Color.WHITE if is_nem_p else ThemeFactory.COL_RIVAL
+					tag_bg = ThemeFactory.COL_RED if is_nem_p else ThemeFactory.COL_RIVAL_SOFT
 				elif is_vac_a:
 					if not is_hl:
 						style = _hd_pill_vacant
-						title_col = ThemeFactory.COL_DARK_TEXT
-						ptr_col = ThemeFactory.COL_GOLD_LIGHT
+						title_col = ThemeFactory.COL_TEXT
+						ptr_col = ThemeFactory.COL_GOLD
 					var bp_v: int = int(a.get("buy_price", 0))
 					tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
-					tag_col = ThemeFactory.COL_GOLD_LIGHT
-					tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
+					tag_col = ThemeFactory.COL_GOLD_DARK
+					tag_bg = ThemeFactory.COL_AMBER_SOFT
 				else:
 					if not is_hl:
 						style = _hd_pill_neutral
-						title_col = ThemeFactory.COL_DARK_TEXT
-						ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.78)
+						title_col = ThemeFactory.COL_TEXT
+						ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.85)
 					if is_mid or is_closeup or is_hl:
 						tag_txt = "旗舰" if lid == 0 else "招商"
-						tag_col = ThemeFactory.COL_AGENCY_SOFT
-						tag_bg = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.36)
+						tag_col = ThemeFactory.COL_AGENCY_DARK
+						tag_bg = ThemeFactory.COL_AGENCY_SOFT
 				if show_kpi:
 					sub_txt = _format_closeup_kpi(a, lid, is_hq_a, is_own_a, is_riv_a, is_vac_a, is_land_a, is_con_a, role_k, fl_i)
 
 		var fsize: int = 12 if kind == "street" else (12 if kind == "landmark_public" else (14 if (is_hl or is_closeup or prio >= 75) else 12))
+		if ThemeFactory.touch_mode_active:
+			fsize += 2
+			if kind == "ad_banner":
+				fsize = 18
 		var use_fnt: Font = bold_font if (kind != "street" or is_closeup) else reg_font
 		var t_sz: Vector2 = Vector2.ZERO
 		var tag_w: float = 0.0
@@ -748,8 +820,8 @@ func _draw_3d_map_labels_overlay() -> void:
 		var sub_fsize: int = maxi(11, fsize - 2)
 		var pad_x: float = 9.0 if kind == "landmark" else 7.0
 		var pad_y: float = 4.0 if kind == "landmark" else 3.0
-		var box_w: float = FAR_BADGE_SIZE
-		var box_h: float = FAR_BADGE_SIZE
+		var box_w: float = 30.0 if ThemeFactory.touch_mode_active else FAR_BADGE_SIZE
+		var box_h: float = box_w
 		var stem_h: float = 8.0 if is_badge else (11.0 if kind == "landmark" else 6.0)
 		if not is_badge:
 			t_sz = use_fnt.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
@@ -809,6 +881,10 @@ func _draw_3d_map_labels_overlay() -> void:
 		if anchor_occluded and not is_hl and prio < 80:
 			continue
 
+		if kind == "ad_banner":
+			# 将广告标题的基线对齐到屏幕像素，避免缩放和镜头缓动时笔画发虚。
+			var text_start := pill.position + Vector2(pad_x, pad_y + use_fnt.get_ascent(fsize))
+			pill.position += canvas_inv * (canvas_xf * text_start).round() - text_start
 		_label_placed_rects.append(pill)
 		if not is_hl:
 			drawn_n += 1
@@ -844,10 +920,10 @@ func _draw_3d_map_labels_overlay() -> void:
 			"pad_y": pad_y,
 		})
 
-	# 确定性屏幕空间垂直退让（最多 4 轮，gap=4px，严格钳制在视口安全区内，消除中关村核心区铭牌叠压）
+	# 确定性屏幕空间垂直退让（最多 6 轮，gap=6px，严格钳制在视口安全区内，消除副岛标题与图钉叠压）
 	var n_draw: int = _label_draw_items.size()
-	var de_gap: float = 4.0
-	for _de_iter in range(4):
+	var de_gap: float = 6.0
+	for _de_iter in range(6):
 		var moved_any: bool = false
 		for i in range(n_draw):
 			var ri: Rect2 = _label_draw_items[i]["pill"] as Rect2
@@ -959,9 +1035,10 @@ func _draw_3d_map_labels_overlay() -> void:
 			_map_labels_overlay.draw_circle(c_pt + Vector2(0.0, 1.5), rad, Color(ThemeFactory.COL_SHADOW.r, ThemeFactory.COL_SHADOW.g, ThemeFactory.COL_SHADOW.b, 0.45 * d_alpha_m))
 			_map_labels_overlay.draw_circle(c_pt, rad, Color(b_bg.r, b_bg.g, b_bg.b, 0.94 * d_alpha_m))
 			_map_labels_overlay.draw_arc(c_pt, rad - 0.8, 0.0, TAU, 24, Color(b_bd.r, b_bd.g, b_bd.b, d_alpha_m), 1.6, true)
-			var g_sz: Vector2 = bold_font.get_string_size(b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-			var g_pos: Vector2 = Vector2(c_pt.x - g_sz.x * 0.5, c_pt.y + bold_font.get_ascent(11) * 0.5 - 1.5)
-			_map_labels_overlay.draw_string(bold_font, g_pos, b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(b_tx.r, b_tx.g, b_tx.b, d_alpha_m))
+			var glyph_size := 16 if ThemeFactory.touch_mode_active else 12
+			var g_sz := bold_font.get_string_size(b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size)
+			var g_pos := c_pt + Vector2(-g_sz.x * 0.5, bold_font.get_ascent(glyph_size) - g_sz.y * 0.5)
+			_map_labels_overlay.draw_string(bold_font, g_pos, b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, glyph_size, Color(b_tx.r, b_tx.g, b_tx.b, d_alpha_m))
 			continue
 
 		if d_alpha_m < 0.99:
@@ -988,7 +1065,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			_map_labels_overlay.draw_string(bold_font, Vector2(tag_x + 5.0, tag_base), d_tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_tag_fsize, d_tag_col)
 		if not d_sub_txt.is_empty():
 			var sub_y: float = d_pill.position.y + d_pad_y + d_t_sz.y + 2.0 + reg_font.get_ascent(d_sub_fsize)
-			var sub_col: Color = Color(ThemeFactory.COL_DARK_MUTED.r, ThemeFactory.COL_DARK_MUTED.g, ThemeFactory.COL_DARK_MUTED.b, 0.94 * d_alpha_m) if not d_hl else ThemeFactory.COL_GOLD_LIGHT
+			var sub_col: Color = Color(ThemeFactory.COL_TEXT_SUB.r, ThemeFactory.COL_TEXT_SUB.g, ThemeFactory.COL_TEXT_SUB.b, 0.96 * d_alpha_m) if not d_hl else ThemeFactory.COL_AGENCY_DARK
 			_map_labels_overlay.draw_string(reg_font, Vector2(cur_x, sub_y), d_sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_sub_fsize, sub_col)
 
 
@@ -1032,7 +1109,7 @@ func _format_closeup_kpi(a: Dictionary, lid: int, is_hq_a: bool, is_own_a: bool,
 		return "竞品【%s】驻扎 · %dF" % [String(a.get("rival_name", "友商")), fl_i]
 	if is_vac_a:
 		var bp_v: int = int(a.get("buy_price", 0))
-		return ("待拍底价 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地 · 可自建"
+		return ("拍地报价 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地 · 可自建"
 	return "%dF · 旗舰商业" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "开放招商"))])
 
 
@@ -1049,7 +1126,7 @@ static func _first_overlapping_rect(r: Rect2, avoid_a: Array[Rect2], avoid_b: Ar
 static func _resolve_floater_rect(rect: Rect2, avoid_labels: Array[Rect2], placed_floaters: Array[Rect2], view_sz: Vector2) -> Rect2:
 	var min_x: float = 14.0
 	var max_x: float = maxf(min_x, view_sz.x - rect.size.x - 14.0)
-	var min_y: float = 68.0
+	var min_y: float = 142.0
 	var max_y: float = maxf(min_y + rect.size.y, view_sz.y - 84.0)
 	var base_pos: Vector2 = Vector2(
 		clampf(rect.position.x, min_x, max_x),
@@ -1088,7 +1165,7 @@ func _draw_3d_floaters_overlay() -> void:
 		return
 	var hq_id: int = _resolve_hint_landmark_id("hq")
 	var fnt: Font = ThemeFactory.get_bold_font()
-	var avoid_labels: Array[Rect2] = []
+	var avoid_labels := _label_occluder_rects.duplicate()
 	if _map_labels_overlay != null and _map_labels_overlay.visible:
 		for item_d in _label_draw_items:
 			avoid_labels.append(((item_d as Dictionary)["pill"] as Rect2).grow(4.0))
@@ -1109,12 +1186,14 @@ func _draw_3d_floaters_overlay() -> void:
 		var alpha: float = clampf(minf(age / 0.14, (1.0 - prog) * 1.45), 0.0, 1.0)
 		var txt: String = _fl_text[idx]
 		var col: Color = _fl_col[idx]
-		if col == ThemeFactory.COL_GREEN_DARK:
-			col = ThemeFactory.COL_GREEN_SOFT
-		elif col == ThemeFactory.COL_RED_DARK:
-			col = ThemeFactory.COL_RED_SOFT
+		if col == ThemeFactory.COL_GREEN_DARK or col == ThemeFactory.COL_GREEN_SOFT:
+			col = ThemeFactory.COL_GREEN_DARK
+		elif col == ThemeFactory.COL_RED_DARK or col == ThemeFactory.COL_RED_SOFT:
+			col = ThemeFactory.COL_RED_DARK
 		elif col == ThemeFactory.COL_PRIMARY:
-			col = ThemeFactory.COL_GOLD_LIGHT
+			col = ThemeFactory.COL_AGENCY_DARK
+		elif col == ThemeFactory.COL_GOLD_LIGHT:
+			col = ThemeFactory.COL_GOLD_DARK
 		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -62.0 + _fl_dy[idx] - float(vis_idx) * 34.0 - ease_rise)
 		p.x = clampf(p.x, 18.0, maxf(18.0, size.x - sz.x - 24.0))
@@ -1123,8 +1202,8 @@ func _draw_3d_floaters_overlay() -> void:
 		rect = _resolve_floater_rect(rect, avoid_labels, placed_floaters, size)
 		p = rect.position + Vector2(11.0, 15.0)
 		placed_floaters.append(rect.grow(4.0))
-		_floater_3d_box.bg_color = Color(0.082, 0.133, 0.220, 0.92 * alpha)
-		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.78 * alpha)
+		_floater_3d_box.bg_color = Color(1.0, 1.0, 1.0, 0.96 * alpha)
+		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.62 * alpha)
 		_floater_overlay.draw_style_box(_floater_3d_box, rect)
 		_floater_overlay.draw_string(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(col.r, col.g, col.b, alpha))
 		vis_idx += 1
@@ -1188,6 +1267,13 @@ func refresh_3d_buildings() -> void:
 		_mark_labels_dirty()
 
 
+func set_active_city(city_id: String) -> void:
+	if _maquette != null:
+		_maquette.set_city(city_id)
+		_maquette.set_camera_preset("overview", true)
+		_mark_labels_dirty()
+
+
 func get_living_city_stats() -> Dictionary:
 	if _maquette != null:
 		return _maquette.get_living_city_stats()
@@ -1197,26 +1283,9 @@ func get_living_city_stats() -> Dictionary:
 func set_graphics_quality(tier: String) -> void:
 	_graphics_quality = tier
 	if _sub_vp != null:
-		match tier:
-			"low":
-				_sub_vp.msaa_3d = Viewport.MSAA_DISABLED
-				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-				_sub_vp.positional_shadow_atlas_size = 0
-				_sub_vp.scaling_3d_scale = 1.0
-			"medium":
-				_sub_vp.msaa_3d = Viewport.MSAA_2X
-				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
-				_sub_vp.positional_shadow_atlas_size = 0
-				_sub_vp.scaling_3d_scale = 1.0
-			_:
-				_sub_vp.msaa_3d = Viewport.MSAA_2X
-				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-				_sub_vp.positional_shadow_atlas_size = 0
-				_sub_vp.scaling_3d_scale = 1.0
-		_last_subvp_size = Vector2i.ZERO
 		_sync_3d_viewport_resolution()
 	if _maquette != null:
-		_maquette.set_graphics_quality(tier)
+		_maquette.set_graphics_quality(tier, _mobile_rendering)
 
 
 func set_controls_visible(on: bool) -> void:
@@ -1234,7 +1303,6 @@ func set_sky_mode(mode: String) -> void:
 
 func set_diorama_mode(on: bool) -> void:
 	diorama_mode = on
-	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1244,7 +1312,6 @@ func _set_map_filter(fkey: String) -> void:
 	active_filter = "all" if (active_filter == fkey and fkey != "all") else fkey
 	if _maquette != null:
 		_maquette.set_filter(active_filter)
-	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1252,16 +1319,38 @@ func _set_map_filter(fkey: String) -> void:
 
 func _reset_touch_state() -> void:
 	_touch_points.clear()
+	_single_touch_id = -1
+	_touch_moved = false
 	_multi_touch_active = false
 	_pinch_prev_dist = 0.0
 	_pinch_prev_angle = 0.0
+	_touch_pending = false
+	_reset_touch_rotation()
+
+
+func _reset_touch_rotation() -> void:
 	_rot_accum = 0.0
 	_rot_dir = 0.0
 	_rot_streak = 0
 	_rot_armed = false
 
 
+func _sync_render_activity() -> void:
+	if _sub_vp == null:
+		return
+	var active := not _background_paused and is_visible_in_tree() and (not _modal_paused or _modal_pause_countdown > 0)
+	_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if active else SubViewport.UPDATE_DISABLED
+
+
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_background_paused = true
+		_sync_render_activity()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_background_paused = false
+		_sync_render_activity()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		_sync_render_activity()
 	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_dragging = false
 		_reset_touch_state()
@@ -1278,8 +1367,7 @@ func set_modal_paused(paused: bool) -> void:
 		_modal_pause_countdown = 1
 	else:
 		_modal_pause_countdown = 0
-		if _sub_vp != null:
-			_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	_sync_render_activity()
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -1304,9 +1392,6 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 		_maquette.set_camera_preset("overview", false)
 	# 新玩家首次进入地图：短时间显示关键地标铭牌，帮助建立「地图可交互」的心智
 	_labels_hint_left = FIRST_ENTRY_LABEL_SEC
-	_last_labels_sig = ""
-	_last_2d_labels_synced = -1
-	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1318,7 +1403,6 @@ func set_selected_landmark(lm_id: int) -> void:
 		_maquette.set_selected_landmark(lm_id)
 		if lm_id >= 0:
 			_maquette.focus_landmark(lm_id, true, 198.0, true)
-	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1569,7 +1653,7 @@ func spawn_turn_floaters(events: Array) -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree() or _maquette == null:
+	if _background_paused or not is_visible_in_tree() or _maquette == null:
 		return
 	if _modal_paused:
 		if _modal_pause_countdown > 0:
@@ -1577,6 +1661,7 @@ func _process(delta: float) -> void:
 		elif _sub_vp != null and _sub_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 			_sub_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
+	_flush_touch_motion()
 	_anim_t += delta
 	# PC 键盘 WASD / 方向键平移与 Q/E 旋转 3D 城市镜头（弹窗打开或输入框聚焦时禁用）
 	# 走 InputMap 逻辑动作（city_pan_* / city_yaw_*），玩家可在设置中重映射
@@ -1588,26 +1673,25 @@ func _process(delta: float) -> void:
 			var y_in: float = Input.get_axis("city_yaw_left", "city_yaw_right")
 			if absf(r_in) > 0.0 or absf(f_in) > 0.0 or absf(y_in) > 0.0:
 				_maquette.pan_keyboard(r_in, f_in, y_in, delta)
-	_sync_3d_viewport_resolution()
 	var phase: float = get_day_phase()
 	_maquette.step_simulation(delta, _anim_t, get_night_intensity_for_phase(phase), phase)
 	if _labels_hint_left > 0.0:
 		_labels_hint_left = maxf(0.0, _labels_hint_left - delta)
 	if _map_labels_overlay != null:
 		var want_labels: bool = _labels_should_draw()
+		var ads_only: bool = not want_labels and not diorama_mode and _maquette.has_campaign_signs()
+		if ads_only != _campaign_only:
+			_campaign_only = ads_only
+			_labels_dirty = true
+		want_labels = want_labels or ads_only
 		if _map_labels_overlay.visible != want_labels:
 			_map_labels_overlay.visible = want_labels
 			if not want_labels:
 				_label_hit_rects.clear()
+				_label_draw_items.clear()
 			_labels_dirty = true
-		_sync_2d_labels_to_maquette(want_labels)
-		# 隐藏期直接跳过脏签名计算（此前每帧白算一次 HUD 遮挡矩形 + 20 字段签名）
 		if want_labels:
-			var lsig: String = _compute_labels_dirty_sig()
-			if _labels_dirty or lsig != _last_labels_sig:
-				_last_labels_sig = lsig
-				_labels_dirty = false
-				_map_labels_overlay.queue_redraw()
+			_sync_label_layout()
 	if _fl_active_count > 0:
 		for fi in range(FLOATER_POOL_CAP):
 			if _fl_active[fi] == 0:
@@ -1685,83 +1769,127 @@ func _update_touch_rotation(cur_ang: float, is_pinching: bool) -> void:
 		_maquette.orbit_by(-dang * TOUCH_ROT_GAIN, 0.0)
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch:
-		var st: InputEventScreenTouch = event
-		if st.canceled:
-			_touch_points.clear()
-			_multi_touch_active = false
-			_dragging = false
-			_pinch_prev_dist = 0.0
-			_pinch_prev_angle = 0.0
-			_rot_accum = 0.0
-			_rot_dir = 0.0
-			_rot_streak = 0
-			_rot_armed = false
-			return
-		if st.pressed:
-			_touch_points[st.index] = st.position
-			if _touch_points.size() >= 2:
-				_multi_touch_active = true
-				_dragging = false
-				if _hover_tip != null:
-					_hover_tip.visible = false
-				var ks: Array = _touch_points.keys()
-				var p0: Vector2 = _touch_points[ks[0]]
-				var p1: Vector2 = _touch_points[ks[1]]
-				_pinch_prev_dist = p0.distance_to(p1)
-				_pinch_prev_mid = (p0 + p1) * 0.5
-				_pinch_prev_angle = (p1 - p0).angle()
-				# 新的一组双指手势：旋转判定状态全部归零
-				_rot_accum = 0.0
-				_rot_dir = 0.0
-				_rot_streak = 0
-				_rot_armed = false
-				accept_event()
-		else:
-			_touch_points.erase(st.index)
-			if _touch_points.size() < 2:
-				_pinch_prev_dist = 0.0
-				_pinch_prev_angle = 0.0
-			if _multi_touch_active:
-				if _touch_points.is_empty():
-					_multi_touch_active = false
-				accept_event()
+func _activate_map_target(pos: Vector2) -> void:
+	var hit_id := _pick_3d_landmark(pos)
+	if hit_id == -1:
 		return
-	elif event is InputEventScreenDrag:
-		var sd: InputEventScreenDrag = event
-		_touch_points[sd.index] = sd.position
-		if _touch_points.size() >= 2:
-			_multi_touch_active = true
-			_dragging = false
-			var ks2: Array = _touch_points.keys()
-			var q0: Vector2 = _touch_points[ks2[0]]
-			var q1: Vector2 = _touch_points[ks2[1]]
-			var dist: float = q0.distance_to(q1)
-			var mid: Vector2 = (q0 + q1) * 0.5
-			var cur_ang: float = (q1 - q0).angle()
-			if _maquette != null:
-				var prev_d: float = _pinch_prev_dist
-				# 指距变化超过 1.2% 视为「正在捏合」：此时镜头旋转门槛放大、平移漂移衰减
-				var is_pinching: bool = absf(dist / maxf(prev_d, 1.0) - 1.0) > 0.012
-				if prev_d > 8.0 and dist > 8.0:
-					_maquette.zoom_by(clampf(prev_d / dist, 0.80, 1.25))
-				if prev_d > 24.0 and dist > 24.0:
-					_update_touch_rotation(cur_ang, is_pinching)
-				var dmid: Vector2 = mid - _pinch_prev_mid
-				if dmid.length_squared() > 0.01:
-					# 捏合时双指中点会自然漂移，全额计入平移会让画面乱跳，按比例衰减
-					var pan_w: float = TOUCH_PAN_PINCH_DAMP if is_pinching else 1.0
-					_maquette.pan_by(dmid.x * pan_w, dmid.y * pan_w)
-			_pinch_prev_dist = dist
-			_pinch_prev_mid = mid
-			_pinch_prev_angle = cur_ang
-			if _hover_tip != null:
-				_hover_tip.visible = false
+	if _hover_tip != null:
+		_hover_tip.visible = false
+	if hit_id == -100:
+		ad_banner_clicked.emit()
+	elif hit_id >= 0:
+		_selected_landmark_id = hit_id
+		if _maquette != null:
+			_maquette.set_selected_landmark(hit_id)
+		_mark_labels_dirty()
+		landmark_clicked.emit(hit_id)
+
+
+# 同一帧可能收到多组两指事件。按完整的一对坐标计算，避免先动一指造成瞬时缩放。
+func _flush_touch_motion() -> void:
+	if not _touch_pending:
+		return
+	_touch_pending = false
+	if _maquette == null:
+		return
+	if _single_touch_id >= 0:
+		var pos: Vector2 = _touch_points[_single_touch_id]
+		if pos != _pan_previous:
+			_maquette.move_touch_camera(_local_to_subvp_pos(_pan_previous), _local_to_subvp_pos(pos), 1.0)
+			_pan_previous = pos
 			_mark_labels_dirty()
-			accept_event()
 		return
-	if _multi_touch_active:
+	var a: Vector2 = _touch_points[_pinch_a]
+	var b: Vector2 = _touch_points[_pinch_b]
+	var dist := a.distance_to(b)
+	var mid := (a + b) * 0.5
+	var angle := (b - a).angle()
+	# 两指靠拢或交叉时保留平移，重新建立缩放和旋转基准。
+	var stable := minf(_pinch_prev_dist, dist) > 24.0 and absf(wrapf(angle - _pinch_prev_angle, -PI, PI)) < PI * 0.5
+	var factor := 1.0
+	if stable:
+		if absf(dist - _pinch_prev_dist) >= 0.55:
+			factor = clampf(_pinch_prev_dist / dist, 0.5, 2.0)
+			_pinch_prev_dist = dist
+	else:
+		_pinch_prev_dist = dist
+		_reset_touch_rotation()
+	if mid != _pinch_prev_mid or factor != 1.0:
+		_maquette.move_touch_camera(_local_to_subvp_pos(_pinch_prev_mid), _local_to_subvp_pos(mid), factor)
+		_mark_labels_dirty()
+	if stable:
+		_update_touch_rotation(angle, absf(factor - 1.0) > 0.012)
+	_pinch_prev_mid = mid
+	_pinch_prev_angle = angle
+
+
+func _handle_touch(st: InputEventScreenTouch) -> void:
+	if st.canceled:
+		if _touch_points.has(st.index):
+			_reset_touch_state()
+		return
+	if st.pressed:
+		if _touch_points.size() >= 2 or _touch_points.has(st.index):
+			return
+		_flush_touch_motion()
+		_dragging = false
+		_touch_points[st.index] = st.position
+		if _touch_points.size() == 1:
+			_single_touch_id = st.index
+			_touch_origin = st.position
+			_pan_previous = st.position
+			_touch_moved = false
+		else:
+			_pinch_a = _single_touch_id
+			_pinch_b = st.index
+			_single_touch_id = -1
+			_multi_touch_active = true
+			var a: Vector2 = _touch_points[_pinch_a]
+			_pinch_prev_dist = a.distance_to(st.position)
+			_pinch_prev_mid = (a + st.position) * 0.5
+			_pinch_prev_angle = (st.position - a).angle()
+			_reset_touch_rotation()
+		if _hover_tip != null:
+			_hover_tip.visible = false
+		return
+	if not _touch_points.has(st.index):
+		return
+	# 抬指时先提交上一帧以来的移动，换指不跳回旧坐标。
+	_flush_touch_motion()
+	var is_tap := st.index == _single_touch_id and not _touch_moved and _touch_origin.distance_to(st.position) <= TOUCH_SLOP
+	_touch_points.erase(st.index)
+	if _touch_points.is_empty():
+		_reset_touch_state()
+	else:
+		_multi_touch_active = false
+		_single_touch_id = _pinch_b if st.index == _pinch_a else _pinch_a
+		_pan_previous = _touch_points[_single_touch_id]
+		_touch_moved = true
+	if is_tap:
+		_activate_map_target(st.position)
+
+
+func _gui_input(event: InputEvent) -> void:
+	# 地图独立处理原生触摸。普通按钮仍由 Godot 的触摸转鼠标机制处理。
+	if event.device == -1 and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return
+	if event is InputEventScreenTouch:
+		accept_event()
+		_handle_touch(event)
+		return
+	if event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		if not _touch_points.has(sd.index):
+			return
+		accept_event()
+		_touch_points[sd.index] = sd.position
+		if sd.index == _single_touch_id and not _touch_moved:
+			if sd.position.distance_squared_to(_touch_origin) <= TOUCH_SLOP * TOUCH_SLOP:
+				return
+			_touch_moved = true
+		_touch_pending = true
+		return
+	if not _touch_points.is_empty():
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
@@ -1788,25 +1916,15 @@ func _gui_input(event: InputEvent) -> void:
 				var was_click: bool = not _drag_moved and mb.button_index == MOUSE_BUTTON_LEFT
 				_dragging = false
 				if was_click:
-					var hit_id: int = _pick_3d_landmark(mb.position)
-					if hit_id == -100:
-						if _hover_tip != null:
-							_hover_tip.visible = false
-						ad_banner_clicked.emit()
-					elif hit_id >= 0:
-						_selected_landmark_id = hit_id
-						if _hover_tip != null:
-							_hover_tip.visible = false
-						if _maquette != null:
-							_maquette.set_selected_landmark(hit_id)
-						_mark_labels_dirty()
-						landmark_clicked.emit(hit_id)
+					_activate_map_target(mb.position)
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
 		if _dragging:
 			var dv: Vector2 = mm.position - _last_mouse
-			var drag_thresh: float = 12.0 if (mm.device == -1 or OS.has_feature("mobile")) else 5.0
-			if mm.position.distance_to(_drag_start_pos) > drag_thresh:
+			var drag_thresh: float = 5.0
+			if not _drag_moved:
+				if mm.position.distance_to(_drag_start_pos) <= drag_thresh:
+					return
 				_drag_moved = true
 			if _maquette != null:
 				if _drag_button == MOUSE_BUTTON_LEFT:
@@ -1817,7 +1935,7 @@ func _gui_input(event: InputEvent) -> void:
 			if _hover_tip != null:
 				_hover_tip.visible = false
 			_mark_labels_dirty()
-		elif mm.device != -1 and not OS.has_feature("mobile"):
+		elif not _mobile_rendering:
 			var prev: int = _hovered_landmark_id
 			var raw_hit: int = _pick_3d_landmark(mm.position)
 			var is_ad_hit: bool = (raw_hit == -100)
@@ -1845,9 +1963,17 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 	var rv: Dictionary = RivalAiSim.get_rival_site(state, lid)
 	var fl: int = int(lm.get("floors", 12))
 	var rent_v: int = EstateSim.current_rent(lm, state.year)
-	var buy_v: int = EstateSim.effective_buy_price(lm, state.year, state.month)
+	var buy_v := EstateSim.property_quote(state, lm, site)
 	_hover_tip_title.text = String(lm.get("name", ""))
-	if not site.is_empty():
+	if not EstateSim.is_landmark_open(lm, state.year):
+		var oy_tip: int = int(lm.get("open_year", 1992))
+		var r_tip_lock: PackedStringArray = PackedStringArray()
+		for rk_tl in EstateSim.allowed_roles_for_landmark(lm):
+			r_tip_lock.append(String(EstateSim.ROLE_LABELS.get(String(rk_tl), String(rk_tl))))
+		_hover_tip_badge_lbl.text = "%d年开放" % oy_tip
+		_hover_tip_meta.text = "规划：%s · 可建：%s" % [String(lm.get("zone_label", "储备地块")), "/".join(r_tip_lock)]
+		_hover_tip_sub.text = "随年代渐进开发，预计 %d 年正式%s" % [oy_tip, "挂牌拍卖" if bool(lm.get("is_vacant_plot", false)) else "落成招商"]
+	elif not site.is_empty():
 		var mode_s: String = String(site.get("mode", ""))
 		if mode_s == "constructing":
 			var tot_b: int = maxi(1, int(site.get("build_months_total", 9)))
@@ -1884,12 +2010,23 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 			else:
 				_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或对外招租" % state.company_name if mode_s == "owned" else "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
 	elif not rv.is_empty():
-		_hover_tip_badge_lbl.text = "同楼可租"
+		var rv_id_ht: int = int(rv.get("rival_id", -1))
+		var is_nem_ht: bool = RivalAiSim.is_nemesis(state, rv_id_ht)
+		var nem_arch_ht: String = ""
+		if is_nem_ht:
+			for rv_h in state.rivals:
+				if int((rv_h as Dictionary).get("id", -1)) == rv_id_ht:
+					nem_arch_ht = String(RivalAiSim.nemesis_archetype(rv_h as Dictionary).get("label", "宿敌"))
+					break
+		_hover_tip_badge_lbl.text = "★ 宿敌据点" if is_nem_ht else "同楼可租"
 		_hover_tip_meta.text = "%dF · 余层月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]
-		_hover_tip_sub.text = "【%s】驻扎中 · 点击租入余层或买断清场" % String(rv.get("rival_name", "友商"))
+		_hover_tip_sub.text = ("核心宿敌【%s · %s】驻扎中 · 点击租入余层或买断清场" % [String(rv.get("rival_name", "宿敌")), nem_arch_ht]) if is_nem_ht else ("【%s】驻扎中 · 点击租入余层或买断清场" % String(rv.get("rival_name", "友商")))
 	elif bool(lm.get("is_vacant_plot", false)):
+		var r_tip_v: PackedStringArray = PackedStringArray()
+		for rk_tv in EstateSim.allowed_roles_for_landmark(lm):
+			r_tip_v.append(String(EstateSim.ROLE_LABELS.get(String(rk_tv), String(rk_tv))))
 		_hover_tip_badge_lbl.text = "待拍空地"
-		_hover_tip_meta.text = "拍地底价 %s · 可自建总部/卖场/工厂" % ThemeFactory.fmt_compact_money(buy_v)
+		_hover_tip_meta.text = "拍地报价 %s · 可建：%s" % [ThemeFactory.fmt_compact_money(buy_v), "/".join(r_tip_v)]
 		_hover_tip_sub.text = "%s · 点击进入土地竞拍与建楼规划" % String(lm.get("zone_label", "储备地块"))
 	else:
 		_hover_tip_badge_lbl.text = "开放招商"

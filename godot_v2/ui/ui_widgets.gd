@@ -151,17 +151,18 @@ static func pulse_highlight(b: Button) -> void:
 		var cur_sb: StyleBox = b.get_theme_stylebox(st_name)
 		if cur_sb is StyleBoxFlat:
 			var hl_sb: StyleBoxFlat = (cur_sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-			hl_sb.border_width_left = maxi(4, hl_sb.border_width_left)
-			hl_sb.border_width_top = maxi(4, hl_sb.border_width_top)
-			hl_sb.border_width_right = maxi(4, hl_sb.border_width_right)
-			hl_sb.border_width_bottom = maxi(4, hl_sb.border_width_bottom)
+			hl_sb.border_blend = false
+			hl_sb.border_width_left = maxi(3, hl_sb.border_width_left)
+			hl_sb.border_width_top = maxi(3, hl_sb.border_width_top)
+			hl_sb.border_width_right = maxi(3, hl_sb.border_width_right)
+			hl_sb.border_width_bottom = maxi(3, hl_sb.border_width_bottom)
 			hl_sb.corner_radius_top_left = maxi(7, hl_sb.corner_radius_top_left)
 			hl_sb.corner_radius_top_right = maxi(7, hl_sb.corner_radius_top_right)
 			hl_sb.corner_radius_bottom_left = maxi(7, hl_sb.corner_radius_bottom_left)
 			hl_sb.corner_radius_bottom_right = maxi(7, hl_sb.corner_radius_bottom_right)
-			hl_sb.border_color = ThemeFactory.COL_GOLD
-			hl_sb.shadow_size = 5
-			hl_sb.shadow_color = Color(ThemeFactory.COL_GOLD, 0.55)
+			hl_sb.border_color = ThemeFactory.COL_BRAND_GOLD_HI
+			hl_sb.shadow_size = 6
+			hl_sb.shadow_color = Color(ThemeFactory.COL_GOLD, 0.65)
 			hl_sb.shadow_offset = Vector2.ZERO
 			b.add_theme_stylebox_override(st_name, hl_sb)
 	# 锚点等一次布局后再定（控件入树前 size 为 0，此时定锚点会停在左上角）
@@ -172,6 +173,78 @@ static func pulse_highlight(b: Button) -> void:
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(b, "scale", Vector2(1.03, 1.03), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+static func make_guide_goal_strip(cfg: Dictionary, on_action: Callable = Callable()) -> Control:
+	# 面板顶部引导细条：支持「进行中目标（琥珀）」与「刚在本面板达成 → 一键前往下一步（翠绿）」双态
+	var is_handoff: bool = bool(cfg.get("is_handoff", false))
+	var is_narrow: bool = bool(cfg.get("is_narrow", false))
+	var label_txt: String = String(cfg.get("label", ""))
+	var why_txt: String = String(cfg.get("why", ""))
+	var hint_txt: String = String(cfg.get("hint", ""))
+	var step_idx: int = int(cfg.get("step_idx", 0))
+	var step_total: int = maxi(1, int(cfg.get("step_total", 4)))
+	var btn_txt: String = String(cfg.get("action_label", ""))
+
+	var box: PanelContainer = PanelContainer.new()
+	box.set_meta("guide_goal_strip", true)
+	var bg_c: Color = ThemeFactory.COL_GREEN_SOFT if is_handoff else ThemeFactory.COL_AMBER_SOFT
+	var bd_c: Color = ThemeFactory.COL_PRIMARY if is_handoff else ThemeFactory.COL_GOLD
+	var sb: StyleBoxFlat = ThemeFactory.make_box(bg_c, bd_c, 9, 1, 12, 6)
+	sb.border_width_left = 3
+	box.add_theme_stylebox_override("panel", sb)
+
+	var vb_s: VBoxContainer = VBoxContainer.new()
+	vb_s.add_theme_constant_override("separation", 3)
+	box.add_child(vb_s)
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	vb_s.add_child(hb)
+
+	var badge_txt: String = (
+		("✓ %d/%d 达成" % [step_total, step_total]) if (is_handoff and step_idx == 0) else (
+			"✓ 本步达成" if is_handoff else (("当前目标 %d/%d" % [step_idx, step_total]) if step_idx > 0 else "当前目标")
+		)
+	)
+	var badge_bg: Color = ThemeFactory.COL_GREEN_DARK if is_handoff else ThemeFactory.COL_AMBER_HOVER
+	hb.add_child(UiWidgets.make_badge(badge_txt, badge_bg, Color.WHITE))
+
+	var lbl: Label = make_label(label_txt, 12, ThemeFactory.COL_GREEN_DARK if is_handoff else ThemeFactory.COL_TEXT, true)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(lbl)
+
+	if is_handoff and not btn_txt.is_empty() and on_action.is_valid():
+		var act_b: Button = Button.new()
+		act_b.text = btn_txt
+		act_b.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
+		act_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ThemeFactory.style_role_button(act_b, "positive", 6)
+		attach_button_juice(act_b)
+		act_b.pressed.connect(on_action)
+		if is_narrow:
+			act_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_s.add_child(act_b)
+		else:
+			hb.add_child(act_b)
+	elif not is_handoff and not hint_txt.is_empty():
+		var hint_l: Label = make_label("▸ " + hint_txt, 11, ThemeFactory.COL_AMBER_HOVER, true)
+		hint_l.tooltip_text = hint_txt
+		if is_narrow:
+			hint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_s.add_child(hint_l)
+		else:
+			hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			hb.add_child(hint_l)
+
+	if not is_handoff and not why_txt.is_empty():
+		var why_l: Label = make_label("为何做：" + why_txt, 11, ThemeFactory.COL_TEXT_SUB)
+		why_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		why_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb_s.add_child(why_l)
+	return box
 
 
 static func apply_affordability(btn: Button, cash: int, cost: int, extra_disabled: bool = false) -> bool:
@@ -205,6 +278,38 @@ static func strip_button_focus(container: Node) -> void:
 			(node as Button).focus_mode = Control.FOCUS_NONE
 
 
+# 内层列表有溢出时独占拖动，避免外层跟着滑动。展开后能完整放下时交还外层。
+static func _sync_scroll_owner(scroll: ScrollContainer) -> void:
+	var bar := scroll.get_v_scroll_bar()
+	scroll.mouse_filter = Control.MOUSE_FILTER_STOP if bar.max_value > bar.page else Control.MOUSE_FILTER_PASS
+
+
+# 让从普通按钮、图标或卡片起始的拖动传给 ScrollContainer，由引擎取消点击。
+# 自定义手势、滑杆、输入框等各自处理输入。只对弹窗正文使用，遮罩仍隔开地图。
+static func allow_touch_scroll(parent: Node) -> void:
+	for child in parent.get_children():
+		if not child is Control:
+			continue
+		# 内层列表自行接收滑动。即使有恢复滚动位置的监听器，也要处理它的内容。
+		if child is ScrollContainer:
+			if child.mouse_filter == Control.MOUSE_FILTER_PASS and child.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+				var sync := _sync_scroll_owner.bind(child)
+				var bar: VScrollBar = child.get_v_scroll_bar()
+				if not bar.changed.is_connected(sync):
+					bar.changed.connect(sync)
+				_sync_scroll_owner(child)
+			allow_touch_scroll(child)
+			continue
+		if child.mouse_filter == Control.MOUSE_FILTER_STOP:
+			if not child.gui_input.get_connections().is_empty():
+				continue
+			if child.get_class() not in ["Button", "PanelContainer", "Panel", "TextureRect", "ColorRect"] and not child.has_meta(&"_crisp_popup_bound"):
+				continue
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+		if not child is BaseButton and child.get_child_count() > 0:
+			allow_touch_scroll(child)
+
+
 # 紧凑控件豁免标记：调用方给「确实不能放大」的按钮或其祖先容器打这个 meta，
 # enforce_touch_targets 就会跳过它们（理由必须写在该控件旁的注释里）。
 const NO_TOUCH_ENLARGE_META: String = "ui_no_touch_enlarge"
@@ -222,13 +327,13 @@ static func _is_touch_exempt(node: Node, root: Node) -> bool:
 
 
 # 触控热区全局兜底：把 custom_minimum_size 低于 min_px 的按钮抬到 min_px，返回被抬过的按钮数量。
-# 背景：多数按钮已由 ThemeFactory.eff_btn_height / 各 style_* 抬到 42px，
+# 背景：多数按钮已由 ThemeFactory.eff_btn_height / 各 style_* 抬到 44px，
 # 但仍有大量硬编码小尺寸绕过（开场步骤胶囊 88×28、分页箭头 28×…、写死 custom_minimum_size 的行内按钮）。
 # 跳过规则（逐条说明理由）：
 #  1) 非 Button 控件（LineEdit / HSlider / ProgressBar / TextureRect …）——本函数只扫 Button 子树，天然不碰；
 #  2) CheckBox / OptionButton 等 Button 子类照常处理——它们同样是触屏点击目标；
 #  3) 带 NO_TOUCH_ENLARGE_META 的按钮或祖先容器——调用方显式声明「这是紧凑控件，
-#     放大后会撑破固定高度的布局预算」（如引导卡 102px 槽位、固定 32px 高的地图筛选条）。
+#     由各自的响应式布局设置尺寸」（如引导卡、地图筛选条）。
 # 宽度说明：custom_minimum_size.x == 0 表示「宽度由容器填充决定」，不参与热区下限，
 #     否则会把双列网格 / 窄屏单列的可用宽度挤掉；只有写死了窄宽度（>0 且 < min_px）的按钮才加宽。
 static func _collect_ui_buttons(node: Node, out: Array[Button]) -> void:
@@ -258,9 +363,19 @@ static func enforce_touch_targets(root: Node, min_px: float = 44.0) -> int:
 		var new_h: float = cur.y if cur.y >= min_px else min_px
 		if new_w == cur.x and new_h == cur.y:
 			continue
+		btn.set_meta(&"_pre_touch_minimum", cur)
 		btn.custom_minimum_size = Vector2(new_w, new_h)
 		touched += 1
 	return touched
+
+
+static func restore_touch_targets(root: Node) -> void:
+	var buttons: Array[Button] = []
+	_collect_ui_buttons(root, buttons)
+	for btn in buttons:
+		if btn.has_meta(&"_pre_touch_minimum"):
+			btn.custom_minimum_size = btn.get_meta(&"_pre_touch_minimum")
+			btn.remove_meta(&"_pre_touch_minimum")
 
 
 # 弹窗可用宽度：触屏字号 +2px 后卡片内容变宽，双列网格每列需要更多可用宽度，
@@ -403,7 +518,8 @@ static func cancel_slide_in(slide_host: Control) -> void:
 		if prev_ytw is Tween and (prev_ytw as Tween).is_valid():
 			(prev_ytw as Tween).kill()
 		slide_host.remove_meta("_open_y_tw")
-		slide_host.position.y = 0.0
+		slide_host.position.y = float(slide_host.get_meta("_open_base_y", slide_host.position.y))
+		slide_host.remove_meta("_open_base_y")
 
 
 static func animate_fade_in(ctrl: Control, slide_host: Control = null) -> void:
@@ -415,16 +531,21 @@ static func animate_fade_in(ctrl: Control, slide_host: Control = null) -> void:
 	ctrl.modulate.a = 0.0
 	var ref_sz: Vector2 = ctrl.custom_minimum_size if (ctrl.custom_minimum_size.x >= 100.0 and ctrl.custom_minimum_size.y >= 100.0) else ctrl.size
 	ctrl.pivot_offset = ref_sz * 0.5
-	ctrl.scale = Vector2(GameFeelConfig.MODAL_START_SCALE, GameFeelConfig.MODAL_START_SCALE)
+	# 触控弹窗只淡入。首帧即可点击，按钮不会在按下与松开之间移动。
+	var keep_position := slide_host != null and ThemeFactory.touch_mode_active
+	ctrl.scale = Vector2.ONE if keep_position else Vector2.ONE * GameFeelConfig.MODAL_START_SCALE
 	var tw: Tween = ctrl.create_tween().set_parallel(true)
 	ctrl.set_meta("_fade_tw", tw)
 	tw.tween_property(ctrl, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
-	if slide_host != null and is_instance_valid(slide_host) and DisplayServer.get_name() != "headless":
-		slide_host.position.y = 12.0
+	if not keep_position:
+		tw.tween_property(ctrl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	if not keep_position and is_instance_valid(slide_host) and DisplayServer.get_name() != "headless":
+		var base_y := slide_host.position.y
+		slide_host.set_meta("_open_base_y", base_y)
+		slide_host.position.y = base_y + 12.0
 		var ytw: Tween = slide_host.create_tween()
 		slide_host.set_meta("_open_y_tw", ytw)
-		ytw.tween_property(slide_host, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		ytw.tween_property(slide_host, "position:y", base_y, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 # 12 个月收支与净变动可视化柱状+折线图表（完整支持正负零基线）
@@ -453,8 +574,8 @@ class CashflowChart extends Control:
 		var slice: Array = history.slice(maxi(0, history.size() - 12))
 		var pad_l: float = 72.0
 		var pad_r: float = 24.0
-		var pad_t: float = 32.0
-		var pad_b: float = 36.0
+		var pad_t: float = 30.0
+		var pad_b: float = 24.0
 		var plot_w: float = maxf(120.0, size.x - pad_l - pad_r)
 		var plot_h: float = maxf(64.0, size.y - pad_t - pad_b)
 
@@ -486,12 +607,12 @@ class CashflowChart extends Control:
 			var gy: float = pad_t + plot_h * (1.0 - frac)
 			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), ThemeFactory.COL_BORDER_LIGHT, 1.0)
 			if not (min_v < 0.0 and absf(gy - zero_y) < 15.0):
-				draw_string(font, Vector2(6, gy + 4), ThemeFactory.fmt_compact_money(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+				draw_string(font, Vector2(6, gy + 4), ThemeFactory.fmt_compact_money(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT_SUB)
 
 		# 醒目 ¥0 零基线（特别是存在负净变动时）
 		if min_v < 0.0:
 			draw_dashed_line(Vector2(pad_l, zero_y), Vector2(pad_l + plot_w, zero_y), ThemeFactory.COL_BORDER, 1.4, 5.0)
-			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT_SUB)
 
 		# 顶部图例
 		draw_rect(Rect2(pad_l, 8, 10, 10), ThemeFactory.COL_GREEN, true)
@@ -532,8 +653,8 @@ class CashflowChart extends Control:
 				var yp_c: PackedStringArray = raw_d.split("年", false, 1)
 				if yp_c.size() == 2:
 					dstr = "%s.%s" % [yp_c[0].right(2), yp_c[1].replace("月", "")]
-			var dw_c: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			draw_string(font, Vector2(cx - dw_c * 0.5, size.y - 8.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+			var dw_c: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			draw_string(font, Vector2(cx - dw_c * 0.5, size.y - 7.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 
 		if line_pts.size() >= 2:
 			# 逐段凸多边形面积填充（跨零自动拆分，彻底杜绝自交多边形三角剖分报错）
@@ -573,7 +694,7 @@ class CashflowChart extends Control:
 					var rw_s: float = font.get_string_size(rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 					var lbl_x: float = cx_l - bar_w * 0.5 - 3.0 - rw_s * 0.5
 					var near_dot: bool = absf((lbl_x + rw_s * 0.5) - cx_l) < rw_s * 0.70 and absf(rev_yl - net_yl) < 16.0
-					var lbl_y: float = maxf(23.0, (minf(rev_yl, net_yl) - 8.0) if near_dot else (rev_yl - 5.0))
+					var lbl_y: float = maxf(26.0, (minf(rev_yl, net_yl) - 9.0) if near_dot else (rev_yl - 7.0))
 					draw_string(font, Vector2(lbl_x, lbl_y), rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
 				if n <= 3:
 					var net_i: int = int(rec_l.get("month_cash_delta", rec_l.get("net_delta", 0)))
@@ -594,40 +715,49 @@ class RelationSpectrumBar extends Control:
 	func _init(rel_v: int = 0) -> void:
 		relation = clampi(rel_v, -60, 60)
 		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 4, 0, 0, 0)
-		custom_minimum_size = Vector2(0, 28)
+		custom_minimum_size = Vector2(0, 38)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func _draw() -> void:
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var bw: float = maxf(120.0, size.x)
-		var by: float = 7.0
+		var by: float = 16.0
 		var bh: float = 7.0
-		# 三段色带：敌对红 / 中立暖灰 / 盟友翠绿
+		# 柔和区间底色（低饱和不抢占真实关系进度条）
 		draw_style_box(_bg_box, Rect2(0, by, bw, bh))
-		draw_rect(Rect2(0, by, bw * 0.42, bh), Color(0.86, 0.15, 0.15, 0.28), true)
-		draw_rect(Rect2(bw * 0.58, by, bw * 0.42, bh), Color(0.06, 0.72, 0.50, 0.28), true)
-		# 中立 0 刻度与盟友 +40 门槛线
+		draw_rect(Rect2(0, by, bw * 0.45, bh), Color(0.86, 0.15, 0.15, 0.14), true)
+		draw_rect(Rect2(bw * 0.55, by, bw * 0.45, bh), Color(0.06, 0.72, 0.50, 0.14), true)
+		# 中立 0、专利 +10、联促 +20 与盟友 +40 精准门槛刻度
 		var x_zero: float = bw * 0.5
+		var x_pat: float = bw * (70.0 / 120.0)
+		var x_pro: float = bw * (80.0 / 120.0)
 		var x_ally: float = bw * (100.0 / 120.0)
-		draw_line(Vector2(x_zero, by - 3), Vector2(x_zero, by + bh + 3), Color("#64748B"), 1.5)
+		draw_line(Vector2(x_zero, by - 3), Vector2(x_zero, by + bh + 3), ThemeFactory.COL_MUTED, 1.5)
+		draw_line(Vector2(x_pat, by - 3), Vector2(x_pat, by + bh + 2), ThemeFactory.COL_PURPLE, 1.4)
+		draw_line(Vector2(x_pro, by - 3), Vector2(x_pro, by + bh + 2), ThemeFactory.COL_PRIMARY, 1.4)
 		draw_line(Vector2(x_ally, by - 3), Vector2(x_ally, by + bh + 3), ThemeFactory.COL_GOLD, 1.8)
-		# 当前关系指示点
+		# 上排单独标注 +10专利 · +20联促，彻底避免与下排「中立 / 盟友」碰撞重叠
+		var mid_txt: String = "+10专利 · +20联促"
+		var mwp: float = cjk_f.get_string_size(mid_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var px_lbl: float = clampf((x_pat + x_pro) * 0.5 - mwp * 0.5, x_zero + 4.0, maxf(x_zero + 4.0, bw - mwp))
+		draw_string(cjk_f, Vector2(px_lbl, 10), mid_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT_SUB)
+		# 当前关系进度条与指示点（0 时仅画居中圆点，不产生偏移色带）
 		var frac: float = clampf(float(relation + 60) / 120.0, 0.03, 0.97)
 		var mx: float = bw * frac
-		var mcol: Color = ThemeFactory.COL_GREEN_DARK if relation >= 15 else (ThemeFactory.COL_RED_DARK if relation <= -10 else ThemeFactory.COL_PRIMARY)
-		if relation >= 0:
+		var mcol: Color = ThemeFactory.COL_GREEN_DARK if relation >= 10 else (ThemeFactory.COL_RED_DARK if relation <= -10 else ThemeFactory.COL_MUTED)
+		if relation > 0:
 			draw_rect(Rect2(x_zero, by, mx - x_zero, bh), mcol, true)
-		else:
+		elif relation < 0:
 			draw_rect(Rect2(mx, by, x_zero - mx, bh), mcol, true)
-		draw_circle(Vector2(mx, by + bh * 0.5), 5.5, mcol)
-		draw_circle(Vector2(mx, by + bh * 0.5), 2.2, Color.WHITE)
-		# 底部刻度文案
-		draw_string(cjk_f, Vector2(0, 26), "敌对 (−60)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_RED_DARK)
+		draw_circle(Vector2(mx, by + bh * 0.5), 5.0, mcol)
+		draw_circle(Vector2(mx, by + bh * 0.5), 2.0, Color.WHITE)
+		# 下排保留三处主锚点刻度：左敌对 / 中零点 / 右盟友
+		draw_string(cjk_f, Vector2(0, 35), "敌对 (−60)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_RED_DARK)
 		var mw0: float = cjk_f.get_string_size("中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(cjk_f, Vector2(x_zero - mw0 * 0.5, 26), "中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
-		var mwa: float = bold_f.get_string_size("战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(bw - mwa, 26), "战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
+		draw_string(cjk_f, Vector2(x_zero - mw0 * 0.5, 35), "中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+		var mwa: float = bold_f.get_string_size("盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(bold_f, Vector2(maxf(x_zero + mw0 * 0.5 + 10.0, bw - mwa), 35), "盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_DARK)
 
 
 static func make_scroll_fade_overlay(canvas_col: Color, fade_h: float = 24.0) -> TextureRect:
@@ -675,6 +805,7 @@ static func attach_hud_badge_dot(btn: Button, dot_col: Color = Color("#EF4444"))
 
 # 带金色里程碑刻度线的专业进度条（用于员工 80 默契晋升创业合伙人等门槛展示）
 class MilestoneBar extends Control:
+	var _show_max: bool
 	var label_text: String = ""
 	var val: int = 0
 	var max_val: int = 100
@@ -684,7 +815,8 @@ class MilestoneBar extends Control:
 	var _track_sb: StyleBoxFlat = null
 	var _fill_sb: StyleBoxFlat = null
 
-	func _init(p_label: String, p_val: int, p_max: int, p_ms: int, p_tag: String, p_col: Color) -> void:
+	func _init(p_label: String, p_val: int, p_max: int, p_ms: int, p_tag: String, p_col: Color, show_max := false) -> void:
+		_show_max = show_max
 		label_text = p_label
 		val = clampi(p_val, 0, p_max)
 		max_val = maxi(1, p_max)
@@ -693,17 +825,17 @@ class MilestoneBar extends Control:
 		bar_col = p_col
 		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 5, 0, 0, 0)
 		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
-		custom_minimum_size = Vector2(0, 28)
+		custom_minimum_size = Vector2(0, 30 if _show_max else 28)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func _draw() -> void:
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var lw: float = 72.0
-		var rw: float = 44.0
+		var rw: float = 52.0 if _show_max else 44.0
 		var bx: float = lw
 		var bw: float = maxf(60.0, size.x - lw - rw)
-		var by: float = 16.5
+		var by: float = 17.5 if _show_max else 16.5
 		var bh: float = 9.0
 		draw_string(cjk_f, Vector2(0, by + 8), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
 		draw_style_box(_track_sb, Rect2(bx, by, bw, bh))
@@ -718,8 +850,10 @@ class MilestoneBar extends Control:
 		draw_circle(Vector2(mx, by - 3.0), 2.2, mcol)
 		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var tx: float = clampf(mx - tw * 0.5, bx, bx + bw - tw)
-		draw_string(bold_f, Vector2(tx, 9.5), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mcol)
-		var vs: String = "%d/%d" % [val, milestone_val] if not reached else ("%d!" % val if is_warn else "%d★" % val)
+		draw_string(bold_f, Vector2(tx, by - 7.0), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mcol)
+		var vs := "%d/%d" % [val, max_val if _show_max else milestone_val]
+		if reached and not _show_max:
+			vs = ("%d!" if is_warn else "%d★") % val
 		var vw: float = bold_f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
 
@@ -727,17 +861,21 @@ class MilestoneBar extends Control:
 # 生产工厂月产能实时监控条（带内嵌文字与 OEM 悬停产能预演色段）
 class FactoryCapacityBar extends Control:
 	var used_units: int = 0
+	var reserved_units: int = 0
 	var total_units: int = 480
 	var preview_units: int = 0
 	var _track_sb: StyleBoxFlat = null
 	var _used_sb: StyleBoxFlat = null
+	var _res_sb: StyleBoxFlat = null
 	var _prev_sb: StyleBoxFlat = null
 
-	func _init(p_used: int, p_total: int) -> void:
+	func _init(p_used: int, p_total: int, p_reserved: int = 0) -> void:
 		used_units = maxi(0, p_used)
+		reserved_units = maxi(0, p_reserved)
 		total_units = maxi(1, p_total)
 		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 8, 1, 0, 0)
 		_used_sb = ThemeFactory.make_box(ThemeFactory.COL_AGENCY, Color(0, 0, 0, 0), 7, 0, 0, 0)
+		_res_sb = ThemeFactory.make_box(ThemeFactory.COL_ODM_ACCENT, Color(0, 0, 0, 0), 7, 0, 0, 0)
 		_prev_sb = ThemeFactory.make_box(Color(0.961, 0.620, 0.043, 0.45), ThemeFactory.COL_GOLD, 7, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 26)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -750,31 +888,39 @@ class FactoryCapacityBar extends Control:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var rect: Rect2 = Rect2(Vector2.ZERO, size)
 		draw_style_box(_track_sb, rect)
-		# 4 段 25% 工业刻度线（仅在已有排产或预演占位时显示于底缘，空产线保持纯净无杂线）
-		if used_units > 0 or preview_units > 0:
+		var occupied: int = mini(total_units, used_units + reserved_units)
+		# 4 段 25% 工业刻度线（仅在已有排产、ODM 预留或预演占位时显示于底缘）
+		if occupied > 0 or preview_units > 0:
 			for qi in range(1, 4):
 				var qx: float = size.x * (float(qi) * 0.25)
 				draw_line(Vector2(qx, size.y - 6.0), Vector2(qx, size.y - 2.0), Color(0.05, 0.58, 0.53, 0.22), 1.0)
 		var used_w: float = size.x * clampf(float(used_units) / float(total_units), 0.0, 1.0)
 		if used_w > 2.0:
 			draw_style_box(_used_sb, Rect2(1.0, 1.0, maxf(6.0, used_w - 2.0), size.y - 2.0))
+		var res_u: int = mini(reserved_units, maxi(0, total_units - used_units))
+		var res_w: float = size.x * clampf(float(res_u) / float(total_units), 0.0, 1.0)
+		if res_w > 2.0:
+			draw_style_box(_res_sb, Rect2(used_w + 1.0, 1.0, maxf(6.0, res_w - 2.0), size.y - 2.0))
+		var occ_w: float = used_w + res_w
 		if preview_units > 0:
-			var avail_u: int = maxi(0, total_units - used_units)
+			var avail_u: int = maxi(0, total_units - occupied)
 			var prev_u: int = mini(preview_units, avail_u)
 			if prev_u > 0:
 				var pw: float = size.x * clampf(float(prev_u) / float(total_units), 0.0, 1.0)
-				draw_style_box(_prev_sb, Rect2(used_w + 1.0, 2.0, maxf(4.0, pw - 2.0), size.y - 4.0))
-		var free_u: int = maxi(0, total_units - used_units)
+				draw_style_box(_prev_sb, Rect2(occ_w + 1.0, 2.0, maxf(4.0, pw - 2.0), size.y - 4.0))
+		var free_u: int = maxi(0, total_units - occupied)
 		var txt: String = ""
 		if preview_units > 0:
 			var after_u: int = free_u - preview_units
 			txt = "预演接单占用 %d 台 · 接单后剩余 %d / %d 台" % [preview_units, maxi(0, after_u), total_units] if after_u >= 0 else "产能不足（需 %d 台 · 仅剩 %d 台）" % [preview_units, free_u]
-		elif used_units == 0:
+		elif occupied == 0:
 			txt = "本月空闲产能 %d / %d 台 · 产线就绪随时可接单" % [free_u, total_units]
+		elif reserved_units > 0:
+			txt = "已排产 %d · ODM预留 %d · 空闲 %d / %d 台" % [used_units, reserved_units, free_u, total_units]
 		else:
 			txt = "已排产 %d / %d 台（利用率 %d%%）· 剩余空闲 %d 台" % [used_units, total_units, int(round(float(used_units) * 100.0 / float(total_units))), free_u]
 		var tw: float = bold_f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else ThemeFactory.COL_BRAND_NAVY
+		var tcol: Color = Color.WHITE if (occ_w > size.x * 0.56) else ThemeFactory.COL_BRAND_NAVY
 		draw_string(bold_f, Vector2((size.x - tw) * 0.5, size.y * 0.5 + 4.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tcol)
 
 
@@ -866,6 +1012,27 @@ static func make_console_section_header(title: String, subtitle: String = "", ti
 	return pc
 
 
+static func add_metric_cells(parent: Container, cells: Array, dividers: bool = true) -> void:
+	for i in cells.size():
+		if dividers and i > 0:
+			parent.add_child(make_v_divider(ThemeFactory.COL_BORDER_LIGHT, 20))
+		var metric: Dictionary = cells[i]
+		var cell := HBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_constant_override("separation", 5)
+		var label := make_label(String(metric.k), 12, ThemeFactory.COL_TEXT_SUB)
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		cell.add_child(label)
+		var value := make_label(String(metric.v), 13, metric.c, true)
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.clip_text = true
+		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cell.add_child(value)
+		parent.add_child(cell)
+
+
 static func make_v_divider(col: Color = Color(0.55, 0.50, 0.40, 0.30), h: int = 16) -> ColorRect:
 	var cr: ColorRect = ColorRect.new()
 	cr.color = col
@@ -886,15 +1053,15 @@ class SegmentedPipMeter extends Control:
 		total = maxi(1, p_total)
 		fill_col = p_col
 		target_val = p_target
-		custom_minimum_size = Vector2(96, 18)
+		custom_minimum_size = Vector2(96, 22)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	func _draw() -> void:
 		var gap: float = 3.0
 		var seg_w: float = maxf(4.0, (size.x - gap * float(total - 1)) / float(total))
-		var bar_y: float = 4.0
-		var bar_h: float = maxf(8.0, size.y - 6.0)
+		var bar_y: float = 7.0
+		var bar_h: float = maxf(9.0, size.y - 8.0)
 		for i in range(total):
 			var sx: float = float(i) * (seg_w + gap)
 			var r: Rect2 = Rect2(sx, bar_y, seg_w, bar_h)
@@ -903,15 +1070,18 @@ class SegmentedPipMeter extends Control:
 			if on:
 				draw_rect(Rect2(sx + 1.0, bar_y + 1.0, maxf(1.0, seg_w - 2.0), 2.0), fill_col.lightened(0.24), true)
 			draw_rect(r, fill_col.darkened(0.18) if on else ThemeFactory.COL_CARD_BORDER, false, 1.0)
-		# 在市场目标权重处绘制古铜基准准星刻度，直觉提示主流甜点位
+		# 在市场目标权重处绘制古铜基准准星刻度与纵向准星线，直觉提示主流甜点位
 		if target_val >= 1 and target_val <= total:
 			var tx: float = float(target_val - 1) * (seg_w + gap) + seg_w * 0.5
+			draw_line(Vector2(tx, bar_y), Vector2(tx, bar_y + bar_h), Color(ThemeFactory.COL_BRAND_NAVY, 0.32), 1.0)
 			var tri: PackedVector2Array = PackedVector2Array([
-				Vector2(tx - 3.5, 0.0),
-				Vector2(tx + 3.5, 0.0),
-				Vector2(tx, 4.0),
+				Vector2(tx - 4.5, 0.0),
+				Vector2(tx + 4.5, 0.0),
+				Vector2(tx, 6.0),
 			])
 			draw_colored_polygon(tri, ThemeFactory.COL_GOLD)
+			var outline: PackedVector2Array = PackedVector2Array([tri[0], tri[1], tri[2], tri[0]])
+			draw_polyline(outline, Color(ThemeFactory.COL_BRAND_NAVY, 0.55), 1.0, true)
 
 
 # ==============================================================================
@@ -1374,6 +1544,18 @@ static func register_modal_scroll(sc: ScrollContainer) -> void:
 	modal_scroll = sc
 
 
+static func update_scroll_threshold(sc: ScrollContainer) -> void:
+	sc.scroll_deadzone = 18 if ThemeFactory.touch_mode_active else 6
+
+
+static func configure_scroll(sc: ScrollContainer, keep_h_mode: int = ScrollContainer.SCROLL_MODE_DISABLED) -> void:
+	if sc == null:
+		return
+	sc.follow_focus = false
+	update_scroll_threshold(sc)
+	sc.horizontal_scroll_mode = keep_h_mode as ScrollContainer.ScrollMode
+
+
 static func resolve_modal_scroll(node: Node) -> ScrollContainer:
 	# 1) 显式登记的模态滚动容器优先。
 	#    页脚停靠后按钮的祖先链上可能挂着别的 ScrollContainer（例如地标抽屉的 d_scroll，
@@ -1464,7 +1646,7 @@ static func make_metric_triplet_bay(metrics: Array, compact: bool = false) -> Pa
 		var tip_s: String = String(m.get("tooltip", ""))
 		if not tip_s.is_empty():
 			cell.tooltip_text = tip_s
-			cell.mouse_filter = Control.MOUSE_FILTER_STOP
+			cell.mouse_filter = Control.MOUSE_FILTER_PASS
 		var k_lbl: Label = make_label(String(m.get("label", "")), 12, ThemeFactory.COL_TEXT_SUB, true)
 		k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		k_lbl.clip_text = true
@@ -1492,12 +1674,13 @@ static func make_confirm_action_button(
 	on_confirmed: Callable,
 	normal_role: String = "ghost_danger",
 	timeout_sec: float = 3.0,
-	min_h: float = 32.0
+	min_h: float = 32.0,
+	show_warn_prefix: bool = true
 ) -> Button:
 	# 对照规范图 #03 05-防误触两步确认 ConfirmActionButton：
 	# 常态暖米黄琥珀描边『⚠ 65折清仓』 -> 点击触发朱砂红『确认变现? (3s)』+ 底部白色实时缩减倒计时进度条！
 	var b: Button = Button.new()
-	var disp_norm: String = normal_text if normal_text.begins_with("⚠") else ("⚠ " + normal_text)
+	var disp_norm: String = normal_text if (not show_warn_prefix or normal_text.begins_with("⚠")) else ("⚠ " + normal_text)
 	b.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(min_h))
 	b.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	b.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
@@ -1566,11 +1749,16 @@ static func make_confirm_action_button(
 			if b.is_inside_tree():
 				var ctw: Tween = b.create_tween()
 				b.set_meta("_confirm_cd_tw", ctw)
+				var last_sec: Array = [maxi(1, int(ceil(dur)))]
 				ctw.tween_method(func(rem_sec: float) -> void:
 					if not is_instance_valid(b) or not bool(b.get_meta("_confirm_armed", false)) or int(b.get_meta("_confirm_gen", 0)) != gen:
 						return
 					b.set_meta("_confirm_ratio", clampf(rem_sec / dur, 0.0, 1.0))
-					b.text = "%s (%ds)" % [confirm_text, maxi(1, int(ceil(maxf(0.05, rem_sec))))]
+					var cur_sec: int = maxi(1, int(ceil(maxf(0.05, rem_sec))))
+					if cur_sec != int(last_sec[0]):
+						last_sec[0] = cur_sec
+						var pfx: String = "★ " if b.text.begins_with("★ ") else ""
+						b.text = "%s%s (%ds)" % [pfx, confirm_text, cur_sec]
 					b.queue_redraw()
 				, dur, 0.0, dur)
 				ctw.tween_callback(func() -> void:
@@ -1795,35 +1983,33 @@ class GoldenRibbonBanner extends Control:
 	func _init(p_text: String, p_compact: bool = false) -> void:
 		text_str = p_text
 		compact = p_compact
-		custom_minimum_size = Vector2(0, 36 if p_compact else 44)
+		custom_minimum_size = Vector2(0, 34 if p_compact else 42)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 12, 1, 0, 0, 3)
-		_sb_main.shadow_color = Color(0.08, 0.13, 0.22, 0.12)
+		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 10, 1, 0, 0, 2)
+		_sb_main.shadow_color = Color(0.08, 0.13, 0.22, 0.08)
 
 	func _draw() -> void:
 		var bf: Font = ThemeFactory.get_bold_font()
 		var w: float = size.x
 		var h: float = size.y
-		var fs: int = ThemeFactory.eff_font_size(14 if compact else 16)
-		var max_rw: float = maxf(240.0, w - 16.0)
+		var fs: int = ThemeFactory.eff_font_size(13 if compact else 15)
+		var max_rw: float = maxf(220.0, w - 16.0)
 		var tsz: Vector2 = bf.get_string_size(text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		while fs > 11 and tsz.x > max_rw - 48.0:
+		while fs > 11 and tsz.x > max_rw - 36.0:
 			fs -= 1
 			tsz = bf.get_string_size(text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		var rw: float = clampf(tsz.x + 56.0, 240.0, max_rw)
+		var rw: float = clampf(tsz.x + 36.0, 220.0, max_rw)
 		var rh: float = h - 4.0
 		var rx: float = (w - rw) * 0.5
 		var ry: float = 2.0
 		draw_style_box(_sb_main, Rect2(rx, ry, rw, rh))
-		draw_circle(Vector2(rx + 16.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
-		draw_circle(Vector2(rx + rw - 16.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
-		var avail_w: float = maxf(40.0, rw - 44.0)
+		var avail_w: float = maxf(40.0, rw - 24.0)
 		var disp_s: String = text_str
 		while disp_s.length() > 4 and bf.get_string_size(disp_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail_w:
 			disp_s = disp_s.left(disp_s.length() - 2) + "…"
 		var ty: float = ry + rh * 0.5 + float(fs) * 0.36
-		draw_string(bf, Vector2(rx + 22.0, ty), disp_s, HORIZONTAL_ALIGNMENT_CENTER, avail_w, fs, ThemeFactory.COL_GOLD_DARK)
+		draw_string(bf, Vector2(rx + 12.0, ty), disp_s, HORIZONTAL_ALIGNMENT_CENTER, avail_w, fs, ThemeFactory.COL_GOLD_DARK)
 
 
 class GoldenLaunchCrest extends Control:
@@ -2078,7 +2264,7 @@ static func make_framed_npc_card(
 ) -> PanelContainer:
 	# 对照规范图 #13 右与 #21 左：带双层线框与底部自适应换行铭牌签的半身肖像卡（杜绝左右硬截断）
 	var pc: PanelContainer = PanelContainer.new()
-	pc.custom_minimum_size = Vector2(142, 158)
+	pc.custom_minimum_size = Vector2(162 if ThemeFactory.touch_mode_active else 142, 158)
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 1, 6, 6, 3)
 	pc.add_theme_stylebox_override("panel", sb)
@@ -2260,6 +2446,12 @@ static func make_score_diagnosis_card(
 	vb.add_child(bay)
 	bay.add_child(make_score_breakdown_rows(bd_arr, true))
 
+	var activity: Dictionary = ev_now.get("recent_operations", {})
+	if not is_bankrupt and activity.get("ready", false):
+		var trend := make_label(String(activity.note), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		trend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(trend)
+
 	var sss_pillars_raw: Variant = ev_now.get("sss_pillars", [])
 	var sss_pillars: Array = (sss_pillars_raw as Array) if (sss_pillars_raw is Array) else []
 	if (not is_bankrupt) and (grade_s in ["SS", "SSS"]) and (not sss_pillars.is_empty()):
@@ -2297,7 +2489,7 @@ static func make_score_diagnosis_card(
 				ThemeFactory.COL_GREEN_DARK if p_ok else ThemeFactory.COL_TEXT_SUB
 			)
 			if not p_tip.is_empty():
-				p_badge.mouse_filter = Control.MOUSE_FILTER_STOP
+				p_badge.mouse_filter = Control.MOUSE_FILTER_PASS
 				p_badge.tooltip_text = p_tip
 			p_row.add_child(p_badge)
 
@@ -2365,6 +2557,7 @@ static func register_master_nav(on_step: Callable) -> void:
 
 static func clear_master_nav() -> void:
 	_master_nav_cb = Callable()
+	_master_nav_just_stepped = false
 
 
 static func step_master_nav(delta: int) -> bool:
@@ -2387,6 +2580,26 @@ static func _find_md_split_node(node: Node) -> Control:
 		if found != null:
 			return found
 	return null
+
+
+static func fit_master_detail_layout(body: Control, height: float, has_action: bool) -> bool:
+	var md_split: Control = _find_md_split_node(body)
+	if md_split == null:
+		body.size_flags_vertical = Control.SIZE_FILL
+		return false
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var act_h: float = 48.0 if has_action else 0.0
+	var scroll_h: float = maxf(300.0, height - 112.0 - act_h)
+	var sib_h: float = 0.0
+	for ch in body.get_children():
+		if not (ch is Control) or not (ch as Control).visible:
+			continue
+		if ch == md_split or ch.is_ancestor_of(md_split):
+			continue
+		sib_h += (ch as Control).get_combined_minimum_size().y + 11.0
+	var base_h: float = float(md_split.get_meta("md_base_min_h", md_split.custom_minimum_size.y))
+	md_split.custom_minimum_size.y = minf(base_h, maxf(260.0, scroll_h - sib_h))
+	return true
 
 
 static func _find_selected_master_row(left_vbox: Node) -> Dictionary:
@@ -2443,7 +2656,7 @@ static func restore_master_detail_scroll(container: Node, snap: Dictionary, ctx_
 		return
 	var user_touched: Array[bool] = [false]
 	var mark_touched: Callable = func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton or ev is InputEventPanGesture:
+		if ev is InputEventMouseButton or ev is InputEventPanGesture or ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 			user_touched[0] = true
 	var apply_scroll: Callable = func() -> void:
 		if user_touched[0]:
@@ -2507,8 +2720,7 @@ static func make_master_detail_split(
 
 	var left_scroll: ScrollContainer = ScrollContainer.new()
 	left_scroll.name = "MasterLeftScroll"
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_scroll.follow_focus = false
+	configure_scroll(left_scroll)
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_host.add_child(left_scroll)
@@ -2529,8 +2741,7 @@ static func make_master_detail_split(
 
 	var right_scroll: ScrollContainer = ScrollContainer.new()
 	right_scroll.name = "MasterRightScroll"
-	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_scroll.follow_focus = false
+	configure_scroll(right_scroll)
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_host.add_child(right_scroll)
@@ -2599,6 +2810,30 @@ static func make_master_detail_split(
 	}
 
 
+# 只在整个手势没有离开点击范围时触发。拖走再返回原位也属于滚动。
+static func bind_scroll_tap(row: Control, callback: Callable, on_double := Callable()) -> void:
+	var down: Array[Vector2] = [Vector2.INF]
+	var double_tap := [false]
+	row.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseMotion and down[0] != Vector2.INF:
+			if ev.global_position.distance_squared_to(down[0]) >= 100.0:
+				down[0] = Vector2.INF
+		elif ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			if ev.pressed and not ev.canceled:
+				down[0] = ev.global_position
+				double_tap[0] = ev.double_click
+				return
+			var start := down[0]
+			down[0] = Vector2.INF
+			if not ev.canceled and ev.global_position.distance_squared_to(start) < 100.0:
+				row.accept_event()
+				if callback.is_valid():
+					callback.call()
+				if double_tap[0] and on_double.is_valid():
+					on_double.call()
+	)
+
+
 static func make_master_list_row(
 	title: String,
 	status_text: String,
@@ -2645,23 +2880,10 @@ static func make_master_list_row(
 				pc.add_theme_stylebox_override("panel", sb_norm)
 		)
 
-	pc.gui_input.connect(func(ev: InputEvent) -> void:
-		if not (ev is InputEventMouseButton):
-			return
-		var mb_ev: InputEventMouseButton = ev as InputEventMouseButton
-		if mb_ev.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if mb_ev.pressed:
-			pc.set_meta("_mlr_down", true)
-			pc.set_meta("_mlr_down_pos", mb_ev.global_position)
-		elif bool(pc.get_meta("_mlr_down", false)):
-			pc.set_meta("_mlr_down", false)
-			var down_pos: Vector2 = pc.get_meta("_mlr_down_pos", mb_ev.global_position) as Vector2
-			if mb_ev.global_position.distance_to(down_pos) < 10.0:
-				AudioSynth.play_ui("click")
-				if on_select.is_valid():
-					on_select.call()
-				pc.accept_event()
+	bind_scroll_tap(pc, func() -> void:
+		AudioSynth.play_ui("click")
+		if on_select.is_valid():
+			on_select.call()
 	)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -2729,7 +2951,7 @@ static func make_master_list_row(
 		kpi_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		kpi_l.size_flags_horizontal = Control.SIZE_SHRINK_END
 		kpi_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		kpi_l.custom_minimum_size = Vector2(clampf(ceilf(kpi_tw) + 4.0, 44.0, 118.0), 0.0)
+		kpi_l.custom_minimum_size = Vector2(clampf(ceilf(kpi_tw) + 4.0, 44.0, 190.0 if kpi_text.begins_with("首月毛利") else 118.0), 0.0)
 		kpi_l.clip_text = true
 		kpi_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		kpi_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2750,6 +2972,9 @@ static func make_batch_menu_button(
 	mb.text = label_text
 	mb.flat = false
 	mb.focus_mode = Control.FOCUS_NONE
+	# 触控模式下改为抬手触发，避免在列表下滑时误弹菜单或同次按下事件穿透遮罩
+	if ThemeFactory.touch_mode_active:
+		mb.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	mb.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(28.0))
 	mb.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	mb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
@@ -2811,4 +3036,394 @@ static func make_batch_menu_button(
 		if on_pick.is_valid():
 			on_pick.call(chosen_id)
 	)
+	attach_crisp_popup(mb, accent)
 	return mb
+
+
+# Godot 4.3 嵌入式 PopupMenu 在 canvas_items 全屏拉伸下按 1x 逻辑像素渲染再放大，导致菜单文字与图标发糊；
+# 拦截其弹出事件并改用挂在根视口 CanvasLayer 的原生 Control 菜单，以完整物理分辨率渲染，同时保留原 PopupMenu 数据与信号兼容。
+static var _active_crisp_popup: CanvasLayer = null
+
+
+static func dismiss_active_popup() -> bool:
+	if not is_instance_valid(_active_crisp_popup):
+		return false
+	(_active_crisp_popup as _CrispPopupOverlay).dismiss()
+	return true
+
+
+class _CrispPopupOverlay extends CanvasLayer:
+	var owner_btn: Button = null
+
+	func _init() -> void:
+		layer = 120
+
+	func dismiss() -> void:
+		if UiWidgets._active_crisp_popup == self:
+			UiWidgets._active_crisp_popup = null
+		if is_instance_valid(self) and not is_queued_for_deletion():
+			queue_free()
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventKey:
+			var ke: InputEventKey = event as InputEventKey
+			if ke.pressed and not ke.echo and ke.keycode == KEY_ESCAPE:
+				dismiss()
+				get_viewport().set_input_as_handled()
+
+
+static func attach_crisp_popup(btn: Button, accent: Color = ThemeFactory.COL_PRIMARY) -> void:
+	if btn == null or bool(btn.get_meta(&"_crisp_popup_bound", false)):
+		return
+	var popup: PopupMenu = null
+	if btn is MenuButton:
+		popup = (btn as MenuButton).get_popup()
+	elif btn is OptionButton:
+		popup = (btn as OptionButton).get_popup()
+	if popup == null:
+		return
+	btn.set_meta(&"_crisp_popup_bound", true)
+	if ThemeFactory.touch_mode_active:
+		btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	popup.visibility_changed.connect(func() -> void:
+		if not popup.visible:
+			return
+		popup.hide()
+		if is_instance_valid(btn) and btn.is_visible_in_tree():
+			_open_crisp_popup_overlay(btn, popup, accent)
+	)
+	btn.visibility_changed.connect(func() -> void:
+		if not btn.is_visible_in_tree() and is_instance_valid(_active_crisp_popup) and (_active_crisp_popup as _CrispPopupOverlay).owner_btn == btn:
+			dismiss_active_popup()
+	)
+
+
+static func _open_crisp_popup_overlay(btn: Button, popup: PopupMenu, accent: Color) -> void:
+	dismiss_active_popup()
+	if popup.item_count <= 0 or btn.get_tree() == null:
+		return
+	var root: Window = btn.get_tree().root
+	if root == null:
+		return
+
+	var overlay: _CrispPopupOverlay = _CrispPopupOverlay.new()
+	overlay.name = "CrispPopupOverlay"
+	overlay.owner_btn = btn
+	btn.tree_exiting.connect(overlay.dismiss, CONNECT_ONE_SHOT)
+	_active_crisp_popup = overlay
+
+	var opened_msec: int = Time.get_ticks_msec()
+	var backdrop: Control = Control.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	backdrop.gui_input.connect(func(ev: InputEvent) -> void:
+		if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+			# 忽略打开瞬间的配对触控/模拟鼠标事件（emulate_mouse_from_touch=true 下会闪开即关）
+			if Time.get_ticks_msec() - opened_msec < 250:
+				backdrop.accept_event()
+				return
+			overlay.dismiss()
+			backdrop.accept_event()
+	)
+	overlay.add_child(backdrop)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.name = "CrispPopupCard"
+	var sb_panel: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 6, 6, 6)
+	sb_panel.shadow_size = 6
+	sb_panel.shadow_color = Color(0.06, 0.10, 0.18, 0.10)
+	sb_panel.shadow_offset = Vector2(0.0, 3.0)
+	card.add_theme_stylebox_override("panel", sb_panel)
+	overlay.add_child(card)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	configure_scroll(scroll)
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	card.add_child(scroll)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 2)
+	scroll.add_child(vbox)
+
+	var is_opt: bool = btn is OptionButton
+	var sel_idx: int = (btn as OptionButton).selected if is_opt else -1
+	var fsize: int = ThemeFactory.eff_font_size(12)
+	var row_h: float = ThemeFactory.eff_btn_height(28.0)
+	var sb_norm: StyleBoxFlat = ThemeFactory.make_box(Color(0.0, 0.0, 0.0, 0.0), Color.TRANSPARENT, 6, 0, 12, 4, 0)
+	var sb_sel: StyleBoxFlat = ThemeFactory.make_box(accent.lerp(ThemeFactory.COL_SURFACE, 0.90), Color.TRANSPARENT, 6, 0, 12, 4, 0)
+	var sb_hov: StyleBoxFlat = ThemeFactory.make_box(accent.lerp(ThemeFactory.COL_SURFACE, 0.86), accent, 6, 1, 12, 4, 0)
+	# 若条目含前导 ●/○ 单选符，剥离易发锯齿/裁边的 Unicode 圆点并改绘抗锯齿矢量单选圆标
+	var sb_norm_rad: StyleBoxFlat = ThemeFactory.make_box(Color(0.0, 0.0, 0.0, 0.0), Color.TRANSPARENT, 6, 0, 12, 4, 0)
+	sb_norm_rad.content_margin_left = 28
+	var sb_sel_rad: StyleBoxFlat = ThemeFactory.make_box(accent.lerp(ThemeFactory.COL_SURFACE, 0.90), Color.TRANSPARENT, 6, 0, 12, 4, 0)
+	sb_sel_rad.content_margin_left = 28
+	var sb_hov_rad: StyleBoxFlat = ThemeFactory.make_box(accent.lerp(ThemeFactory.COL_SURFACE, 0.86), accent, 6, 1, 12, 4, 0)
+	sb_hov_rad.content_margin_left = 28
+
+	for i: int in range(popup.item_count):
+		var txt: String = popup.get_item_text(i)
+		if popup.is_item_separator(i):
+			var sep_hb: HBoxContainer = HBoxContainer.new()
+			sep_hb.add_theme_constant_override("separation", 8)
+			sep_hb.custom_minimum_size.y = 22.0 if not txt.is_empty() else 10.0
+			var l_line: ColorRect = ColorRect.new()
+			l_line.color = ThemeFactory.COL_BORDER_LIGHT
+			l_line.custom_minimum_size = Vector2(18.0, 1.0)
+			l_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sep_hb.add_child(l_line)
+			if not txt.is_empty():
+				var s_lbl: Label = make_label(txt, fsize, ThemeFactory.COL_TEXT_SUB, false)
+				sep_hb.add_child(s_lbl)
+				var r_line: ColorRect = ColorRect.new()
+				r_line.color = ThemeFactory.COL_BORDER_LIGHT
+				r_line.custom_minimum_size = Vector2(18.0, 1.0)
+				r_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				r_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				sep_hb.add_child(r_line)
+			vbox.add_child(sep_hb)
+			continue
+
+		var radio_state: int = -1
+		var disp_txt: String = txt
+		if txt.begins_with("● "):
+			radio_state = 1
+			disp_txt = txt.substr(2)
+		elif txt.begins_with("○ "):
+			radio_state = 0
+			disp_txt = txt.substr(2)
+		var item_btn: Button = Button.new()
+		item_btn.text = disp_txt
+		if ThemeFactory.touch_mode_active:
+			item_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+		item_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item_btn.focus_mode = Control.FOCUS_NONE
+		item_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		item_btn.custom_minimum_size = Vector2(0.0, row_h)
+		var dis: bool = popup.is_item_disabled(i)
+		var is_sel: bool = (is_opt and i == sel_idx) or (radio_state == 1)
+		item_btn.disabled = dis
+		item_btn.mouse_default_cursor_shape = Control.CURSOR_ARROW if dis else Control.CURSOR_POINTING_HAND
+		item_btn.add_theme_font_override("font", ThemeFactory.get_bold_font() if is_sel else ThemeFactory.get_cjk_font())
+		item_btn.add_theme_font_size_override("font_size", fsize)
+		item_btn.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY if is_sel else ThemeFactory.COL_TEXT)
+		item_btn.add_theme_color_override("font_hover_color", ThemeFactory.COL_BRAND_NAVY)
+		item_btn.add_theme_color_override("font_pressed_color", ThemeFactory.COL_BRAND_NAVY)
+		item_btn.add_theme_color_override("font_disabled_color", ThemeFactory.COL_MUTED)
+		if radio_state >= 0:
+			item_btn.add_theme_stylebox_override("normal", sb_sel_rad if is_sel else sb_norm_rad)
+			item_btn.add_theme_stylebox_override("hover", sb_hov_rad)
+			item_btn.add_theme_stylebox_override("pressed", sb_hov_rad)
+			item_btn.add_theme_stylebox_override("disabled", sb_norm_rad)
+			var is_on_cap: bool = (radio_state == 1)
+			item_btn.draw.connect(func() -> void:
+				var c: Vector2 = Vector2(15.0, item_btn.size.y * 0.5)
+				var r_col: Color = ThemeFactory.COL_MUTED if dis else (accent if is_on_cap else ThemeFactory.COL_BORDER)
+				item_btn.draw_arc(c, 5.2, 0.0, TAU, 24, r_col, 1.5, true)
+				if is_on_cap:
+					item_btn.draw_circle(c, 2.9, ThemeFactory.COL_MUTED if dis else accent)
+			)
+		else:
+			item_btn.add_theme_stylebox_override("normal", sb_sel if is_sel else sb_norm)
+			item_btn.add_theme_stylebox_override("hover", sb_hov)
+			item_btn.add_theme_stylebox_override("pressed", sb_hov)
+			item_btn.add_theme_stylebox_override("disabled", sb_norm)
+		var pick_idx: int = i
+		var pick_id: int = popup.get_item_id(i)
+		item_btn.pressed.connect(func() -> void:
+			if _active_crisp_popup != overlay:
+				return
+			overlay.dismiss()
+			if not is_instance_valid(btn) or not btn.is_visible_in_tree() or btn.disabled:
+				return
+			if is_opt:
+				var opt_b: OptionButton = btn as OptionButton
+				opt_b.select(pick_idx)
+				opt_b.item_selected.emit(pick_idx)
+			elif is_instance_valid(popup):
+				popup.id_pressed.emit(pick_id)
+		)
+		vbox.add_child(item_btn)
+
+	root.add_child(overlay)
+	var bounds := btn.get_viewport_rect()
+	var host: Node = btn
+	while host != null:
+		if host.has_meta(&"popup_safe_insets"):
+			var pad: Vector4 = host.get_meta(&"popup_safe_insets")
+			bounds = bounds.grow_individual(-pad.x, -pad.y, -pad.z, -pad.w)
+			break
+		host = host.get_parent()
+	bounds = bounds.grow(-8.0)
+	var anchor: Rect2 = btn.get_global_rect()
+	var content_min: Vector2 = vbox.get_combined_minimum_size()
+	var max_h: float = minf(bounds.size.y, 460.0)
+	var pad_xy: Vector2 = Vector2(14.0, 14.0)
+	var need_scroll: bool = content_min.y + pad_xy.y > max_h
+	var scroll_extra: float = (18.0 if ThemeFactory.touch_mode_active else 14.0) if need_scroll else 6.0
+	var card_w: float = minf(bounds.size.x, maxf(148.0, maxf(anchor.size.x, content_min.x + pad_xy.x + scroll_extra)))
+	if content_min.x + pad_xy.x + scroll_extra > card_w:
+		for item in vbox.get_children():
+			if item is Button:
+				item.clip_text = true
+				item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var card_h: float = minf(content_min.y + pad_xy.y, max_h)
+	scroll.custom_minimum_size = Vector2(card_w - pad_xy.x, card_h - pad_xy.y)
+	var px: float = clampf(anchor.position.x, bounds.position.x, bounds.end.x - card_w)
+	var py: float = anchor.end.y + 4.0
+	if py + card_h > bounds.end.y:
+		py = anchor.position.y - card_h - 4.0
+	py = clampf(py, bounds.position.y, bounds.end.y - card_h)
+	card.position = Vector2(roundf(px), roundf(py))
+	card.size = Vector2(ceilf(card_w), ceilf(card_h))
+	root.size_changed.connect(overlay.dismiss, CONNECT_ONE_SHOT)
+
+
+# 全局高清悬停提示浮层：替代 Godot 4.3 在全屏 canvas_items 下发糊的嵌入式 PopupPanel Tooltip，
+# 保留所有控件原 tooltip_text 不变（测试与无障碍完全兼容），支持禁用按钮说明、自动换行与视口边界防裁切。
+static var _crisp_tooltip_overlay: CanvasLayer = null
+
+
+class _CrispTooltipOverlay extends CanvasLayer:
+	const HOVER_DELAY: float = 0.30
+	const MAX_WIDTH: float = 400.0
+	var _card: Panel = null
+	var _lbl: Label = null
+	var _hover_ctrl: Control = null
+	var _hover_text: String = ""
+	var _cached_tip_text: String = ""
+	var _cached_tip_sz: Vector2 = Vector2.ZERO
+	var _hover_sec: float = 0.0
+	var _shown: bool = false
+	var _tw: Tween = null
+
+	func _init() -> void:
+		layer = 130
+
+	func _ready() -> void:
+		_card = Panel.new()
+		_card.name = "CrispTooltipCard"
+		_card.visible = false
+		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bg: Color = Color(ThemeFactory.COL_DARK_SURFACE.r, ThemeFactory.COL_DARK_SURFACE.g, ThemeFactory.COL_DARK_SURFACE.b, 0.96)
+		var bd: Color = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.72)
+		var sb: StyleBoxFlat = ThemeFactory.make_box(bg, bd, 8, 1, 11, 8, 10)
+		sb.shadow_color = Color(0.04, 0.07, 0.12, 0.34)
+		sb.shadow_offset = Vector2(0.0, 4.0)
+		_card.add_theme_stylebox_override("panel", sb)
+		add_child(_card)
+
+		_lbl = Label.new()
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lbl.add_theme_font_override("font", ThemeFactory.get_cjk_font())
+		_lbl.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		_lbl.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_CREAM_TEXT)
+		_card.add_child(_lbl)
+
+	func _hide_tip() -> void:
+		_hover_sec = 0.0
+		if _shown:
+			_shown = false
+			if _tw != null and _tw.is_valid():
+				_tw.kill()
+			if _card != null:
+				_card.visible = false
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventMouseButton or event is InputEventKey or event is InputEventScreenTouch:
+			_hide_tip()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_MOUSE_EXIT:
+			_hover_ctrl = null
+			_hover_text = ""
+			_hide_tip()
+
+	func _find_tip(vp: Viewport) -> Array:
+		var ctrl: Control = vp.gui_get_hovered_control()
+		var cur: Node = ctrl
+		while cur is Control:
+			var c: Control = cur as Control
+			if c.visible:
+				var tip: String = c.tooltip_text.strip_edges()
+				if not tip.is_empty():
+					return [c, tip]
+			cur = cur.get_parent()
+		return [null, ""]
+
+	func _place_near(vp: Viewport, mpos: Vector2) -> void:
+		if _card == null or _lbl == null:
+			return
+		var csz: Vector2 = _cached_tip_sz
+		if _cached_tip_text != _hover_text or csz.x <= 0.0:
+			var fnt: Font = ThemeFactory.get_cjk_font()
+			var fsz: int = ThemeFactory.eff_font_size(12)
+			var max_line_w: float = 0.0
+			for ln in _hover_text.split("\n"):
+				max_line_w = maxf(max_line_w, fnt.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x)
+			var need_wrap: bool = max_line_w > MAX_WIDTH
+			var lbl_w: float = MAX_WIDTH if need_wrap else ceilf(max_line_w) + 4.0
+			var text_sz: Vector2 = fnt.get_multiline_string_size(_hover_text, HORIZONTAL_ALIGNMENT_LEFT, lbl_w if need_wrap else -1.0, fsz)
+			var lbl_h: float = ceilf(maxf(18.0, text_sz.y))
+			csz = Vector2(ceilf(lbl_w + 22.0), lbl_h + 16.0)
+			_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if need_wrap else TextServer.AUTOWRAP_OFF
+			_lbl.text = _hover_text
+			_lbl.position = Vector2(11.0, 8.0)
+			_lbl.size = Vector2(lbl_w, lbl_h + 4.0)
+			_card.size = csz
+			_cached_tip_text = _hover_text
+			_cached_tip_sz = csz
+		var vp_sz: Vector2 = vp.get_visible_rect().size
+		var px: float = mpos.x + 14.0
+		var py: float = mpos.y + 18.0
+		if px + csz.x > vp_sz.x - 10.0:
+			px = maxf(10.0, mpos.x - csz.x - 12.0)
+		if py + csz.y > vp_sz.y - 10.0:
+			py = maxf(10.0, mpos.y - csz.y - 12.0)
+		_card.position = Vector2(roundf(px), roundf(py))
+
+	func _process(delta: float) -> void:
+		if ThemeFactory.touch_mode_active or DisplayServer.get_name() == "headless":
+			_hide_tip()
+			return
+		var vp: Viewport = get_viewport()
+		if vp == null:
+			return
+		var found: Array = _find_tip(vp)
+		var ctrl: Control = found[0] as Control
+		var tip: String = String(found[1])
+		if ctrl == null or tip.is_empty():
+			_hover_ctrl = null
+			_hover_text = ""
+			_hide_tip()
+			return
+		if ctrl != _hover_ctrl or tip != _hover_text:
+			_hover_ctrl = ctrl
+			_hover_text = tip
+			_hide_tip()
+			return
+		if not _shown:
+			_hover_sec += delta
+			if _hover_sec >= HOVER_DELAY:
+				_shown = true
+				_card.modulate.a = 0.0
+				_card.visible = true
+				_place_near(vp, vp.get_mouse_position())
+				if _tw != null and _tw.is_valid():
+					_tw.kill()
+				_tw = _card.create_tween()
+				_tw.tween_property(_card, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		else:
+			_place_near(vp, vp.get_mouse_position())
+
+
+static func install_crisp_tooltips(root: Window) -> void:
+	if root == null or DisplayServer.get_name() == "headless":
+		return
+	if _crisp_tooltip_overlay != null and is_instance_valid(_crisp_tooltip_overlay):
+		return
+	var ov: _CrispTooltipOverlay = _CrispTooltipOverlay.new()
+	ov.name = "CrispTooltipOverlay"
+	_crisp_tooltip_overlay = ov
+	root.call_deferred("add_child", ov)

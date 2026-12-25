@@ -21,10 +21,11 @@ static func spy_op_cost(state: GameState, op_type: String) -> int:
 
 static func estimate_lawsuit_outcome(state: GameState, claim_amount: int) -> Dictionary:
 	var base_fee: int = int(round(12000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
-	var lawyer_fee: int = maxi(base_fee, int(round(float(claim_amount) * 0.08 / 500.0)) * 500)
-	var protag_w: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("lawsuit_win_bonus", 0.0))
+	var fee_free: bool = bool(state.founder_talent().get("lawsuit_fee_free", false))
+	var lawyer_fee: int = 0 if fee_free else maxi(base_fee, int(round(float(claim_amount) * 0.08 / 500.0)) * 500)
+	var protag_w: float = float(state.founder_talent().get("lawsuit_win_bonus", 0.0))
 	var win_rate: float = clampf(0.54 + (0.18 if state.legal_shield_active else 0.0) + clampf(float(state.reputation) / 600.0, 0.0, 0.10) + protag_w, 0.40, 0.84)
-	return {"lawyer_fee": lawyer_fee, "win_rate": win_rate, "win_pct": int(round(win_rate * 100.0))}
+	return {"lawyer_fee": lawyer_fee, "win_rate": win_rate, "win_pct": int(round(win_rate * 100.0)), "fee_free": fee_free}
 
 
 static func adjust_rival_relation(state: GameState, rival_id: int, delta: int) -> void:
@@ -194,6 +195,9 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 			continue
 		var kind: String = String(lw.get("kind", "plaintiff")) # plaintiff=我方维权起诉, defense=我方应诉
 		var claim: int = int(lw.get("claim_amount", 50000))
+		var pacific_shield: bool = kind == "defense" and String(state.strategic_vc.get("id", "")) == "vc_pacific" and String(state.strategic_vc.get("status", "")) in ["active", "extended"]
+		if pacific_shield:
+			claim = int(round(float(claim) * 0.60))
 		var opp: String = String(lw.get("opponent", "友商"))
 
 		if strategy == "settle":
@@ -223,8 +227,9 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 		if state.cash < lawyer_fee:
 			return {"ok": false, "msg": "聘请金牌律师团诉讼费需 ¥%d，现金不足。" % lawyer_fee}
 		state.active_lawsuits.remove_at(i)
-		state.cash -= lawyer_fee
-		state.record_ledger("operating_expense", lawyer_fee)
+		if lawyer_fee > 0:
+			state.cash -= lawyer_fee
+			state.record_ledger("operating_expense", lawyer_fee)
 		var win_rate: float = float(est_l["win_rate"])
 		var won: bool = rng.randf() < win_rate
 		if kind == "plaintiff":
@@ -251,9 +256,50 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 	return {"ok": false, "msg": "案件已结案。"}
 
 
+# 首笔沿用旧存档的三个字段，后续交易单独计时，不能覆盖前一笔的磨合期。
+static func ma_integrations(state: GameState) -> Array:
+	if state.ma_integration.is_empty():
+		return []
+	var integrations := [state.ma_integration]
+	integrations.append_array(state.ma_integration.get("parallel", []))
+	return integrations
+
+
+static func _settle_ma_integrations(state: GameState, events: Array) -> void:
+	if state.ma_integration.is_empty():
+		return
+	var pending := []
+	var loyalty_delta := 0
+	for deal in ma_integrations(state):
+		var aggressive := String(deal.get("mode", "steady")) == "aggressive"
+		if aggressive:
+			loyalty_delta -= 2
+		deal["months_left"] = int(deal.get("months_left", 0)) - 1
+		if int(deal.months_left) > 0:
+			pending.append(deal)
+			continue
+		var company := String(deal.get("rival_name", "并购团队"))
+		if aggressive:
+			events.append({"type": "ma_integrated", "room": "mgmt", "title": "激进并购整合结束", "text": "【%s】的磨合期结束，本笔交易不再影响下月忠诚。" % company})
+		else:
+			state.add_reputation(2)
+			loyalty_delta += 4
+			events.append({"type": "ma_integrated", "room": "mgmt", "title": "并购整合圆满收官", "text": "原【%s】业务与研发团队已顺利融合，全员忠诚 +4、声望 %s！" % [company, GameState.fmt_rep_delta(state.rep_last_delta)]})
+	# 同月先合计再限幅，避免接近忠诚上下限时因签约顺序不同产生套利。
+	if loyalty_delta != 0:
+		for member in state.staff:
+			var loyalty := int(member.get("loyalty", 75))
+			member["loyalty"] = clampi(loyalty + loyalty_delta, mini(20, loyalty), 100)
+	state.ma_integration = {} if pending.is_empty() else pending.pop_front()
+	if pending.is_empty():
+		state.ma_integration.erase("parallel")
+	else:
+		state.ma_integration["parallel"] = pending
+
+
 static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator, events: Array, shared_ops_disc: float = -1.0) -> int:
 	var raw_shield: int = current_shield_fee(state) if state.legal_shield_active else 0
-	var mgmt_disc_s: float = clampf(shared_ops_disc, 0.0, 0.28) if shared_ops_disc >= 0.0 else clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28)
+	var mgmt_disc_s: float = clampf(shared_ops_disc, 0.0, 0.32) if shared_ops_disc >= 0.0 else clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.32)
 	var shield_cost: int = int(round(float(raw_shield) * (1.0 - mgmt_disc_s)))
 	if shield_cost > 0:
 		state.cash -= shield_cost
@@ -270,32 +316,31 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 				state.cash -= pen
 				state.record_ledger("non_operating", -pen)
 				events.append({"type": "lawsuit_alert", "room": "boss", "title": "缺席败诉", "text": "未及时应诉 %s，自动强制划扣赔偿 ¥%d！" % [String(lw["opponent"]), pen]})
+			else:
+				events.append({"type": "lawsuit_alert", "room": "boss", "title": "起诉期限届满撤案", "text": "针对 %s 的维权诉讼因逾期未推进已自动撤案结项。" % String(lw.get("opponent", "友商"))})
 		else:
 			lw["months_left"] = left
 			kept.append(lw)
 	state.active_lawsuits = kept
 
-	# v3.1 并购整合期步进（平稳融合圆满加忠诚与声望 / 激进吸收消化文化摩擦）
-	if not state.ma_integration.is_empty():
-		var m_left: int = int(state.ma_integration.get("months_left", 0)) - 1
-		var ma_mode: String = String(state.ma_integration.get("mode", "steady"))
-		var ma_rn: String = String(state.ma_integration.get("rival_name", "并购团队"))
-		if ma_mode == "aggressive":
-			for m_ma in state.staff:
-				m_ma["loyalty"] = clampi(int(m_ma.get("loyalty", 75)) - 2, 20, 100)
-		if m_left <= 0:
-			state.ma_integration = {}
-			if ma_mode == "steady":
-				state.add_reputation(2)
-				for m_ok in state.staff:
-					m_ok["loyalty"] = mini(100, int(m_ok.get("loyalty", 75)) + 4)
-				events.append({"type": "ma_integrated", "room": "mgmt", "title": "并购整合圆满收官", "text": "原【%s】业务与研发团队已顺利融合，全员忠诚 +4、声望 %s！" % [ma_rn, GameState.fmt_rep_delta(state.rep_last_delta)]})
-			else:
-				events.append({"type": "ma_integrated", "room": "mgmt", "title": "激进并购整合结束", "text": "【%s】激进吸收阵痛期结束，内部团队秩序恢复正常。" % ma_rn})
-		else:
-			state.ma_integration["months_left"] = m_left
+	_settle_ma_integrations(state, events)
 
-	# v3.1 友商定向价格战步进与触发（当我方自研爆款市占 >= 62% 时，友商可发起 3 个月价格狙击）
+	# v3.1+P0 友商/核心宿敌定向价格战步进与触发（「价格屠夫」宿敌更易针对高市占爆款狙击）
+	var active_nemeses: Array = RivalAiSim.get_nemeses(state)
+	var butcher_nem: Dictionary = {}
+	var sniper_nem: Dictionary = {}
+	var hunter_nem: Dictionary = {}
+	for n_it in active_nemeses:
+		var nd: Dictionary = n_it as Dictionary
+		var akey: String = String((nd.get("archetype", {}) as Dictionary).get("key", ""))
+		if akey == "price_butcher" and butcher_nem.is_empty():
+			butcher_nem = nd
+		elif akey == "patent_sniper" and sniper_nem.is_empty():
+			sniper_nem = nd
+		elif akey == "capital_hunter" and hunter_nem.is_empty():
+			hunter_nem = nd
+	var diff_agg: float = float(TurnEngine.difficulty_profile(state.npc_difficulty).get("aggression_mult", 1.0))
+	var pw_chance: float = (0.115 if not butcher_nem.is_empty() else 0.09) * diff_agg
 	if not state.rival_price_war.is_empty():
 		var pw_left: int = int(state.rival_price_war.get("months_left", 0)) - 1
 		if pw_left <= 0:
@@ -304,7 +349,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			events.append({"type": "price_war_end", "room": "sales", "title": "定向价格战收兵", "text": "【%s】的补贴战无力维继，品类价格秩序恢复正常。" % pw_rn})
 		else:
 			state.rival_price_war["months_left"] = pw_left
-	elif state.turn_index >= 18 and not state.own_products.is_empty() and rng.randf() < 0.09:
+	elif state.turn_index >= 18 and not state.own_products.is_empty() and rng.randf() < pw_chance:
 		var act_rvs_pw: Array = RivalAiSim.active_rivals(state)
 		if not act_rvs_pw.is_empty():
 			for op_pw in state.own_products:
@@ -314,7 +359,16 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 				var cid_pw: int = int(op_d.get("category_id", -1))
 				var ci_pw: Dictionary = RivalAiSim.category_competition_info(state, cid_pw, int(op_d.get("weighted_score", 76)), int(op_d.get("sell_price", 1000)))
 				if int(ci_pw.get("share_pct", 0)) >= 62 and int(ci_pw.get("rival_count", 0)) > 0:
-					var attacker_pw: String = String(ci_pw.get("top_rival_name", ""))
+					var is_nem_pw: bool = false
+					var attacker_pw: String = ""
+					if not butcher_nem.is_empty():
+						attacker_pw = String(butcher_nem.get("name", ""))
+						is_nem_pw = true
+					elif not active_nemeses.is_empty() and rng.randf() < 0.65:
+						attacker_pw = String((active_nemeses[0] as Dictionary).get("name", ""))
+						is_nem_pw = true
+					if attacker_pw.is_empty():
+						attacker_pw = String(ci_pw.get("top_rival_name", ""))
 					if attacker_pw.is_empty():
 						attacker_pw = String((act_rvs_pw[0] as Dictionary).get("name", "中关村友商"))
 					state.rival_price_war = {
@@ -322,24 +376,35 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 						"category_id": cid_pw,
 						"product_name": String(op_d.get("name", "主力产品")),
 						"months_left": 3,
+						"is_nemesis": is_nem_pw,
 					}
 					events.append({
 						"type": "rival_price_war",
 						"room": "sales",
-						"title": "友商发起定向价格战！",
-						"text": "【%s】针对我方高市占爆款【%s】发动 3 个月补贴价格战（该品类需求 -14%%），可前往【商战法务】一键反击！" % [attacker_pw, String(op_d.get("name", "主力产品"))],
+						"title": "宿敌发起定向价格战！" if is_nem_pw else "友商发起定向价格战！",
+						"text": "%s【%s】针对我方高市占爆款【%s】发动 3 个月补贴价格战（该品类需求 -14%%），可前往【商战法务】一键反击！" % ["核心宿敌" if is_nem_pw else "", attacker_pw, String(op_d.get("name", "主力产品"))],
 					})
 					break
 
 	if not ProgressionSim.is_unlocked(state, "espionage_law"):
 		return shield_cost
 
-	# 偶发知识产权维权商机（我方有高分自研产品时，友商盗版山寨 -> 起诉赢大钱！）
+	# 偶发知识产权维权商机（优先由「专利狙击」核心宿敌触发）
 	var active_rvs: Array = RivalAiSim.active_rivals(state)
-	if state.active_lawsuits.size() < 2 and not state.own_products.is_empty() and rng.randf() < 0.08:
+	var law_chance: float = (0.095 if not sniper_nem.is_empty() else 0.08) * diff_agg
+	if state.active_lawsuits.size() < 2 and not state.own_products.is_empty() and rng.randf() < law_chance:
 		var top_p: Dictionary = state.own_products[rng.randi_range(0, state.own_products.size() - 1)]
 		if int(top_p.get("weighted_score", 0)) >= 72:
-			var rv_name: String = String(active_rvs[rng.randi_range(0, active_rvs.size() - 1)]["name"]) if not active_rvs.is_empty() else "中关村某科技公司"
+			var is_nem_law: bool = false
+			var rv_name: String = ""
+			if not sniper_nem.is_empty():
+				rv_name = String(sniper_nem.get("name", ""))
+				is_nem_law = true
+			elif not active_nemeses.is_empty() and rng.randf() < 0.55:
+				rv_name = String((active_nemeses[rng.randi_range(0, active_nemeses.size() - 1)] as Dictionary).get("name", ""))
+				is_nem_law = true
+			if rv_name.is_empty():
+				rv_name = String(active_rvs[rng.randi_range(0, active_rvs.size() - 1)]["name"]) if not active_rvs.is_empty() else "中关村某科技公司"
 			var fair_law_p: int = mini(int(top_p.get("sell_price", 800)), int(round(float(int(top_p.get("base_price", top_p.get("sell_price", 800)))) * 1.35)))
 			var ops_m_law: float = EstateSim.era_ops_mult(state.year)
 			var claim_v: int = maxi(int(round(45000.0 * ops_m_law / 1000.0)) * 1000, int(round(float(fair_law_p * 55) * ops_m_law / 1000.0)) * 1000)
@@ -347,18 +412,24 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			events.append({
 				"type": "lawsuit_alert",
 				"room": "boss",
-				"title": "发现友商侵权盗版！",
-				"text": "%s 涉嫌抄袭【%s】，可在【商战法务】起诉索赔 ¥%d！" % [rv_name, String(top_p["name"]), claim_v],
+				"title": "宿敌涉嫌侵权盗版！" if is_nem_law else "发现友商侵权盗版！",
+				"text": "%s%s 涉嫌抄袭【%s】，可在【商战法务】起诉索赔 ¥%d！" % ["核心宿敌" if is_nem_law else "", rv_name, String(top_p["name"]), claim_v],
 			})
 
-	# 偶发友商商业间谍试探（与敌对友商数量联动；战略盟友不会对你下手）
+	# 偶发友商商业间谍试探（与敌对友商数量联动；战略盟友不会对你下手，优先由资本猎手宿敌发起）
 	var hostile_rivals: Array = []
 	for rv in active_rvs:
 		if int(rv.get("relation", 0)) <= -25:
 			hostile_rivals.append(rv)
 	var spy_chance: float = 0.05 + minf(0.06, float(hostile_rivals.size()) * 0.015)
 	if state.turn_index >= 6 and rng.randf() < spy_chance:
-		var attacker_name: String = String(hostile_rivals[rng.randi_range(0, hostile_rivals.size() - 1)]["name"]) if not hostile_rivals.is_empty() else "中关村竞争对手"
+		var attacker_name: String = ""
+		if not hunter_nem.is_empty() and int(hunter_nem.get("relation", 0)) < 20 and rng.randf() < 0.60:
+			attacker_name = String(hunter_nem.get("name", ""))
+		elif not hostile_rivals.is_empty():
+			attacker_name = String(hostile_rivals[rng.randi_range(0, hostile_rivals.size() - 1)]["name"])
+		else:
+			attacker_name = "中关村竞争对手"
 		if state.legal_shield_active:
 			var comp_v: int = int(round(22000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
 			state.cash += comp_v
@@ -392,6 +463,37 @@ static func can_acquire_rivals(state: GameState) -> bool:
 	return state.year >= 1992 or state.ipo_completed or state.reputation >= 45
 
 
+static func ma_capacity(state: GameState) -> Dictionary:
+	# 按当年已成立的本地公司计算。未成立公司和外地分支不稀释本地集中度。
+	var local := 0
+	var acquired := 0
+	for rv in state.rivals:
+		if int(rv.get("found_year", 1984)) <= state.year and not rv.get("regional_branch", false):
+			local += 1
+			if is_rival_acquired(state, int(rv.id)):
+				acquired += 1
+	# 前两家可并行。集团扩张后由同一支团队逐家接管，交情不能替代业务整合。
+	var serial := acquired >= 2
+	var concentrated := serial and acquired * 3 >= local
+	var limit := 1 if serial else 2
+	var base_months := 3
+	var concentration_pct := 0
+	if serial:
+		base_months = 7 + mini(6, floori(acquired / 5.0))
+	if concentrated:
+		base_months += 3
+		# 股东对集中收购要求额外对价。占比从三分之一到全部，溢价从 5% 递增至 25%。
+		concentration_pct = roundi(30.0 * acquired / local) - 5
+	var remaining: Array[int] = []
+	for deal in ma_integrations(state):
+		remaining.append(maxi(1, int(deal.get("months_left", 1))))
+	remaining.sort()
+	# 原版允许任意多笔并行。旧交易照常结算，直到真的腾出一个名额。
+	var wait := remaining[remaining.size() - limit] if remaining.size() >= limit else 0
+	return {"local": local, "acquired": acquired, "limit": limit, "wait": wait,
+		"concentrated": concentrated, "base_months": base_months, "concentration_pct": concentration_pct}
+
+
 static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int) -> Dictionary:
 	var rv: Dictionary = {}
 	for r in state.rivals:
@@ -404,50 +506,55 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 		return {"ok": false, "msg": "【%s】已被贵司完成战略并购。" % String(rv.get("name", "友商"))}
 	if int(rv.get("found_year", 1984)) > state.year:
 		return {"ok": false, "msg": "该企业尚未成立，暂不可并购。"}
+	if rv.get("regional_branch", false):
+		return {"ok": false, "msg": "【%s】是外埠集团的分公司，总部不出售股权。" % rv.name}
 
 	var site_previews: Array = []
+	var site_buy_total: int = 0
 	var site_asset_val: int = 0
+	var bid_extra := 0
 	for lid_k in state.rival_sites.keys():
 		var rs: Dictionary = state.rival_sites[lid_k]
 		if int(rs.get("rival_id", -1)) == rival_id:
 			var lid: int = int(rs.get("landmark_id", int(lid_k)))
-			if EstateSim.get_site_by_landmark(state, lid).is_empty():
-				site_previews.append({"landmark_id": lid, "name": String(rs.get("landmark_name", "写字楼"))})
-				if data != null and data.landmarks_by_id.has(lid):
-					# 地标按 92% 现值计入并购对价，确保折让后总对价仍高于 85% 变现价，杜绝即买即卖套利
-					site_asset_val += int(round(float(EstateSim.current_buy_price(data.landmarks_by_id[lid], state.year)) * 0.92))
+			if EstateSim.get_site_by_landmark(state, lid).is_empty() and data != null and data.landmarks_by_id.has(lid):
+				var lm_buy: int = EstateSim.current_buy_price(data.landmarks_by_id[lid], state.year)
+				var site_price := EstateSim.property_bid_price(state, lm_buy, site_previews.size())
+				site_previews.append({"landmark_id": lid, "name": String(rs.get("landmark_name", "写字楼")), "buy_cost": site_price})
+				bid_extra += site_price - lm_buy
+				site_buy_total += lm_buy
+				# 地标按 92% 现值计入并购对价
+				site_asset_val += int(round(float(lm_buy) * 0.92))
 			if site_previews.size() >= 2:
 				break
 
 	var rv_prods: int = 0
+	var monthly_sales := 0
 	for rp in state.rival_products:
 		if int(rp.get("rival_id", -1)) == rival_id:
 			rv_prods += 1
+			monthly_sales += maxi(0, int(rp.get("monthly_sales", 0))) * maxi(0, int(rp.get("price", 0)))
 	var rd_boost: float = clampf(0.02 + float(rv_prods) * 0.01, 0.02, 0.05)
 
-	var leg_previews: Array = []
-	var legs: Array = TalentSim.legends_for_company(state, data, rival_id)
-	for i in range(mini(2, legs.size())):
-		leg_previews.append({
-			"id": int(legs[i].get("id", -1)),
-			"name": String(legs[i].get("name", "")),
-			"role": String(legs[i].get("role", "software")),
-		})
+	# 交割复用本次报价的候选人和当年月薪，避免接管后再计算一次。
+	var leg_previews := TalentSim.legends_for_company(state, data, rival_id).slice(0, 2)
 	var leg_asset_val: int = leg_previews.size() * int(round(20000.0 * EstateSim.era_wage_mult(state.year)))
 
 	var rv_cash: int = int(rv.get("cash", 200000))
 	var rv_rep: int = int(rv.get("reputation", 25))
 	var rel: int = int(rv.get("relation", 0))
 	var era_m_ma: float = EstateSim.era_economy_mult(state.year)
-	# 并购净对价计入可划转地标现值（75%）、传奇人才溢价与已抵扣目标现金后的净商誉估值
-	var cash_component: int = mini(int(round(float(rv_cash) * 0.25)), int(round(8000000.0 * era_m_ma)))
-	var base_val: int = maxi(int(round(250000.0 * EstateSim.era_ops_mult(state.year))), cash_component + rv_rep * int(round(4000.0 * EstateSim.era_ops_mult(state.year))) + site_asset_val + leg_asset_val)
+	# 以营运资金和在售产品一年的经营贡献定价。月度经营贡献与 RivalAiSim 出货口径一致。
+	var cash_component := roundi(maxi(0, rv_cash) * 0.80)
+	var product_value := roundi(monthly_sales * 0.42 * EstateSim.era_market_scale(state.year) * 12)
+	var base_val: int = maxi(int(round(250000.0 * EstateSim.era_ops_mult(state.year))), cash_component + product_value + rv_rep * int(round(4000.0 * EstateSim.era_ops_mult(state.year))) + site_asset_val + leg_asset_val)
 	var premium: float = 1.35
 	var tier_label: String = "公允溢价（1.35×）"
 	# 强势 / 失血抄底阈值随年代经济倍率缩放，中后期弱势友商仍可触发真实抄底窗口
 	var strong_bar: int = int(round(900000.0 * era_m_ma))
 	var distress_bar: int = int(round(300000.0 * era_m_ma))
-	if rv_cash >= strong_bar or rv_rep >= 65:
+	var strong := rv_cash >= strong_bar or rv_rep >= 65
+	if strong:
 		premium = 1.55
 		tier_label = "强势溢价（1.55×）"
 	elif rv_cash < distress_bar and rv_rep < 35:
@@ -456,7 +563,7 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	if rel >= 40:
 		premium = maxf(1.08, premium - 0.08)
 		tier_label += " · 盟友折让"
-	var ma_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("ma_disc", 0.0))
+	var ma_disc: float = float(state.founder_talent().get("ma_disc", 0.0))
 	if ma_disc > 0.0:
 		premium = maxf(1.02, snappedf(premium * (1.0 - ma_disc), 0.01))
 		tier_label += " · 老商海9折"
@@ -492,12 +599,36 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 			tier_label += " · 资本流派-%d%%" % int(round((1.0 - ma_cost_mult) * 100.0))
 
 	var buyout_price: int = maxi(100000, int(round(float(base_val) * premium * discount_mult / 10000.0)) * 10000)
+	if site_buy_total > 0:
+		# 折上折及激进整合 10% 返现后仍不得低于繁荣期卖楼变现上限（0.85 * 1.06 = 0.901），封死并购倒卖套利
+		var site_floor: int = int(ceil(float(site_buy_total) * 1.02 / 10000.0)) * 10000
+		buyout_price = maxi(buyout_price, site_floor)
+	var capacity := ma_capacity(state)
+	if capacity.concentrated:
+		buyout_price = roundi(buyout_price * (1.0 + capacity.concentration_pct / 100.0) / 10000.0) * 10000
+		tier_label += " · 集中收购 +%d%%" % capacity.concentration_pct
+	# 产权竞价单独计价，不参与股权溢价与并购折扣，也不计入楼盘市值。
+	buyout_price += bid_extra
 	var finance_cash: int = int(round(float(buyout_price) * 0.60))
 	var finance_loan: int = buyout_price - finance_cash
+	var months := int(capacity.base_months)
+	var extra_handover: bool = capacity.acquired >= 2 and strong and not winter_distressed
+	if extra_handover:
+		months += 1 if rel >= 40 else 2
+	var blocked := ""
+	if not can_acquire_rivals(state):
+		blocked = "战略并购需进入 1992 年、完成上市或声望达到 45。"
+	elif capacity.wait > 0:
+		blocked = "整合团队已满，%d 个月后可再签约。" % capacity.wait
 
 	return {
 		"ok": true,
-		"can_acquire": can_acquire_rivals(state),
+		"can_acquire": blocked.is_empty(),
+		"blocked_reason": blocked,
+		"integration_months": months,
+		"can_fast_track": extra_handover and rel < 40,
+		"property_bid_extra": bid_extra,
+		"product_value": product_value,
 		"rival_id": rival_id,
 		"rival_name": String(rv.get("name", "友商")),
 		"ceo_name": NpcEventSim.rival_ceo_name(rv),
@@ -509,7 +640,7 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 		"tier_label": tier_label,
 		"relation": rel,
 		"buyout_price": buyout_price,
-		"can_finance": state.ipo_completed,
+		"can_finance": state.ipo_completed and state.challenge_mode != "no_loan",
 		"finance_cash": finance_cash,
 		"finance_loan": finance_loan,
 		"sites": site_previews,
@@ -547,6 +678,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	var pv: Dictionary = ma_buyout_preview(state, data, rival_id)
 	if not bool(pv.get("ok", false)):
 		return pv
+	if not pv.can_acquire:
+		return {"ok": false, "msg": pv.blocked_reason}
 	if use_financing and state.challenge_mode == "no_loan":
 		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止使用并购配套贷款，请改用全现金交割！"}
 	if use_financing and not state.ipo_completed:
@@ -582,15 +715,35 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	var transferred_sites: Array = []
 	for lid_k in state.rival_sites.keys().duplicate():
 		var rs: Dictionary = state.rival_sites[lid_k]
+		if rs.has("co_tenants") and rs["co_tenants"] is Array:
+			var kept_co: Array = []
+			for co_r in (rs["co_tenants"] as Array):
+				if int((co_r as Dictionary).get("rival_id", -1)) != rival_id:
+					kept_co.append(co_r)
+			rs["co_tenants"] = kept_co
 		if int(rs.get("rival_id", -1)) != rival_id:
 			continue
 		var lid: int = int(rs.get("landmark_id", int(lid_k)))
-		state.rival_sites.erase(lid_k)
+		var remain_co: Array = (rs.get("co_tenants", []) as Array).duplicate(true) if (rs.get("co_tenants", []) is Array) else []
 		if transferred_sites.size() < 2 and EstateSim.get_site_by_landmark(state, lid).is_empty() and data.landmarks_by_id.has(lid):
+			state.rival_sites.erase(lid_k)
 			var lm: Dictionary = data.landmarks_by_id[lid]
 			var allowed: Array = EstateSim.allowed_roles_for_landmark(lm)
 			var eff_role: String = String(allowed[0]) if not allowed.is_empty() else "hq"
 			var base_fc: int = int(lm.get("factory_capacity", 0))
+			var inherited_tenants: Array = []
+			var max_in_s: int = EstateSim.max_tenant_slots(lm)
+			for co_inh in remain_co:
+				if inherited_tenants.size() >= max_in_s:
+					break
+				var ci_d: Dictionary = co_inh as Dictionary
+				inherited_tenants.append({
+					"rival_id": int(ci_d.get("rival_id", -1)),
+					"name": String(ci_d.get("rival_name", "友商")),
+					"monthly_rent": EstateSim.npc_tenant_monthly_rent(lm, state.year, 0),
+					"months_left": 12,
+					"since_date": state.date_string(),
+				})
 			state.owned_sites.append({
 				"landmark_id": lid,
 				"name": String(lm.get("name", "中关村大楼")),
@@ -598,9 +751,12 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"col": int(lm.get("col", 10)),
 				"row": int(lm.get("row", 10)),
 				"mode": "owned",
+				"bought_turn": state.turn_index,
+				"buy_cost": int((pv.sites[transferred_sites.size()] as Dictionary).get("buy_cost", 0)) if transferred_sites.size() < (pv.sites as Array).size() else 0,
 				"role": eff_role,
 				"level": 2,
 				"monthly_rent": 0,
+				"tenants": inherited_tenants,
 				"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
 				"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (EstateSim.hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0),
 				"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
@@ -608,6 +764,14 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			})
 			state.record_owned_landmark(lid)
 			transferred_sites.append(String(lm.get("name", "写字楼")))
+		elif not remain_co.is_empty():
+			var next_a: Dictionary = remain_co.pop_front() as Dictionary
+			rs["rival_id"] = int(next_a.get("rival_id", -1))
+			rs["rival_name"] = String(next_a.get("rival_name", "友商"))
+			rs["since_date"] = String(next_a.get("since_date", ""))
+			rs["co_tenants"] = remain_co
+		else:
+			state.rival_sites.erase(lid_k)
 
 	# 2. 清空被并购友商竞品与未结诉讼，并将专利沉淀为封顶研发经验加成
 	var kept_lw: Array = []
@@ -615,6 +779,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		if String((lw_ma as Dictionary).get("opponent", "")) != rname:
 			kept_lw.append(lw_ma)
 	state.active_lawsuits = kept_lw
+	if not state.rival_price_war.is_empty() and String(state.rival_price_war.get("rival_name", "")) == rname:
+		state.rival_price_war = {}
 	var kept_rp: Array = []
 	for rp in state.rival_products:
 		if int(rp.get("rival_id", -1)) != rival_id:
@@ -628,15 +794,12 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	EstateSim.refresh_office_tier(state)
 	var recruited_names: Array = []
 	var unlocked_names: Array = []
-	var legs_raw: Array = TalentSim.legends_for_company(state, data, rival_id)
-	for i in range(mini(2, legs_raw.size())):
-		var lt: Dictionary = legs_raw[i]
+	for lt: Dictionary in pv.legends:
 		var tid: int = int(lt.get("id", -1))
 		if state.hired_talent_ids.has(str(tid)):
 			continue
 		if state.staff.size() < EstateSim.total_staff_capacity(state):
 			var assigned_r: String = TalentSim.default_room_for_role(String(lt.get("role", "software")))
-			var scaled_sal: int = TalentSim.era_scaled_salary(state, lt)
 			var ma_member: Dictionary = {
 				"id": tid,
 				"name": String(lt.get("name", "名将")),
@@ -648,7 +811,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"biz_skill": int(lt.get("biz_skill", 80)),
 				"loyalty": 82,
 				"affection": 50,
-				"monthly_salary": scaled_sal,
+				# legends_for_company 已按当年工资水平换算过一次。
+				"monthly_salary": int(lt.monthly_salary),
 				"legendary": true,
 				"former_company": rname,
 			}
@@ -664,7 +828,12 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			state.poach_discount_ids[str(tid)] = true
 			unlocked_names.append(String(lt.get("name", "")))
 
-	state.add_reputation(6)
+	var was_nemesis_ma: bool = RivalAiSim.is_nemesis(state, rival_id)
+	state.add_reputation(10 if was_nemesis_ma else 6)
+	if was_nemesis_ma:
+		state.defeated_nemesis_ids[str(rival_id)] = state.date_string()
+		state.add_chronicle("终结宿敌", "一举并购核心宿敌【%s】，中关村宿命对决完美收官（额外声望 +4）！" % rname)
+		RivalAiSim.refresh_nemeses(state, data, [])
 	EstateSim.refresh_office_tier(state)
 
 	# 4. 刊发《中关村商报》并购号外头版
@@ -703,17 +872,24 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 
 	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
 	var eff_int_mode: String = "aggressive" if integration_mode == "aggressive" else "steady"
+	var months := int(pv.integration_months)
 	var int_note: String = ""
 	if eff_int_mode == "aggressive":
-		var synergy_cash: int = int(round(float(buyout_price) * 0.10 / 1000.0)) * 1000
+		var synergy_cash: int = int(round(float(buyout_price - int(pv.property_bid_extra)) * 0.10 / 1000.0)) * 1000
 		state.cash += synergy_cash
 		state.record_ledger("investing_in", synergy_cash)
 		state.add_rd_bonus(0.01)
-		state.ma_integration = {"rival_name": rname, "months_left": 3, "mode": "aggressive"}
-		int_note = "（激进吸收：立即回笼资产 %s + 额外研发 +1%%，进入 3 月团队磨合期）" % ThemeFactory.fmt_compact_money(synergy_cash)
+		int_note = "（激进吸收：立即回笼 %s，额外研发 +1%%，整合期 %d 个月，全员每月忠诚 -2）" % [ThemeFactory.fmt_compact_money(synergy_cash), months]
 	else:
-		state.ma_integration = {"rival_name": rname, "months_left": 3, "mode": "steady"}
-		int_note = "（平稳融合：3 月后圆满收官再获全员忠诚 +4、声望 +2）"
+		int_note = "（平稳融合：%d 个月后全员忠诚 +4、声望 +2）" % months
+	var deal := {"rival_name": rname, "months_left": months, "mode": eff_int_mode}
+	if state.ma_integration.is_empty():
+		state.ma_integration = deal
+	else:
+		var parallel: Array = state.ma_integration.get("parallel", [])
+		parallel.append(deal)
+		state.ma_integration["parallel"] = parallel
+		int_note += "当前共 %d 笔并行整合，各笔效果叠加。" % (parallel.size() + 1)
 	state.record_decision("buyout", rname, "战略并购·%s" % ("激进吸收" if eff_int_mode == "aggressive" else "平稳融合"), {"price": buyout_price, "summary": "%s，成交价 %s%s" % [asset_desc, ThemeFactory.fmt_compact_money(buyout_price), int_note], "tone": "good"})
 	return {
 		"ok": true,

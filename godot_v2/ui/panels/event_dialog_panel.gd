@@ -54,6 +54,7 @@ static func _resolve_era_stamp(ev_id: String, chain_tag: String, title_s: String
 static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Callable) -> void:
 	var ev: Dictionary = state.pending_era_event
 	if ev.is_empty():
+		box.add_child(UiWidgets.make_label("暂无待决定的时代事件，可关闭本窗口继续经营。", 13, ThemeFactory.COL_MUTED))
 		return
 	var ev_year: int = int(ev.get("year", state.year))
 	var ev_id: String = String(ev.get("id", ""))
@@ -93,7 +94,6 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		tr.texture = b_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.material = ThemeFactory.make_opt1_daylight_material(0.76, 0.62, 0.03)
 		art_ov.add_child(tr)
 
 		var badge_row: HBoxContainer = HBoxContainer.new()
@@ -137,6 +137,16 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var dl: Label = UiWidgets.make_label(String(ev.get("desc", "")), ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_box.add_child(dl)
+	var era_note_s: String = String(ev.get("era_note", "")).strip_edges()
+	if not era_note_s.is_empty():
+		var en_bar: PanelContainer = PanelContainer.new()
+		var en_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_BORDER, 7, 1, 10, 5, 0)
+		en_sb.border_width_left = 3
+		en_bar.add_theme_stylebox_override("panel", en_sb)
+		title_box.add_child(en_bar)
+		var en_l: Label = UiWidgets.make_label("时代回声 · " + era_note_s, ThemeFactory.FONT_META, ThemeFactory.COL_AGENCY_DARK, false)
+		en_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		en_bar.add_child(en_l)
 
 	var choices: Array = ev.get("choices", [])
 	for i in range(choices.size()):
@@ -160,8 +170,12 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 					effect_chips.append(ts)
 
 		var eff_era_c: int = ProgressionSim.effective_era_choice_cash(state, ch)
-		if eff_era_c != int(ch.get("cash", 0)):
-			effect_chips.append("时代折算：%s%s" % ["+" if eff_era_c > 0 else "−", ThemeFactory.fmt_compact_money(absi(eff_era_c))])
+		var eff_era_d: int = ProgressionSim.effective_era_choice_debt(state, ch)
+		if eff_era_c != int(ch.get("cash", 0)) or eff_era_d != int(ch.get("debt", 0)):
+			var scale_s: String = "%s%s" % ["+" if eff_era_c > 0 else "−", ThemeFactory.fmt_compact_money(absi(eff_era_c))]
+			if eff_era_d > 0:
+				scale_s += " / 债 +%s" % ThemeFactory.fmt_compact_money(eff_era_d)
+			effect_chips.append("时代折算：" + scale_s)
 		if act_s in ["winter_hunt", "cliff_buyout"]:
 			effect_chips.append("拍板后直达【商战中心 · 标准与洗牌】")
 		var aff_era: Dictionary = ProgressionSim.era_choice_affordability(state, choices, i)
@@ -220,6 +234,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Callable) -> void:
 	var ev: Dictionary = state.pending_npc_event
 	if ev.is_empty():
+		box.add_child(UiWidgets.make_label("暂无待处理的来访或员工事件，可关闭本窗口继续经营。", 13, ThemeFactory.COL_MUTED))
 		return
 	var member: Dictionary = ev.get("staff_member", {})
 	var ev_kind: String = String(ev.get("kind", ""))
@@ -268,11 +283,11 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		meta_flow.add_child(UiWidgets.make_badge("外部商界贵宾 · 会客室洽谈", ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
 		meta_flow.add_child(UiWidgets.make_badge("当前现金 %s" % ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_TEXT_SUB))
 	else:
-		meta_flow.add_child(UiWidgets.make_label("技术 %d · 商务 %d · 忠诚 %d · 月薪 ¥%d" % [
+		meta_flow.add_child(UiWidgets.make_label("技术 %d · 商务 %d · 忠诚 %d · 月薪 %s" % [
 			int(member.get("tech_skill", 65)),
 			int(member.get("biz_skill", 65)),
 			int(member.get("loyalty", 75)),
-			TalentSim.effective_monthly_salary(state, member) if member.has("monthly_salary") else 600,
+			ThemeFactory.fmt_money(TalentSim.effective_monthly_salary(state, member) if member.has("monthly_salary") else 600),
 		], 12, ThemeFactory.COL_TEXT_SUB, true))
 
 	hv.add_child(UiWidgets.SpeechQuoteBox.new(String(ev.get("dialogue", "")), accent))
@@ -350,7 +365,7 @@ static func build_launch_gala_payload(state: GameState, prod: Dictionary) -> Dic
 	var s_d2: int = int(dim_scores[2]) if dim_scores.size() > 2 else score
 	var s_stab: int = clampi(100 - bug_risk * 2, 48, 99)
 	var s_comm: int = clampi(int(round(float(score) * 0.92 + (8.0 if wave_pct > 0 else 4.0))), 52, 99)
-	var tier_short: String = "S级精品" if score >= 88 else ("A级力作" if score >= 78 else ("B级良品" if score >= 65 else "C级初版"))
+	var tier_short := OperationsSim.product_grade(score)
 	return {
 		"product_name": p_name,
 		"version": ver,
@@ -404,7 +419,7 @@ static func render_product_launch(
 	var media_review: String = String(prod.get("media_review", "研发团队攻克关键瓶颈，顺利推向中关村市场！"))
 	var retired_names: Array = payload.get("retired_old_names", [])
 
-	var tier_short: String = "S级精品" if score >= 88 else ("A级力作" if score >= 78 else ("B级良品" if score >= 65 else "C级初版"))
+	var tier_short := OperationsSim.product_grade(score)
 	var is_hw_launch: bool = String(prod.get("kind", "software")) == "hardware"
 
 	box.add_child(UiWidgets.GoldenRibbonBanner.new("✦ 新品研发圆满收官 · 挂牌上市盛典 ✦"))
@@ -447,10 +462,16 @@ static func render_product_launch(
 	var radar_vals: Array = [s_d2, s_d0, s_stab, s_d1, s_comm]
 	radar_vb.add_child(UiWidgets.WarmGoldRadarChart.new(radar_axes, radar_vals))
 
-	var rad_cap: Label = UiWidgets.make_label("5轴综合评测：%d分（%s） · 「%s」" % [score, tier_short, media_review], 12, ThemeFactory.COL_TEXT, true)
+	var rad_cap: Label = UiWidgets.make_label("三维加权 %d/99（%s） · %s" % [score, tier_short, media_review], 12, ThemeFactory.COL_TEXT, true)
 	rad_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rad_cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	radar_vb.add_child(rad_cap)
+
+	# 《游戏开发物语》式 4 家年代媒体逐一翻牌评分条（支持点击跳过，满分 40）
+	var launch_yr_p: int = int(prod.get("launch_year", state.year))
+	var rev_key_p: String = "%d:%d" % [state.get_instance_id(), int(prod.get("id", prod_id))]
+	var is_narrow_p: bool = box.is_inside_tree() and box.get_viewport_rect().size.x < 680.0
+	box.add_child(PressReviewStrip.build_strip(prod if not prod.is_empty() else {"id": prod_id, "weighted_score": score, "bug_risk": bug_risk}, launch_yr_p, rev_key_p, is_narrow_p))
 
 	# 功勋团队与生态加成徽章条
 	var team_row: HFlowContainer = HFlowContainer.new()
@@ -482,7 +503,7 @@ static func render_product_launch(
 
 	# 三列商业上市核心规格槽（MetricTripletBay）
 	var bug_txt: String = "零隐患 · 稳定" if bug_risk <= 0 else ("%d%% · 良好" % bug_risk if bug_risk < 18 else "%d%% · 需打补丁" % bug_risk)
-	var hype_txt: String = "S级爆款 · 全城热议" if score >= 88 else ("A级力作 · 迅速走量" if score >= 78 else ("稳定放量 · 值得推广" if score >= 65 else "试水初版 · 建议迭代"))
+	var hype_txt: String = "S级爆款 · 全城热议" if score >= OperationsSim.EXCEPTIONAL_SCORE else ("A级力作 · 迅速走量" if score >= 78 else ("稳定放量 · 值得推广" if score >= 65 else "试水初版 · 建议迭代"))
 	box.add_child(UiWidgets.make_metric_triplet_bay([
 		{"label": "首发零售定价", "value": ThemeFactory.fmt_money(sell_p), "sub": "单位成本 " + ThemeFactory.fmt_money(unit_c), "color": ThemeFactory.COL_PRIMARY},
 		{"label": "单套预估毛利", "value": "+" + ThemeFactory.fmt_money(margin_p), "sub": hype_txt, "color": ThemeFactory.COL_GREEN_DARK},
@@ -506,23 +527,82 @@ static func render_product_launch(
 	box.add_child(act_flow)
 
 	if not prod.is_empty():
+		var pid_st: int = int(prod.get("id", prod_id))
+		var cur_stance: String = String(prod.get("launch_stance", ""))
+		var stance_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if cur_stance.is_empty() else ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_WARM)
+		box.add_child(stance_card)
+		var st_hb: HBoxContainer = HBoxContainer.new()
+		st_hb.add_theme_constant_override("separation", 8)
+		stance_card.add_child(st_hb)
+		if cur_stance.is_empty():
+			var st_lbl: Label = UiWidgets.make_label("首销定位拍板（二选一 · 锁定后生效）：", 12, ThemeFactory.COL_TEXT, true)
+			st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			st_hb.add_child(st_lbl)
+			for st_spec in [
+				{"k": "value", "t": "性价比走量 (0.88×价 · 销量+22% · 分销+18%)", "role": "secondary"},
+				{"k": "flagship", "t": "旗舰溢价 (1.16×价 · 销量-22% · 分销-12%)", "role": "gold"},
+			]:
+				var b_st: Button = Button.new()
+				b_st.text = String(st_spec["t"])
+				b_st.custom_minimum_size = Vector2(0, 32)
+				b_st.add_theme_font_size_override("font_size", 11)
+				ThemeFactory.style_role_button(b_st, String(st_spec["role"]), 7)
+				UiWidgets.attach_button_juice(b_st)
+				var sk_cap: String = String(st_spec["k"])
+				b_st.pressed.connect(func() -> void:
+					on_action.call(MarketSim.set_own_product_launch_stance(state, pid_st, sk_cap), "click")
+				)
+				st_hb.add_child(b_st)
+		else:
+			var st_def_c: Dictionary = MarketSim.LAUNCH_STANCES.get(cur_stance, {}) as Dictionary
+			var st_done_l: Label = UiWidgets.make_label("✓ 已锁定首销定位：【%s】 · %s" % [
+				String(st_def_c.get("label", cur_stance)), String(st_def_c.get("desc", ""))
+			], 12, ThemeFactory.COL_GREEN_DARK if cur_stance == "value" else ThemeFactory.COL_AMBER_HOVER, true)
+			st_done_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			st_done_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			st_hb.add_child(st_done_l)
+
 		var last_promo: int = int(prod.get("last_launch_promo_turn", -99))
 		if state.turn_index - last_promo >= 12:
-			var lcost: int = MarketSim.launch_event_cost(state, prod)
-			var b_evt: Button = Button.new()
-			b_evt.text = "举办新品发布会 (%s)" % ThemeFactory.fmt_compact_money(lcost)
-			b_evt.tooltip_text = "举办中关村媒体新品发布会：知名度 +30、触发 3 个月 +16% 热销、声望 +2 并现场签下渠道意向大单"
-			b_evt.custom_minimum_size = Vector2(198, 40)
-			ThemeFactory.style_role_button(b_evt, "gold", 8)
-			UiWidgets.apply_affordability(b_evt, state.cash, lcost)
-			UiWidgets.attach_button_juice(b_evt)
-			var pid_cap: int = int(prod.get("id", prod_id))
-			b_evt.pressed.connect(func() -> void:
-				on_action.call(MarketSim.run_product_launch_event(state, data, pid_cap), "fanfare")
-			)
-			act_flow.add_child(b_evt)
+			var gamble_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_ALT)
+			box.add_child(gamble_card)
+			var gv: VBoxContainer = VBoxContainer.new()
+			gv.add_theme_constant_override("separation", 6)
+			gamble_card.add_child(gv)
+			var risk2: Dictionary = MarketSim.launch_event_risk_info(prod, 2)
+			var g_hdr: Label = UiWidgets.make_label("新品发布会策略博弈 · 豪赌评估：%s" % String(risk2.get("hint", "")), 12, ThemeFactory.COL_RED_DARK if bool(risk2.get("backfire", false)) else ThemeFactory.COL_AMBER_HOVER, true)
+			g_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			gv.add_child(g_hdr)
+			gv.add_child(UiWidgets.make_label("最高档要求隐患低于 15% 且评分至少 68 分，达到 76 分可破圈。新品已上市，可选低档规避翻车。", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB))
+			var g_row: HBoxContainer = HBoxContainer.new()
+			g_row.add_theme_constant_override("separation", 8)
+			gv.add_child(g_row)
+			for t_raw in MarketSim.LAUNCH_EVENT_TIERS:
+				var td: Dictionary = t_raw as Dictionary
+				var tidx: int = int(td["tier"])
+				var lcost: int = MarketSim.launch_event_cost(state, prod, tidx)
+				var b_evt: Button = Button.new()
+				b_evt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_evt.custom_minimum_size = Vector2(0, 38)
+				b_evt.add_theme_font_size_override("font_size", 11)
+				var risk_tag: String = " · ⚠会翻车" if (tidx == 2 and bool(risk2.get("backfire", false))) else (" · ★破圈" if (tidx == 2 and bool(risk2.get("viral", false))) else "")
+				b_evt.text = "%s (%s%s)" % [String(td["name"]), ThemeFactory.fmt_compact_money(lcost), risk_tag]
+				b_evt.tooltip_text = String(td["desc"])
+				var btn_role: String = "secondary" if tidx == 0 else ("gold" if tidx == 1 else ("danger" if bool(risk2.get("backfire", false)) else "primary"))
+				ThemeFactory.style_role_button(b_evt, btn_role, 8)
+				UiWidgets.apply_affordability(b_evt, state.cash, lcost)
+				UiWidgets.attach_button_juice(b_evt)
+				var tidx_cap: int = tidx
+				b_evt.pressed.connect(func() -> void:
+					var res_ev: Dictionary = MarketSim.run_product_launch_event(state, data, pid_st, null, tidx_cap)
+					on_action.call(res_ev, "alert" if String(res_ev.get("outcome", "")) == "backfire" else "fanfare")
+				)
+				g_row.add_child(b_evt)
 		else:
-			act_flow.add_child(UiWidgets.make_badge("✓ 已举办新品发布会 · 热度 %d · 3月热销 +16%%" % int(round(float(prod.get("awareness", 75.0)))), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+			var out_k: String = String(prod.get("launch_event_outcome", "boom"))
+			var out_txt: String = "⚠ 发布会翻车 · 热度 %d · 3月-15%%（请速打补丁）" % int(round(float(prod.get("awareness", 30.0)))) if out_k == "backfire" else ("★ 发布会轰动破圈 · 热度 %d · 4月热销 +32%%" % int(round(float(prod.get("awareness", 100.0)))) if out_k == "viral" else "✓ 已举办新品发布会 · 热度 %d" % int(round(float(prod.get("awareness", 75.0)))))
+			act_flow.add_child(UiWidgets.make_badge(out_txt, ThemeFactory.COL_RED_SOFT if out_k == "backfire" else (ThemeFactory.COL_AMBER_SOFT if out_k == "viral" else ThemeFactory.COL_GREEN_SOFT), ThemeFactory.COL_RED_DARK if out_k == "backfire" else (ThemeFactory.COL_AMBER_HOVER if out_k == "viral" else ThemeFactory.COL_GREEN_DARK)))
 
 	var b_mkt: Button = Button.new()
 	b_mkt.text = "前往卖场定价 / 补货 →"

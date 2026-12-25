@@ -193,6 +193,7 @@ if ($buildWin) {
             exit 1
         }
         if ($SignCertPfxPath) {
+            Write-Warning "signtool PFX mode passes /p on argv; prefer certificate store thumbprint (/sha1) in shared CI environments."
             Write-Host ">>> Code-signing $outExe with PFX certificate ($SignCertPfxPath)..." -ForegroundColor Cyan
             & $signtool.Source sign /f $SignCertPfxPath /p $SignCertPfxPass /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
         } else {
@@ -313,18 +314,20 @@ if ($buildAnd) {
     $editorSettings = Join-Path $godotCfgDir 'editor_settings-4.3.tres'
     $jdkFwd = ($jdkHome -replace '\\', '/')
     $sdkFwd = ($sdkHome -replace '\\', '/')
+    $jdkEsc = $jdkFwd.Replace('$', '$$')
+    $sdkEsc = $sdkFwd.Replace('$', '$$')
     if (-not (Test-Path $editorSettings)) {
         $esBody = "[gd_resource type=`"EditorSettings`" format=3]`n`n[resource]`nexport/android/java_sdk_path = `"$jdkFwd`"`nexport/android/android_sdk_path = `"$sdkFwd`"`n"
         [System.IO.File]::WriteAllText($editorSettings, $esBody, (New-Object System.Text.UTF8Encoding($false)))
     } else {
         $esText = [System.IO.File]::ReadAllText($editorSettings, [System.Text.Encoding]::UTF8)
         if ($esText -match '(?m)^export/android/java_sdk_path\s*=.*$') {
-            $esText = [regex]::Replace($esText, '(?m)^export/android/java_sdk_path\s*=.*$', "export/android/java_sdk_path = `"$jdkFwd`"")
+            $esText = [regex]::Replace($esText, '(?m)^export/android/java_sdk_path\s*=.*$', "export/android/java_sdk_path = `"$jdkEsc`"")
         } else {
             $esText = $esText.TrimEnd() + "`nexport/android/java_sdk_path = `"$jdkFwd`"`n"
         }
         if ($esText -match '(?m)^export/android/android_sdk_path\s*=.*$') {
-            $esText = [regex]::Replace($esText, '(?m)^export/android/android_sdk_path\s*=.*$', "export/android/android_sdk_path = `"$sdkFwd`"")
+            $esText = [regex]::Replace($esText, '(?m)^export/android/android_sdk_path\s*=.*$', "export/android/android_sdk_path = `"$sdkEsc`"")
         } else {
             $esText = $esText.TrimEnd() + "`nexport/android/android_sdk_path = `"$sdkFwd`"`n"
         }
@@ -349,6 +352,10 @@ if ($buildAnd) {
     }
 
     $ksPath = $AndroidKeystorePath
+    if ($RequireStoreSigning -and (-not $ksPath -or -not (Test-Path -LiteralPath $ksPath))) {
+        Write-Error "RequireStoreSigning set for Android, but -AndroidKeystorePath '$ksPath' is missing or does not exist."
+        exit 1
+    }
     if (-not $ksPath) {
         $localKsDir = Join-Path $repoRoot '.tools\android'
         $ksDir = if (Test-Path $localKsDir) { $localKsDir } elseif (Test-Path 'C:\YQwork\zgcv2\.tools\android') { 'C:\YQwork\zgcv2\.tools\android' } else { $localKsDir }
@@ -391,9 +398,10 @@ if ($buildAnd) {
         }
 
         # Check if Godot already signed the AAB via export preset; otherwise sign via jarsigner
+        # Note: jarsigner -verify exits 0 even for unsigned archives ("jar is unsigned."), so inspect output text.
         $alreadySigned = $false
-        & $jarsigner -verify $rawAab 2>&1 | Out-Null
-        if ($LASTEXITCODE -eq 0) {
+        $rawVerifyOut = (& $jarsigner -verify $rawAab 2>&1) | Out-String
+        if ($LASTEXITCODE -eq 0 -and $rawVerifyOut -match 'jar verified\.' -and $rawVerifyOut -notmatch 'jar is unsigned') {
             $alreadySigned = $true
         }
         if ($alreadySigned) {
@@ -416,9 +424,10 @@ if ($buildAnd) {
         }
 
         Write-Host ">>> Verifying Android AAB signature..." -ForegroundColor Cyan
-        & $jarsigner -verify -certs $signedPkg
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "jarsigner verify failed with exit code $LASTEXITCODE"
+        $signedVerifyOut = (& $jarsigner -verify -certs $signedPkg 2>&1) | Out-String
+        Write-Host $signedVerifyOut
+        if ($LASTEXITCODE -ne 0 -or $signedVerifyOut -notmatch 'jar verified\.' -or $signedVerifyOut -match 'jar is unsigned') {
+            Write-Error "jarsigner verify failed or AAB is unsigned (exit=$LASTEXITCODE)."
             exit 1
         }
         Remove-Item -Path $rawAab -Force -ErrorAction SilentlyContinue

@@ -157,10 +157,17 @@ $suites = @(
     @{ Name = 'deep_qa_suite';    Script = 'res://tests/deep_qa_suite.gd';    Timeout = [Math]::Max($TimeoutSec, 60) },
     @{ Name = 'ui_smoke_test';    Script = 'res://tests/ui_smoke_test.gd';    Timeout = $TimeoutSec },
     @{ Name = 'deep_ui_e2e';      Script = 'res://tests/deep_ui_e2e.gd';      Timeout = [Math]::Max($TimeoutSec, 60) },
+    @{ Name = 'office_layout_test'; Script = 'res://tests/office_layout_test.gd'; Timeout = $TimeoutSec },
+    @{ Name = 'mobile_panels_test'; Script = 'res://tests/mobile_panels_test.gd'; Timeout = [Math]::Max($TimeoutSec, 60) },
     @{ Name = 'audio_suite';      Script = 'res://tests/audio_suite.gd';      Timeout = $TimeoutSec },
     @{ Name = 'stage2_anim_test'; Script = 'res://tests/stage2_anim_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'stage3_sim_test';  Script = 'res://tests/stage3_sim_test.gd';  Timeout = $TimeoutSec },
     @{ Name = 'p1_regression';    Script = 'res://tests/p1_regression.gd';    Timeout = $TimeoutSec },
+    @{ Name = 'acquisition_balance_test'; Script = 'res://tests/acquisition_balance_test.gd'; Timeout = $TimeoutSec },
+    @{ Name = 'rival_economy_test'; Script = 'res://tests/rival_economy_test.gd'; Timeout = $TimeoutSec },
+    @{ Name = 'notice_budget_test'; Script = 'res://tests/notice_budget_test.gd'; Timeout = $TimeoutSec },
+    @{ Name = 'v37_systems_test';   Script = 'res://tests/v37_systems_test.gd';   Timeout = $TimeoutSec },
+    @{ Name = 'v38_iteration_test'; Script = 'res://tests/v38_iteration_test.gd'; Timeout = [Math]::Max($TimeoutSec, 60) },
     @{ Name = 'compile_shaders';  Script = 'res://tests/compile_shaders.gd';  Timeout = $TimeoutSec }
 )
 

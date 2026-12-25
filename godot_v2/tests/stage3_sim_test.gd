@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_market_no_dilution_soft_cap_trends_clearance(data)
 	_test_talent_mgmt_managers_traits(data)
 	_test_operations_lead_antidilution_and_v2v3_wave(data)
+	_test_upgrade_lock(data)
 	_test_dos_rd_mechanics(data)
 	_test_commercial_chronicle_events_endings(data)
 	_test_strategic_ma(data)
@@ -31,6 +32,8 @@ func _init() -> void:
 	_test_balance_and_content_upgrades(data)
 	_test_three_pillars_realworld_design(data)
 	_test_dos_rd_and_sales_deep_upgrade(data)
+	_test_distributor_pricing(data)
+	_test_order_channel_lock(data)
 	_test_category_lifecycle_realworld_sunset(data)
 	_test_legend_c_suite_executives(data)
 	_test_executive_story_arcs(data)
@@ -38,6 +41,76 @@ func _init() -> void:
 	print("STAGE3_SIM_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_order_channel_lock(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "订单渠道测试", 7512)
+	st.own_products = [{"id": 71, "name": "试销软件", "category_id": 0, "kind": "software", "version": 1,
+		"stock": 100, "stock_cost": 20000, "unit_cost": 200, "sell_price": 1000, "base_price": 1000, "sales_channel": 2}]
+	# 旧档里的总代招标单、改直销后新接的订单，第二次改渠道时须分别保留原报价。
+	var old := {"id": 81, "kind": "tender", "client_name": "招标客户", "product_key": "own:71", "product_name": "试销软件", "qty": 10, "unit_price": 1000, "expires_in": 3}
+	st.pending_orders = [old]
+	MarketSim.set_own_product_channel(st, 71, 0)
+	_assert(MarketSim.order_fulfill_preview(st, old).gross_rev == 8500 and MarketSim.tender_bid_preview(st, data, old).bid_total == 9520,
+		"Order channels: switching to direct keeps the original fee on delivery and counteroffers")
+	var direct := {"id": 82, "kind": "order", "client_name": "直销客户", "product_key": "own:71", "product_name": "试销软件", "qty": 10, "unit_price": 1000, "expires_in": 3}
+	st.pending_orders.append(direct)
+	MarketSim.set_own_product_channel(st, 71, 1)
+	st = GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	_assert(MarketSim.order_payout(st, st.pending_orders[0]) == 8500 and MarketSim.order_payout(st, st.pending_orders[1]) == 10000,
+		"Order channels: two orders for one product keep distinct quotes after save/load")
+	var before := st.cash
+	var manual := MarketSim.fulfill_order(st, 81)
+	st.set_auto_ops_mode(3)
+	MarketSim._run_auto_orders_if_enabled(st, [], data)
+	_assert(manual.get("revenue", 0) == 8500 and st.pending_orders.is_empty() and st.cash == before + 18500,
+		"Order channels: manual and automatic delivery each pay the locked amount")
+
+
+func _test_distributor_pricing(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "渠道核价", 7511)
+	st.rival_products = []
+	var product := {"id": 1, "name": "旗舰", "category_id": 0, "kind": "software", "version": 4,
+		"weighted_score": 98, "base_price": 1000, "sell_price": 1000, "unit_cost": 220,
+		"stock": 2000, "stock_cost": 380000, "awareness": 100.0, "protection_level": 2, "sales_channel": 2, "bug_risk": 0}
+	var partner := {"id": "haidian_stall", "name": "测试渠道", "kind_pref": "any", "base_units": 26}
+	var rng := RandomNumberGenerator.new()
+	for demand in [26, 50000]:
+		var baseline := {}
+		var forecast := 0
+		for price in [1000, 1100, 2500]:
+			st.own_products = [product.duplicate()]
+			st.distributors = [partner.duplicate()]
+			st.distributors[0].base_units = demand
+			OperationsSim.set_own_product_price(st, 1, price)
+			var quote: Dictionary = MarketSim.distributor_offers(st, data)[0].quote
+			var est := int(MarketSim.available_distributors(st, data)[0].est_monthly_units)
+			rng.seed = 7511
+			var actual := MarketSim._settle_distributors_monthly(st, data, rng, [], 1.0)
+			_assert(actual.units > 0 and actual.revenue == actual.units * quote.net_unit and st.own_products[0].sell_price == price, "Distributor pays quoted net amount without overriding retail price")
+			if price == 1000:
+				baseline = actual
+				forecast = est
+				_assert(quote.net_unit == 860 and actual.cogs == actual.units * 190, "Standard rebate and booked inventory costs apply")
+			elif price == 1100:
+				_assert(quote.net_unit == 946 and not quote.overpriced and quote.demand_mult == 1.0, "Ordinary premium keeps its full settlement price")
+			else:
+				_assert(quote.overpriced and est < forecast and actual.revenue - actual.cogs <= baseline.revenue - baseline.cogs, "2.5x markup never beats fair distributor margin, including tight bandwidth")
+				_assert(actual.units < baseline.units if demand == 26 else actual.units == baseline.units, "Overpricing cuts demand even when a binding cap can mask it")
+	var other := product.duplicate()
+	other.merge({"id": 2, "name": "标准版", "weighted_score": 76}, true)
+	st.own_products = [product.duplicate(), other]
+	st.distributors = [partner.duplicate()]
+	OperationsSim.set_own_product_price(st, 1, 2500)
+	MarketSim._settle_distributors_monthly(st, data, rng, [], 1.0)
+	_assert(st.distributors[0].last_product == "标准版", "Distributor prefers fair stock to an overpriced flagship")
+	st.own_products = [product.duplicate()]
+	var sales := MarketSim.settle_monthly_market(st, data, rng, [])
+	var op: Dictionary = st.own_products[0]
+	OperationsSim.set_own_product_price(st, 1, 2500)
+	var net := MarketSim.product_last_month_net(st, op, false)
+	_assert(sales.dist_units > 0 and op.store_last_month_sold > 0 and net.gross_profit == op.total_gross_profit, "Historical retail and distributor margins survive repricing")
+	_assert(MarketSim.own_product_roi({"dev_cost": 100, "total_gross_profit": -30, "total_revenue": 500}).total_return == -30, "Losses cannot unlock profit milestones")
 
 
 func _test_gamestate_backward_compat(data: DataLoader) -> void:
@@ -170,14 +243,14 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 	_assert(is_equal_approx(float(fb["sales_demand_bonus"]), 0.30) and int(fb["extra_store_capacity"]) == 110 and int(fb["extra_agency_slots"]) == 18, "Facility sales Lv.6: +30% demand, +110 store cap, +18 agency slots")
 	_assert(is_equal_approx(float(fb["fixed_cost_discount"]), 0.12) and int(fb["affection_bonus"]) == 6, "Facility mgmt Lv.3: -12% fixed cost, +6 affection")
 	_assert(EstateSim.total_store_capacity(st) == store_cap_0 + 110, "Facility sales Lv.6 adds +110 to total_store_capacity")
-	# Base 4 + office_tier Lv.3 (+4) + sales facility Lv.6 (+18) = 26
-	_assert(EstateSim.max_agency_slots(st) == 26, "Facility sales Lv.6 + Tier 3 expands agency slots -> 26 (got %d)" % EstateSim.max_agency_slots(st))
+	# Base 4 + office_tier Lv.3 (+4) + sales facility Lv.6 (+18) + speculator perk (+2) = 28
+	_assert(EstateSim.max_agency_slots(st) == 28, "Facility sales Lv.6 + Tier 3 + speculator expands agency slots -> 28 (got %d)" % EstateSim.max_agency_slots(st))
 	_assert(is_equal_approx(EstateSim.total_rd_bonus(st), rd_b_0 + 0.18), "Facility lab Lv.3 adds +0.18 to total_rd_bonus")
 
-	# Multi-path agency slot expansion: HQ upgrade (+1) + store lease (+2) / upgrade (+2) / buyout (+1) + cap 36
+	# Multi-path agency slot expansion: HQ upgrade (+1) + store lease (+2) / upgrade (+2) / buyout (+1) + cap 38
 	var hq_id: int = int(st.owned_sites[0]["landmark_id"])
 	var up_hq: Dictionary = EstateSim.upgrade_site(st, hq_id, data)
-	_assert(bool(up_hq["ok"]) and EstateSim.max_agency_slots(st) == 27, "Agency slots: HQ Lv.1->2 adds +1 slot (26 -> 27, got %d)" % EstateSim.max_agency_slots(st))
+	_assert(bool(up_hq["ok"]) and EstateSim.max_agency_slots(st) == 29, "Agency slots: HQ Lv.1->2 adds +1 slot (28 -> 29, got %d)" % EstateSim.max_agency_slots(st))
 	var mall_lm_id: int = -1
 	for lm_s in data.landmarks:
 		if String(lm_s.get("zone_type", "")) == "mall" and EstateSim.is_landmark_open(lm_s, st.year) and EstateSim.get_site_by_landmark(st, int(lm_s["id"])).is_empty():
@@ -185,17 +258,17 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 			break
 	if mall_lm_id >= 0:
 		var lr_s: Dictionary = EstateSim.lease_landmark(st, data, mall_lm_id, "store")
-		_assert(bool(lr_s["ok"]) and EstateSim.max_agency_slots(st) == 29, "Agency slots: leasing store adds +2 slots (27 -> 29, got %d)" % EstateSim.max_agency_slots(st))
+		_assert(bool(lr_s["ok"]) and EstateSim.max_agency_slots(st) == 31, "Agency slots: leasing store adds +2 slots (29 -> 31, got %d)" % EstateSim.max_agency_slots(st))
 		var up_st: Dictionary = EstateSim.upgrade_site(st, mall_lm_id, data)
-		_assert(bool(up_st["ok"]) and EstateSim.max_agency_slots(st) == 31, "Agency slots: upgrading store Lv.1->2 adds +2 slots (29 -> 31, got %d)" % EstateSim.max_agency_slots(st))
+		_assert(bool(up_st["ok"]) and EstateSim.max_agency_slots(st) == 33, "Agency slots: upgrading store Lv.1->2 adds +2 slots (31 -> 33, got %d)" % EstateSim.max_agency_slots(st))
 		st.cash = 5000000
 		var buy_st: Dictionary = EstateSim.buy_landmark(st, data, mall_lm_id, "store")
-		_assert(bool(buy_st["ok"]) and EstateSim.max_agency_slots(st) == 32, "Agency slots: buying out Lv.2 store adds +1 owned slot (31 -> 32, got %d)" % EstateSim.max_agency_slots(st))
-	# Verify hard cap at 36 with many flagship stores
+		_assert(bool(buy_st["ok"]) and EstateSim.max_agency_slots(st) == 34, "Agency slots: buying out Lv.2 store adds +1 owned slot (33 -> 34, got %d)" % EstateSim.max_agency_slots(st))
+	# Verify hard cap at 38 with many flagship stores
 	var st_cap36: GameState = GameState.from_dict(st.to_dict())
 	for k in range(5):
 		st_cap36.owned_sites.append({"landmark_id": 900 + k, "name": "旗舰卖场%d" % k, "role": "store", "mode": "owned", "level": 5})
-	_assert(EstateSim.max_agency_slots(st_cap36) == 36, "Agency slots: hard cap clamps cleanly at 36 (got %d)" % EstateSim.max_agency_slots(st_cap36))
+	_assert(EstateSim.max_agency_slots(st_cap36) == 38, "Agency slots: hard cap clamps cleanly at 38 (got %d)" % EstateSim.max_agency_slots(st_cap36))
 
 	# Verify TurnEngine fixed cost discount actually reduces monthly rent
 	var raw_rent: int = EstateSim.total_monthly_rent(st)
@@ -234,7 +307,7 @@ func _test_market_no_dilution_soft_cap_trends_clearance(data: DataLoader) -> voi
 	var st_ov: GameState = TurnEngine.create_new_game(data, "heir", "客流溢出测试", 3006)
 	st_ov.cash = 600000
 	st_ov.owned_sites[0]["store_capacity"] = 65
-	st_ov.sales_bonus = 1.5
+	st_ov.sales_bonus = 1.8
 	for i in range(4):
 		MarketSim.sign_agency(st_ov, data, int(avail[i]["pid"]), 100)
 	var rng_ov: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -341,6 +414,53 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 	# Reassigning manager away from sales auto-clears site["manager_talent_id"]
 	TalentSim.reassign_room(st, 12, "lab")
 	_assert(not st.owned_sites[0].has("manager_talent_id") and EstateSim.get_site_manager(st, st.owned_sites[0]).is_empty(), "Talent 3.4: reassigning manager out of sales clears manager_talent_id")
+
+
+func _test_upgrade_lock(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "自研迭代锁", 7512)
+	st.cash = 2000000
+	st.staff.append({"id": 7512, "name": "主程", "room": "lab", "role": "software", "tech_skill": 80, "loyalty": 90})
+	st.owned_sites.append({"landmark_id": 99, "mode": "leased", "role": "lab", "level": 1})
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7512
+	var first := OperationsSim.start_project(st, data, 0, "星火 1.0")
+	_assert(first.ok and first.project.version == 1, "Upgrade lock fixture starts a new V1")
+	if not first.ok:
+		return
+	first.project.progress = 100.0
+	OperationsSim.settle_monthly_research(st, data, rng, [])
+	var upgrade := OperationsSim.start_project(st, data, 0, "星火 2.0", [4, 4, 4], -1, true)
+	_assert(upgrade.ok and upgrade.project.version == 2 and EstateSim.max_rd_projects(st) >= 2, "Upgrade lock fixture has V2 in progress and a free slot")
+	if not upgrade.ok:
+		return
+	_assert(OperationsSim.predecessor_preview(st, 0).next_version == 2, "An unfinished V2 cannot advance the version preview to V3")
+	var saved := st.to_dict()
+	var duplicate := OperationsSim.start_project(st, data, 0, "星火 2.0", [4, 4, 4], -1, true)
+	_assert(not duplicate.ok and st.cash == saved.cash and st.month_ledger == saved.month_ledger, "Repeated V2 cannot charge a second fee")
+	_assert(st.next_project_id == saved.next_project_id and st.active_projects == saved.active_projects, "Repeated V2 leaves the project, slots and IDs unchanged")
+	st = GameState.from_dict(saved)
+	var renamed := OperationsSim.start_project(st, data, 0, "换名立项")
+	_assert(not renamed.ok and st.cash == saved.cash and st.active_projects.size() == 1, "Reloading, renaming and changing retirement options cannot bypass the upgrade lock")
+	var legacy := GameState.from_dict(saved)
+	var old_duplicate: Dictionary = legacy.active_projects[0].duplicate(true)
+	old_duplicate.id = legacy.next_project_id
+	old_duplicate.version = 3
+	legacy.active_projects.append(old_duplicate)
+	legacy.next_project_id += 1
+	legacy = GameState.from_dict(legacy.to_dict())
+	OperationsSim.cancel_project(legacy, int(upgrade.project.id))
+	_assert(legacy.active_projects.size() == 1 and not OperationsSim.start_project(legacy, data, 0).ok, "Old saves keep existing projects and remain locked until the last one leaves")
+	var other := OperationsSim.start_project(st, data, 1, "并行研发")
+	_assert(other.ok and st.active_projects.size() == 2, "Other categories can still use the free lab")
+	OperationsSim.cancel_project(st, int(upgrade.project.id))
+	var retry := OperationsSim.start_project(st, data, 0, "星火 2.0")
+	_assert(retry.ok and retry.project.version == 2, "Cancellation reopens V2 without skipping a generation")
+	if not retry.ok:
+		return
+	retry.project.progress = 100.0
+	OperationsSim.settle_monthly_research(st, data, rng, [])
+	var next := OperationsSim.start_project(st, data, 0, "星火 3.0")
+	_assert(st.own_products.size() == 2 and next.ok and next.project.version == 3, "Shipping V2 unlocks V3 even when V1 stays on sale")
 
 
 func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
@@ -1014,9 +1134,9 @@ func _test_balance_and_content_upgrades(data: DataLoader) -> void:
 	# 3. Heir -8% agency restock discount
 	var st_h: GameState = TurnEngine.create_new_game(data, "heir", "海外进货", 9204)
 	var st_s: GameState = TurnEngine.create_new_game(data, "speculator", "普通进货", 9205)
-	st_h.cash = 500000
-	st_s.cash = 500000
-	var p0_id: int = int(MarketSim.available_catalog(st_h, data)[0]["pid"])
+	st_h.cash = 1000000
+	st_s.cash = 1000000
+	var p0_id: int = int(MarketSim.available_catalog(st_s, data)[0]["pid"])
 	MarketSim.sign_agency(st_h, data, p0_id, 20)
 	MarketSim.sign_agency(st_s, data, p0_id, 20)
 	var ch_pre: int = st_h.cash
@@ -1132,7 +1252,7 @@ func _test_three_pillars_realworld_design(data: DataLoader) -> void:
 	st_a.year = 2020
 	var sp1: Dictionary = OperationsSim.release_maintenance_patch(st_a, 930)
 	var sp2: Dictionary = OperationsSim.release_maintenance_patch(st_a, 930)
-	_assert(bool(sp1["ok"]) and not bool(sp2["ok"]) and int(op_sp["weighted_score"]) == 82 and int(op_sp["focus_extra_life"]) == 8 and String(sp1["msg"]).find("OTA") != -1, "Pillar 2e: OTA maintenance patch boosts score +2, life +8, once-per-product")
+	_assert(bool(sp1["ok"]) and not bool(sp2["ok"]) and int(op_sp["weighted_score"]) == 82 and int(op_sp.get("sp_life_bonus", 0)) == 4 and String(sp1["msg"]).find("OTA") != -1, "Pillar 2e: OTA maintenance patch boosts score +2, sp_life_bonus +4, 6m cooldown")
 
 	# Pillar 3: Talent real-world alma mater & specialty, new 2020s legend traits, mentorship, ESOP
 	var missing_prof: int = 0
@@ -1179,8 +1299,10 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 	var op_id: int = int(op_sw["id"])
 	_assert(bool(op_sw.get("early_shipped", false)) and int(op_sw.get("bug_risk", 0)) >= 20, "DOS R&D RC 3: early-shipped product carries residual bug_risk >=20")
 	var score_pre_sp: int = int(op_sw["weighted_score"])
+	var bugs_pre_sp: int = int(op_sw["bug_risk"])
+	st.turn_index += 6
 	var sp_fix: Dictionary = OperationsSim.release_maintenance_patch(st, op_id)
-	_assert(bool(sp_fix["ok"]) and int(op_sw["bug_risk"]) == 0 and int(op_sw["weighted_score"]) == mini(99, score_pre_sp + 4), "DOS R&D SP: maintenance patch clears bug_risk to 0 and rebounds score +4")
+	_assert(bool(sp_fix["ok"]) and int(op_sw["bug_risk"]) == int(floor(float(bugs_pre_sp) * 0.45)) and int(op_sw["weighted_score"]) == mini(99, score_pre_sp + 3), "DOS R&D SP: maintenance patch cuts bug_risk by 55%% and rebounds score +3")
 
 	# 2. Software anti-piracy protection Lv.0 -> Lv.1 -> Lv.2
 	op_sw["age_months"] = 6
@@ -1759,6 +1881,7 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	st_lt.own_products.append(op_lt)
 	st_lt.set_auto_ops_mode(0)
 	st_lt.pending_orders = [{"id": 9712, "kind": "wholesale", "client_name": "迟交客户", "product_key": "own:9711", "product_name": "迟交口径测试品", "qty": 10, "unit_price": 1000, "expires_in": 1}]
+	MarketSim.set_own_product_channel(st_lt, 9711, 0)
 	var late_ev_on: Dictionary = {}
 	for ev_lt in TurnEngine.advance_month(st_lt, data):
 		if String((ev_lt as Dictionary).get("type", "")) == "orders_late":
@@ -1788,17 +1911,24 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	# =====================================================================
 	# Phase 1 Commercial P0 Economy & Scenario Anti-Exploit Regressions
 	# =====================================================================
-	# (A) Overdraft penalty interest (2.5%/mo) & tightened bankruptcy floor
+	# (A) Overdraft penalty interest (v3.7 D2 opening grace 1.2%/mo -> post-grace 2.5%/mo) & tightened bankruptcy floor
 	var st_od: GameState = TurnEngine.create_new_game(data, "speculator", "透支测试", 9901)
+	st_od.cash = -20000
+	var fc_grace_neg: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
+	st_od.cash = 20000
+	var fc_grace_pos: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
+	_assert(fc_grace_neg - fc_grace_pos == 240, "v3.7 D2 Opening Grace Overdraft: first 6m (-20k) incurs 1.2%% monthly interest (+240, got +%d)" % (fc_grace_neg - fc_grace_pos))
+	st_od.turn_index = 6
 	st_od.cash = -20000
 	var fc_neg: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
 	st_od.cash = 20000
 	var fc_pos: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
-	_assert(fc_neg - fc_pos == 500, "P0-1 Overdraft: negative cash (-20k) incurs 2.5%% monthly penalty interest (+500, got +%d)" % (fc_neg - fc_pos))
+	_assert(fc_neg - fc_pos == 500, "P0-1 Overdraft: post-grace negative cash (-20k) incurs 2.5%% monthly penalty interest (+500, got +%d)" % (fc_neg - fc_pos))
 	var st_od_hc: GameState = TurnEngine.create_new_game(data, "speculator", "硬核破产线", 9902, 1, "1984", true)
+	st_od_hc.turn_index = 6
 	st_od_hc.cash = -50000
 	TurnEngine.advance_month(st_od_hc, data)
-	_assert(st_od_hc.bankrupt, "P0-1 Bankruptcy Floor: hardcore mode triggers bankruptcy below -45k cash")
+	_assert(st_od_hc.bankrupt, "P0-1 Bankruptcy Floor: post-grace hardcore mode triggers bankruptcy below -45k cash")
 
 	# (B) Secondary offering dilutes real founder net worth (no 346:1 cash printer) + 3-use cap
 	var st_so: GameState = TurnEngine.create_new_game(data, "speculator", "定增防刷测企", 9903)
@@ -1920,11 +2050,11 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 			has_2012_ev = true
 	_assert(has_2007_ev and has_2012_ev, "Phase 2A Blank Years: both 2007 and 2012 now have historical era events")
 
-	# Stock single-position cap 6x bug fixed (~27.2M in 2026) & espionage cheaper than legal patent_license
+	# Stock single-position cap (v3.7 B1-B7 calibrated to 1.15M * 16 = 18.4M in 2026) & espionage cheaper than legal patent_license
 	var st_stk26: GameState = TurnEngine.create_new_game(data, "speculator", "股市上限测企", 9922)
 	st_stk26.year = 2026
 	var cap_26: int = StockSim.max_position_value_per_stock(st_stk26)
-	_assert(cap_26 >= 24000000 and cap_26 <= 32000000, "Phase 2A Stock Cap: 2026 single-stock cap matches ~27.2M design spec (got %d)" % cap_26)
+	_assert(cap_26 >= 16000000 and cap_26 <= 22000000, "v3.7 Stock Cap: 2026 single-stock cap matches ~18.4M B1-B7 spec (got %d)" % cap_26)
 	var st_sp88: GameState = TurnEngine.create_new_game(data, "speculator", "间谍平衡测企", 9923)
 	st_sp88.year = 1988
 	_assert(RivalrySim.spy_op_cost(st_sp88, "tech_espionage") < NpcEventSim.rival_license_cost(st_sp88), "Phase 2A Espionage Rebalance: tech_espionage costs less than legal patent_license (%d < %d)" % [RivalrySim.spy_op_cost(st_sp88, "tech_espionage"), NpcEventSim.rival_license_cost(st_sp88)])

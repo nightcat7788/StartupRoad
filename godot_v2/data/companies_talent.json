@@ -415,6 +415,166 @@
       "reputation": 42,
       "tech_focus": 19,
       "found_year": 2013
+    },
+    {
+      "id": 54,
+      "name": "千度信息港",
+      "initial_cash": 610000,
+      "reputation": 30,
+      "tech_focus": 15,
+      "found_year": 1997
+    },
+    {
+      "id": 55,
+      "name": "晨星办公工具",
+      "initial_cash": 580000,
+      "reputation": 28,
+      "tech_focus": 15,
+      "found_year": 1997
+    },
+    {
+      "id": 56,
+      "name": "瑞盾杀毒软件",
+      "initial_cash": 640000,
+      "reputation": 32,
+      "tech_focus": 16,
+      "found_year": 1998
+    },
+    {
+      "id": 57,
+      "name": "华音多媒体",
+      "initial_cash": 600000,
+      "reputation": 29,
+      "tech_focus": 17,
+      "found_year": 1998
+    },
+    {
+      "id": 58,
+      "name": "搜易网络科技",
+      "initial_cash": 720000,
+      "reputation": 35,
+      "tech_focus": 17,
+      "found_year": 1999
+    },
+    {
+      "id": 59,
+      "name": "易通商贸网",
+      "initial_cash": 680000,
+      "reputation": 31,
+      "tech_focus": 17,
+      "found_year": 1999
+    },
+    {
+      "id": 60,
+      "name": "光速宽带互联",
+      "initial_cash": 760000,
+      "reputation": 33,
+      "tech_focus": 17,
+      "found_year": 2001
+    },
+    {
+      "id": 61,
+      "name": "盛世数字娱乐",
+      "initial_cash": 800000,
+      "reputation": 36,
+      "tech_focus": 17,
+      "found_year": 2001
+    },
+    {
+      "id": 62,
+      "name": "安信网安科技",
+      "initial_cash": 820000,
+      "reputation": 37,
+      "tech_focus": 16,
+      "found_year": 2003
+    },
+    {
+      "id": 63,
+      "name": "烽火通信设备",
+      "initial_cash": 900000,
+      "reputation": 39,
+      "tech_focus": 16,
+      "found_year": 2003
+    },
+    {
+      "id": 64,
+      "name": "磐石企业存储",
+      "initial_cash": 880000,
+      "reputation": 35,
+      "tech_focus": 16,
+      "found_year": 2004
+    },
+    {
+      "id": 65,
+      "name": "蓝光数字传媒",
+      "initial_cash": 840000,
+      "reputation": 34,
+      "tech_focus": 17,
+      "found_year": 2004
+    },
+    {
+      "id": 66,
+      "name": "协同办公云",
+      "initial_cash": 920000,
+      "reputation": 36,
+      "tech_focus": 18,
+      "found_year": 2005
+    },
+    {
+      "id": 67,
+      "name": "微光社区网络",
+      "initial_cash": 860000,
+      "reputation": 35,
+      "tech_focus": 17,
+      "found_year": 2005
+    },
+    {
+      "id": 68,
+      "name": "聚汇团购平台",
+      "initial_cash": 1050000,
+      "reputation": 38,
+      "tech_focus": 17,
+      "found_year": 2008
+    },
+    {
+      "id": 69,
+      "name": "天工基础云",
+      "initial_cash": 1220000,
+      "reputation": 41,
+      "tech_focus": 19,
+      "found_year": 2008
+    },
+    {
+      "id": 70,
+      "name": "极智物联传感",
+      "initial_cash": 1650000,
+      "reputation": 43,
+      "tech_focus": 18,
+      "found_year": 2014
+    },
+    {
+      "id": 71,
+      "name": "慧眼图像识别",
+      "initial_cash": 1780000,
+      "reputation": 45,
+      "tech_focus": 19,
+      "found_year": 2014
+    },
+    {
+      "id": 72,
+      "name": "玄枢智能体",
+      "initial_cash": 4100000,
+      "reputation": 54,
+      "tech_focus": 20,
+      "found_year": 2025
+    },
+    {
+      "id": 73,
+      "name": "曦光行业模型",
+      "initial_cash": 4300000,
+      "reputation": 56,
+      "tech_focus": 20,
+      "found_year": 2025
     }
   ],
   "talents": [
@@ -467,7 +627,8 @@
       "employer_name": "金龙计算机应用公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1990,
+      "quote": "“界面不是画画，是让人少点两次鼠标、少走一步弯路。贵司要是把设计当边角料，那就算了。”"
     },
     {
       "id": 3,
@@ -484,7 +645,8 @@
       "employer_name": "中关村新科公司",
       "employer_title": "华北渠道总监",
       "legendary": true,
-      "appear_year": 1994
+      "appear_year": 1994,
+      "quote": "“卖场人来人往，谁能把货摆在最顺手的位置、把账算清，谁就能笑到最后。”"
     },
     {
       "id": 4,
@@ -501,7 +663,8 @@
       "employer_name": "五通科技公司",
       "employer_title": "联合创始人 · 副总裁",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“买卖不难，难的是把现金流、信誉和渠道一起做长。贵司若想走正道，咱们可以坐下来聊聊。”"
     },
     {
       "id": 5,
@@ -518,7 +681,8 @@
       "employer_name": "五通科技公司",
       "employer_title": "常务副总裁",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“中关村不缺聪明人，缺的是把规矩和执行力落到纸面的人。真有舞台，我愿意看看。”"
     },
     {
       "id": 6,
@@ -535,7 +699,8 @@
       "employer_name": "海科计算机公司",
       "employer_title": "常务董事",
       "legendary": true,
-      "appear_year": 1986
+      "appear_year": 1986,
+      "quote": "“贸工技三条腿缺一条都跑不远，我看重的是老板敢不敢在关键节点拍板担责。”"
     },
     {
       "id": 7,
@@ -552,7 +717,8 @@
       "employer_name": "金海公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1996
+      "appear_year": 1996,
+      "quote": "“底层引擎枯燥又费时，但一旦立住就能吃十年红利。老板你耐得住这份寂寞吗？”"
     },
     {
       "id": 8,
@@ -569,7 +735,8 @@
       "employer_name": "思维发展公司",
       "employer_title": "创始人 · 总经理",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“管公司像下棋，先稳盘面再谈攻势。你得让我看到贵司三年的战略定力。”"
     },
     {
       "id": 9,
@@ -586,7 +753,8 @@
       "employer_name": "思维发展公司",
       "employer_title": "总工程师",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“好硬件是一板一焊熬出来的，浮躁的快钱留不住我。若愿沉心做底层，请再邀。”"
     },
     {
       "id": 10,
@@ -603,7 +771,8 @@
       "employer_name": "海华开发公司",
       "employer_title": "高级副总裁",
       "legendary": true,
-      "appear_year": 1986
+      "appear_year": 1986,
+      "quote": "“用户骂得最凶的地方，往往就是下一代版本爆发的起点。贵司产品够不够胆接受挑刺？”"
     },
     {
       "id": 11,
@@ -620,7 +789,8 @@
       "employer_name": "博雅照排公司",
       "employer_title": "首席科学家",
       "legendary": true,
-      "appear_year": 1985
+      "appear_year": 1985,
+      "quote": "“做系统软件最熬夜，也最见真章。老东家还指着我压阵，没十足诚意就别白跑了。”"
     },
     {
       "id": 12,
@@ -637,7 +807,8 @@
       "employer_name": "科苑软件公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1987
+      "appear_year": 1987,
+      "quote": "“渠道是跑出来的，不是在屋里算报表算出来的。给我一支敢打硬仗的队伍，我能铺满全国。”"
     },
     {
       "id": 13,
@@ -654,7 +825,8 @@
       "employer_name": "海科计算机公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1988
+      "appear_year": 1988,
+      "quote": "“写代码讲究架构清爽、不留烂摊子。要挖我，先给我看看贵司的工程规范。”"
     },
     {
       "id": 14,
@@ -671,7 +843,8 @@
       "employer_name": "海华开发公司",
       "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1989
+      "appear_year": 1989,
+      "quote": "“从电源到主板，工业设计的分寸差一毫米就是次品。我挑老板，向来只看品控底线。”"
     },
     {
       "id": 15,
@@ -705,7 +878,8 @@
       "employer_name": "金龙计算机应用公司",
       "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1990,
+      "quote": "“制造端每省一分钱成本，市场端就多一分定价权。真想扩产做硬货，咱们再细聊。”"
     },
     {
       "id": 17,
@@ -722,7 +896,8 @@
       "employer_name": "钟声新技术公司",
       "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1990,
+      "quote": "“硬件周期长、投入重，怕亏的老板带不动硬核团队。你确定准备好了吗？”"
     },
     {
       "id": 18,
@@ -739,7 +914,8 @@
       "employer_name": "国际工程软件公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1991
+      "appear_year": 1991,
+      "quote": "“做销售得先懂客户怕什么，再谈卖给他什么。贵司若只顾压货不顾口碑，我可不去。”"
     },
     {
       "id": 19,
@@ -790,7 +966,8 @@
       "employer_name": "国际工程软件公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1991
+      "appear_year": 1991,
+      "quote": "“图形界面正在改写一切交互，谁还抱着旧思维不放，三年后就会被时代甩下。”"
     },
     {
       "id": 22,
@@ -824,7 +1001,8 @@
       "employer_name": "京华信息服务公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1992
+      "appear_year": 1992,
+      "quote": "“网络协议一旦跑通，信息就再也没有围墙。我想找一个敢押注下一代互联的地方。”"
     },
     {
       "id": 24,
@@ -841,7 +1019,8 @@
       "employer_name": "新纪元电脑公司",
       "employer_title": "首席架构师",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1990,
+      "quote": "“办公软件的命脉在排版和字库，一笔一划都马虎不得。老厂信任我，轻易不动。”"
     },
     {
       "id": 25,
@@ -875,7 +1054,8 @@
       "employer_name": "博雅照排公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1993
+      "appear_year": 1993,
+      "quote": "“测试不是找茬，是在用户发现之前把雷排光。哪家公司肯尊重 QA，我就肯跟哪家走。”"
     },
     {
       "id": 27,
@@ -892,7 +1072,8 @@
       "employer_name": "大北方电脑公司",
       "employer_title": "技术总监",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“码了半辈子字符和点阵，我认死理——好软件要让普通人一上手就会用。”"
     },
     {
       "id": 28,
@@ -909,7 +1090,8 @@
       "employer_name": "中科软件公司",
       "employer_title": "总设计师",
       "legendary": true,
-      "appear_year": 1988
+      "appear_year": 1988,
+      "quote": "“一行好代码顶得上十场推销会。我只在乎两件事：有没有难题可啃，能不能做成经典。”"
     },
     {
       "id": 29,
@@ -926,7 +1108,8 @@
       "employer_name": "中科软件公司",
       "employer_title": "研发总监",
       "legendary": true,
-      "appear_year": 1992
+      "appear_year": 1992,
+      "quote": "“架构师的价值在于提前三年看到瓶颈。贵司现在的业务量，够不够我折腾？”"
     },
     {
       "id": 30,
@@ -977,7 +1160,8 @@
       "employer_name": "通信电脑公司",
       "employer_title": "大客户销售总监",
       "legendary": true,
-      "appear_year": 1993
+      "appear_year": 1993,
+      "quote": "“品牌要讲故事，更要有真本事托底。等贵司做出让人记住的招牌货，咱们再碰面。”"
     },
     {
       "id": 33,
@@ -1011,7 +1195,8 @@
       "employer_name": "思维发展公司",
       "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1994
+      "appear_year": 1994,
+      "quote": "“我还年轻，但敢拼敢闯。要我离开熟悉的地盘，你得拿出让我心跳加速的蓝图。”"
     },
     {
       "id": 35,
@@ -1028,7 +1213,8 @@
       "employer_name": "海科计算机公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1995
+      "appear_year": 1995,
+      "quote": "“客户信任是一单单履约攒出来的，我绝不把老客户带去只做一锤子买卖的地方。”"
     },
     {
       "id": 36,
@@ -1045,7 +1231,8 @@
       "employer_name": "海华开发公司",
       "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1995
+      "appear_year": 1995,
+      "quote": "“带团队既要讲制度，也要懂人心。贵司如果只会发号施令、不懂分利，很难聚人。”"
     },
     {
       "id": 37,
@@ -1079,7 +1266,8 @@
       "employer_name": "钟声新技术公司",
       "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1996
+      "appear_year": 1996,
+      "quote": "“预算每一分钱都要花在刀刃上，光有情怀算不平现金流。先给我看清贵司的账本吧。”"
     },
     {
       "id": 39,
@@ -1096,7 +1284,8 @@
       "employer_name": "九洲城计算机公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1997
+      "appear_year": 1997,
+      "quote": "“大客户采购看的不是最低价，而是稳妥交付与长期服务。你若能撑起售后，咱们详谈。”"
     },
     {
       "id": 40,
@@ -1113,7 +1302,8 @@
       "employer_name": "启明星微机开发公司",
       "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1998
+      "appear_year": 1998,
+      "quote": "“公司从二十人迈向两百人，最怕的是创始人还事必躬亲。贵司真愿意放权搞组织建设？”"
     },
     {
       "id": 41,
@@ -1147,7 +1337,8 @@
       "employer_name": "五环计算机公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1998
+      "appear_year": 1998,
+      "quote": "“渠道网络像毛细血管，平时看不见，行情反转时就能救命。我只在乎打法够不够长线。”"
     },
     {
       "id": 43,
@@ -1198,7 +1389,8 @@
       "employer_name": "中科软件公司",
       "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1999
+      "appear_year": 1999,
+      "quote": "“风口来得快去得也快，运营要靠精细化留存吃饭。能给我独立操盘的空间再说吧。”"
     },
     {
       "id": 46,
@@ -1215,7 +1407,8 @@
       "employer_name": "通信电脑公司",
       "employer_title": "硬件总师",
       "legendary": true,
-      "appear_year": 1984
+      "appear_year": 1984,
+      "quote": "“板卡和电路讲究毫秒级稳当，别拿拼装货的标准来谈研发，那是对工程师的不尊重。”"
     },
     {
       "id": 47,
@@ -1266,7 +1459,8 @@
       "employer_name": "九洲城计算机公司",
       "employer_title": "渠道销售总监",
       "legendary": true,
-      "appear_year": 2000
+      "appear_year": 2000,
+      "quote": "“跑遍华东华北的电脑城后我才明白，好产品自己会说话，好渠道能让它说得更响。”"
     },
     {
       "id": 50,
@@ -1283,7 +1477,8 @@
       "employer_name": "启明星微机开发公司",
       "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 2000
+      "appear_year": 2000,
+      "quote": "“打市场就像攻山头，节奏慢半拍就只能喝汤。贵司要是有野心抢第一，我可以帮你开路。”"
     },
     {
       "id": 51,
@@ -1368,7 +1563,8 @@
       "employer_name": "云桥互联集团",
       "employer_title": "首席架构师",
       "legendary": true,
-      "appear_year": 2002
+      "appear_year": 2002,
+      "quote": "“产品体验是 1，营销流量是后面的 0。给我足够打磨核心功能的周期，我就考虑动身。”"
     },
     {
       "id": 56,
@@ -1385,7 +1581,8 @@
       "employer_name": "潮汐互动科技",
       "employer_title": "产品总策划",
       "legendary": true,
-      "appear_year": 2001
+      "appear_year": 2001,
+      "quote": "“互联网时代讲并发、讲稳定，宕机十分钟就可能丢掉半壁江山。我只跟重视基建的团队合作。”"
     },
     {
       "id": 57,
@@ -1453,7 +1650,8 @@
       "employer_name": "智核半导体",
       "employer_title": "芯片总设计师",
       "legendary": true,
-      "appear_year": 2017
+      "appear_year": 2017,
+      "quote": "“精密制造和良率爬坡全靠时间淬炼，浮躁的资本催不出顶尖工艺。”"
     },
     {
       "id": 61,
@@ -1470,7 +1668,8 @@
       "employer_name": "潮汐互动科技",
       "employer_title": "算法技术总监",
       "legendary": true,
-      "appear_year": 2013
+      "appear_year": 2013,
+      "quote": "“系统优化永远没有终点，压下十毫秒延迟的快感，比拿奖金更让我上头。”"
     },
     {
       "id": 62,
@@ -1487,7 +1686,8 @@
       "employer_name": "星越智能终端",
       "employer_title": "渠道增长副总裁",
       "legendary": true,
-      "appear_year": 2015
+      "appear_year": 2015,
+      "quote": "“出海不是把中文界面翻成英文，是要真正读懂当地市场的规则与信任。”"
     },
     {
       "id": 63,
@@ -1504,7 +1704,8 @@
       "employer_name": "云帆数据计算",
       "employer_title": "首席运营官",
       "legendary": true,
-      "appear_year": 2017
+      "appear_year": 2017,
+      "quote": "“战略的本质是决定不做什么。若贵司能守住主航道不乱烧钱，我很乐意聊聊合作。”"
     },
     {
       "id": 64,
@@ -1521,7 +1722,8 @@
       "employer_name": "灵境智能算力",
       "employer_title": "大模型算力首席科学家",
       "legendary": true,
-      "appear_year": 2021
+      "appear_year": 2021,
+      "quote": "“算力底座是新时代的水电煤，能亲手搭起一套自主集群，这辈子值了。”"
     },
     {
       "id": 65,
@@ -1538,7 +1740,8 @@
       "employer_name": "云桥互联集团",
       "employer_title": "即时通讯架构总监",
       "legendary": true,
-      "appear_year": 2009
+      "appear_year": 2009,
+      "quote": "“数据流里藏着最真实的用户需求，别凭感觉拍脑袋。用指标说话的公司才值得我加入。”"
     },
     {
       "id": 66,
@@ -1555,7 +1758,8 @@
       "employer_name": "星游互娱科技",
       "employer_title": "引擎主创制作人",
       "legendary": true,
-      "appear_year": 2012
+      "appear_year": 2012,
+      "quote": "“移动端的每一像素、每一次滑动都在抢注意力。我希望去一家真正懂克制与审美的公司。”"
     },
     {
       "id": 67,
@@ -1589,7 +1793,8 @@
       "employer_name": "极云原生软件",
       "employer_title": "云原生首席架构师",
       "legendary": true,
-      "appear_year": 2015
+      "appear_year": 2015,
+      "quote": "“云端架构最怕短视拼凑，我只想在愿意为长期技术债买单的团队里带兵。”"
     },
     {
       "id": 69,
@@ -1606,7 +1811,8 @@
       "employer_name": "星游互娱科技",
       "employer_title": "全球发行副总裁",
       "legendary": true,
-      "appear_year": 2016
+      "appear_year": 2016,
+      "quote": "“好故事需要真实的产品口碑来点亮，我擅长把冷冰冰的技术讲成大众愿意传播的话。”"
     },
     {
       "id": 70,
@@ -1640,7 +1846,8 @@
       "employer_name": "华芯微电子",
       "employer_title": "芯片架构总设计师",
       "legendary": true,
-      "appear_year": 2019
+      "appear_year": 2019,
+      "quote": "“车规与工业芯片容错率为零，安全底线面前没有任何妥协余地。”"
     },
     {
       "id": 72,
@@ -1657,7 +1864,8 @@
       "employer_name": "智核半导体",
       "employer_title": "首席财务与战略官",
       "legendary": true,
-      "appear_year": 2020
+      "appear_year": 2020,
+      "quote": "“跨部门协作卡壳，往往不是能力问题，而是利益和目标没对齐。我擅长把乱麻理顺。”"
     },
     {
       "id": 73,
@@ -1674,7 +1882,8 @@
       "employer_name": "启元智能科技",
       "employer_title": "基础大模型总架构师",
       "legendary": true,
-      "appear_year": 2022
+      "appear_year": 2022,
+      "quote": "“大模型浪潮才刚掀开序幕，我只想留在离前沿实验最近的实验室里。”"
     },
     {
       "id": 74,
@@ -2116,7 +2325,8 @@
       "employer_name": "云帆互动网络",
       "employer_title": "高并发即时通讯架构师",
       "legendary": true,
-      "appear_year": 2007
+      "appear_year": 2007,
+      "quote": "“开源生态和闭门造车是两个世界，我希望自己的代码能被成千上万的开发者用起来。”"
     },
     {
       "id": 100,
@@ -2133,7 +2343,8 @@
       "employer_name": "星河移动终端",
       "employer_title": "智能机射频与整机总工",
       "legendary": true,
-      "appear_year": 2009
+      "appear_year": 2009,
+      "quote": "“芯片与硬件没有捷径，流片失败一次就是千万学费。你敢扛下研发风险，我就敢挑大梁。”"
     },
     {
       "id": 101,
@@ -2167,7 +2378,8 @@
       "employer_name": "智汇生活服务",
       "employer_title": "千城运营与组织增长副总裁",
       "legendary": true,
-      "appear_year": 2011
+      "appear_year": 2011,
+      "quote": "“人才梯队断档比一时亏钱更危险。贵司若想做成百年老字号，咱们在组织上有的聊。”"
     },
     {
       "id": 103,
@@ -2184,7 +2396,8 @@
       "employer_name": "擎天企业云",
       "employer_title": "分布式存储与集群调度首席",
       "legendary": true,
-      "appear_year": 2013
+      "appear_year": 2013,
+      "quote": "“从算法论文到线上落地隔着十万八千里，我喜欢啃工程化最硬的那块骨头。”"
     },
     {
       "id": 104,
@@ -2666,6 +2879,959 @@
       "low_price": 18.0,
       "list_year": 2014,
       "list_month": 5
+    }
+  ],
+  "overseas_companies": [
+    {
+      "id": 101,
+      "name": "蓝岩主机系统",
+      "initial_cash": 9600000,
+      "reputation": 95,
+      "tech_focus": 16,
+      "found_year": 1984,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "亨利·奥尔德里奇",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1984,
+          "name": "蓝岩 R86 商用主机"
+        },
+        {
+          "year": 1996,
+          "name": "蓝岩磐石 S 系列服务器"
+        },
+        {
+          "year": 2014,
+          "name": "蓝岩混合云一体机"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "name": "雨城桌面软件",
+      "initial_cash": 8800000,
+      "reputation": 93,
+      "tech_focus": 0,
+      "found_year": 1984,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "埃德温·卡拉汉",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 1985,
+          "name": "雨城文书 1.0"
+        },
+        {
+          "year": 1995,
+          "name": "雨城桌面系统四代"
+        },
+        {
+          "year": 2003,
+          "name": "雨城协作套件"
+        },
+        {
+          "year": 2013,
+          "name": "雨城云协作订阅"
+        }
+      ]
+    },
+    {
+      "id": 103,
+      "name": "果园个人电脑",
+      "initial_cash": 6200000,
+      "reputation": 88,
+      "tech_focus": 18,
+      "found_year": 1984,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "卢卡斯·梅里特",
+      "personality": "patent_litigator",
+      "era_products": [
+        {
+          "year": 1984,
+          "name": "果园 O1 个人电脑"
+        },
+        {
+          "year": 1998,
+          "name": "果园彩壳一体机"
+        },
+        {
+          "year": 2007,
+          "name": "果园口袋智能手机"
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "name": "硅川微处理器",
+      "initial_cash": 9200000,
+      "reputation": 94,
+      "tech_focus": 16,
+      "found_year": 1984,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "沃尔特·克兰",
+      "personality": "tariff_lobbyist",
+      "era_products": [
+        {
+          "year": 1985,
+          "name": "硅川 S-32 处理器"
+        },
+        {
+          "year": 1993,
+          "name": "硅川 S5 高速处理器"
+        },
+        {
+          "year": 2006,
+          "name": "硅川双核 C2"
+        },
+        {
+          "year": 2019,
+          "name": "硅川数据中心加速卡"
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "name": "朝霞精密电子",
+      "initial_cash": 4800000,
+      "reputation": 82,
+      "tech_focus": 7,
+      "found_year": 1984,
+      "node": "jp_kr_tw",
+      "rank_pool": "overseas",
+      "founder": "宫原修一",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1986,
+          "name": "朝霞 AP-24 针式打印机"
+        },
+        {
+          "year": 1997,
+          "name": "朝霞彩喷 C 系列"
+        },
+        {
+          "year": 2009,
+          "name": "朝霞商用激光一体机"
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "name": "汉江存储科技",
+      "initial_cash": 5600000,
+      "reputation": 84,
+      "tech_focus": 13,
+      "found_year": 1988,
+      "node": "jp_kr_tw",
+      "rank_pool": "overseas",
+      "founder": "郑在允",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 1990,
+          "name": "汉江 4M 内存颗粒"
+        },
+        {
+          "year": 2005,
+          "name": "汉江闪存盘"
+        },
+        {
+          "year": 2016,
+          "name": "汉江固态硬盘"
+        },
+        {
+          "year": 2023,
+          "name": "汉江高带宽显存"
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "name": "杉林数据系统",
+      "initial_cash": 5200000,
+      "reputation": 85,
+      "tech_focus": 1,
+      "found_year": 1986,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "诺曼·费尔德",
+      "personality": "cash_burner",
+      "era_products": [
+        {
+          "year": 1988,
+          "name": "杉林企业数据库 5"
+        },
+        {
+          "year": 1998,
+          "name": "杉林 64 位图形工作站"
+        },
+        {
+          "year": 2005,
+          "name": "杉林财务中台"
+        }
+      ],
+      "exit_note": "2009-04 并入 101 蓝岩主机系统"
+    },
+    {
+      "id": 108,
+      "name": "海湾骨干网络",
+      "initial_cash": 5800000,
+      "reputation": 86,
+      "tech_focus": 10,
+      "found_year": 1988,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "斯坦利·莫罗",
+      "personality": "patent_litigator",
+      "era_products": [
+        {
+          "year": 1989,
+          "name": "海湾多协议路由器"
+        },
+        {
+          "year": 1999,
+          "name": "海湾千兆交换机"
+        },
+        {
+          "year": 2012,
+          "name": "海湾软件定义网络套件"
+        }
+      ]
+    },
+    {
+      "id": 109,
+      "name": "翡翠图形科技",
+      "initial_cash": 3600000,
+      "reputation": 78,
+      "tech_focus": 9,
+      "found_year": 1993,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "奥斯卡·林德",
+      "personality": "talent_poacher",
+      "era_products": [
+        {
+          "year": 1995,
+          "name": "翡翠 E1 三维加速卡"
+        },
+        {
+          "year": 2001,
+          "name": "翡翠 E3 可编程图形卡"
+        },
+        {
+          "year": 2016,
+          "name": "翡翠通用计算卡"
+        }
+      ]
+    },
+    {
+      "id": 110,
+      "name": "星帆浏览器工场",
+      "initial_cash": 2800000,
+      "reputation": 74,
+      "tech_focus": 17,
+      "found_year": 1995,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "伊森·卡佛",
+      "personality": "cash_burner",
+      "era_products": [
+        {
+          "year": 1995,
+          "name": "星帆浏览器 1.0"
+        },
+        {
+          "year": 1998,
+          "name": "星帆企业门户服务器"
+        }
+      ],
+      "exit_note": "2002-09 清盘"
+    },
+    {
+      "id": 111,
+      "name": "淘金门户网络",
+      "initial_cash": 2400000,
+      "reputation": 66,
+      "tech_focus": 17,
+      "found_year": 1996,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "布兰登·科尔",
+      "personality": "cash_burner",
+      "era_products": [
+        {
+          "year": 1996,
+          "name": "淘金门户首页"
+        },
+        {
+          "year": 1999,
+          "name": "淘金免费邮局"
+        }
+      ],
+      "exit_note": "2002-03 清盘"
+    },
+    {
+      "id": 112,
+      "name": "海峡精密代工",
+      "initial_cash": 4200000,
+      "reputation": 76,
+      "tech_focus": 15,
+      "found_year": 1990,
+      "node": "jp_kr_tw",
+      "rank_pool": "overseas",
+      "founder": "林启荣",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1991,
+          "name": "海峡主板代工线"
+        },
+        {
+          "year": 2005,
+          "name": "海峡整机组装"
+        },
+        {
+          "year": 2010,
+          "name": "海峡手机代工"
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "name": "莱茵工业软件",
+      "initial_cash": 4600000,
+      "reputation": 83,
+      "tech_focus": 5,
+      "found_year": 1992,
+      "node": "eu",
+      "rank_pool": "overseas",
+      "founder": "克劳斯·温特费尔德",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1993,
+          "name": "莱茵工厂排程系统"
+        },
+        {
+          "year": 2004,
+          "name": "莱茵企业资源套件"
+        },
+        {
+          "year": 2017,
+          "name": "莱茵数字孪生平台"
+        }
+      ]
+    },
+    {
+      "id": 114,
+      "name": "北欧移动通讯",
+      "initial_cash": 5000000,
+      "reputation": 85,
+      "tech_focus": 18,
+      "found_year": 1994,
+      "node": "eu",
+      "rank_pool": "overseas",
+      "founder": "拉尔斯·赫格隆",
+      "personality": "patent_litigator",
+      "era_products": [
+        {
+          "year": 1995,
+          "name": "北欧 N2 数字手机"
+        },
+        {
+          "year": 2002,
+          "name": "北欧彩屏商务机"
+        },
+        {
+          "year": 2010,
+          "name": "北欧基站与专利授权包"
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "name": "南洋数码港贸",
+      "initial_cash": 1900000,
+      "reputation": 58,
+      "tech_focus": 7,
+      "found_year": 1996,
+      "node": "sea",
+      "rank_pool": "overseas",
+      "founder": "许文杰",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 1996,
+          "name": "南洋键鼠外设批发"
+        },
+        {
+          "year": 2008,
+          "name": "南洋跨境电商仓"
+        }
+      ]
+    },
+    {
+      "id": 116,
+      "name": "星河搜索实验室",
+      "initial_cash": 4400000,
+      "reputation": 88,
+      "tech_focus": 17,
+      "found_year": 1999,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "丹·阿什福德",
+      "personality": "talent_poacher",
+      "era_products": [
+        {
+          "year": 1999,
+          "name": "星河搜索"
+        },
+        {
+          "year": 2004,
+          "name": "星河网页邮箱"
+        },
+        {
+          "year": 2016,
+          "name": "星河 AI 助手"
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "name": "白桦云商平台",
+      "initial_cash": 4000000,
+      "reputation": 84,
+      "tech_focus": 19,
+      "found_year": 1998,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "罗伯特·黑尔斯通",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 1998,
+          "name": "白桦网上书店"
+        },
+        {
+          "year": 2006,
+          "name": "白桦弹性云主机"
+        },
+        {
+          "year": 2014,
+          "name": "白桦全球仓配"
+        }
+      ]
+    },
+    {
+      "id": 118,
+      "name": "珊瑚游戏工作室",
+      "initial_cash": 2600000,
+      "reputation": 72,
+      "tech_focus": 2,
+      "found_year": 1994,
+      "node": "jp_kr_tw",
+      "rank_pool": "overseas",
+      "founder": "白石亮",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1995,
+          "name": "珊瑚：远海传说"
+        },
+        {
+          "year": 2004,
+          "name": "珊瑚大陆 Online"
+        },
+        {
+          "year": 2015,
+          "name": "珊瑚口袋岛"
+        }
+      ]
+    },
+    {
+      "id": 119,
+      "name": "安第斯消费电子",
+      "initial_cash": 2200000,
+      "reputation": 55,
+      "tech_focus": 18,
+      "found_year": 2003,
+      "node": "latam_me",
+      "rank_pool": "overseas",
+      "founder": "迭戈·阿兰达",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 2004,
+          "name": "安第斯入门功能机"
+        },
+        {
+          "year": 2013,
+          "name": "安第斯平价智能手机"
+        }
+      ]
+    },
+    {
+      "id": 120,
+      "name": "湾风社交网络",
+      "initial_cash": 3800000,
+      "reputation": 80,
+      "tech_focus": 17,
+      "found_year": 2005,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "泰勒·布兰奇",
+      "personality": "talent_poacher",
+      "era_products": [
+        {
+          "year": 2005,
+          "name": "湾风校园网"
+        },
+        {
+          "year": 2010,
+          "name": "湾风动态"
+        },
+        {
+          "year": 2016,
+          "name": "湾风短视频"
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "name": "极光开源云",
+      "initial_cash": 3400000,
+      "reputation": 74,
+      "tech_focus": 19,
+      "found_year": 2010,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "伊万·科瓦奇",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 2010,
+          "name": "极光开源云主机"
+        },
+        {
+          "year": 2017,
+          "name": "极光容器编排平台"
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "玄晶微芯片",
+      "initial_cash": 4800000,
+      "reputation": 82,
+      "tech_focus": 16,
+      "found_year": 2012,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "雷蒙德·肖",
+      "personality": "tariff_lobbyist",
+      "era_products": [
+        {
+          "year": 2013,
+          "name": "玄晶移动 SoC"
+        },
+        {
+          "year": 2020,
+          "name": "玄晶服务器 CPU"
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "name": "零点智能研究院",
+      "initial_cash": 5200000,
+      "reputation": 86,
+      "tech_focus": 20,
+      "found_year": 2017,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "阿米莉亚·格兰特",
+      "personality": "talent_poacher",
+      "era_products": [
+        {
+          "year": 2018,
+          "name": "零点对话模型 1"
+        },
+        {
+          "year": 2023,
+          "name": "零点多模态大模型"
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "name": "星火算力集群",
+      "initial_cash": 6000000,
+      "reputation": 84,
+      "tech_focus": 20,
+      "found_year": 2019,
+      "node": "na",
+      "rank_pool": "overseas",
+      "founder": "康纳·怀特洛",
+      "personality": "cash_burner",
+      "era_products": [
+        {
+          "year": 2019,
+          "name": "星火训练集群租赁"
+        },
+        {
+          "year": 2023,
+          "name": "星火推理一体机"
+        }
+      ]
+    }
+  ],
+  "sv_talents": [
+    {
+      "id": 201,
+      "name": "艾伦·卡特",
+      "gender": "男",
+      "age": 41,
+      "role": "hardware",
+      "tech_skill": 97,
+      "biz_skill": 74,
+      "loyalty": 78,
+      "monthly_salary": 1240,
+      "free_agent": false,
+      "employer_cid": 104,
+      "employer_name": "硅川微处理器",
+      "employer_title": "首席处理器架构师",
+      "legendary": true,
+      "appear_year": 2000,
+      "quote": "“我在硅川画了十一年处理器版图。你们的流片周期是多少，我想先听真话。”",
+      "city": "sv"
+    },
+    {
+      "id": 202,
+      "name": "格蕾丝·陈",
+      "gender": "女",
+      "age": 31,
+      "role": "software",
+      "tech_skill": 95,
+      "biz_skill": 86,
+      "loyalty": 82,
+      "monthly_salary": 1180,
+      "free_agent": false,
+      "employer_cid": 110,
+      "employer_name": "星帆浏览器工场",
+      "employer_title": "浏览器内核负责人",
+      "legendary": true,
+      "appear_year": 2000,
+      "quote": "“星帆的账撑不过明年。我手上有一个能跑的内核，缺一个付得起服务器电费的老板。”",
+      "city": "sv"
+    },
+    {
+      "id": 203,
+      "name": "马库斯·霍尔",
+      "gender": "男",
+      "age": 38,
+      "role": "sales",
+      "tech_skill": 68,
+      "biz_skill": 96,
+      "loyalty": 70,
+      "monthly_salary": 1150,
+      "free_agent": false,
+      "employer_cid": 103,
+      "employer_name": "果园个人电脑",
+      "employer_title": "北美渠道副总裁",
+      "legendary": true,
+      "appear_year": 2001,
+      "quote": "“我认识西海岸每一家连锁店的采购。他们不关心货从哪儿来，只关心退货率。”",
+      "city": "sv"
+    },
+    {
+      "id": 204,
+      "name": "维多利亚·斯特林",
+      "gender": "女",
+      "age": 45,
+      "role": "management",
+      "tech_skill": 72,
+      "biz_skill": 97,
+      "loyalty": 85,
+      "monthly_salary": 1300,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "前投行资本市场董事总经理",
+      "legendary": true,
+      "appear_year": 2010,
+      "quote": "“我在交易大厅看过太多中国公司被做空。你们要是打算来这边挂牌，账先给我看。”",
+      "city": "sv"
+    },
+    {
+      "id": 205,
+      "name": "维克多·奈尔",
+      "gender": "男",
+      "age": 34,
+      "role": "software",
+      "tech_skill": 96,
+      "biz_skill": 80,
+      "loyalty": 80,
+      "monthly_salary": 1200,
+      "free_agent": false,
+      "employer_cid": 107,
+      "employer_name": "杉林数据系统",
+      "employer_title": "分布式系统首席研究员",
+      "legendary": true,
+      "appear_year": 2003,
+      "quote": "“杉林在卖专利还债，我的协议栈不在清单上。你们要是有三台以上的机房，我们可以谈。”",
+      "city": "sv"
+    },
+    {
+      "id": 206,
+      "name": "埃琳娜·罗西",
+      "gender": "女",
+      "age": 36,
+      "role": "sales",
+      "tech_skill": 70,
+      "biz_skill": 94,
+      "loyalty": 76,
+      "monthly_salary": 1160,
+      "free_agent": false,
+      "employer_cid": 113,
+      "employer_name": "莱茵工业软件",
+      "employer_title": "欧洲区合规与渠道总监",
+      "legendary": true,
+      "appear_year": 2012,
+      "quote": "“欧洲的单子不难拿，难的是罚单。我替莱茵挡过四次，你们的产品文档全是中文吧。”",
+      "city": "sv"
+    },
+    {
+      "id": 207,
+      "name": "丹尼尔·金",
+      "gender": "男",
+      "age": 33,
+      "role": "hardware",
+      "tech_skill": 94,
+      "biz_skill": 82,
+      "loyalty": 81,
+      "monthly_salary": 1190,
+      "free_agent": false,
+      "employer_cid": 109,
+      "employer_name": "翡翠图形科技",
+      "employer_title": "板级与封装工程总监",
+      "legendary": true,
+      "appear_year": 2005,
+      "quote": "“翡翠的图纸我签过两百多张。海淀那边的产线要是肯按我的公差做，品质还能往上抬一格。”",
+      "city": "sv"
+    },
+    {
+      "id": 208,
+      "name": "莎拉·米勒",
+      "gender": "女",
+      "age": 47,
+      "role": "management",
+      "tech_skill": 78,
+      "biz_skill": 95,
+      "loyalty": 88,
+      "monthly_salary": 1260,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "企业重组与危机谈判顾问",
+      "legendary": true,
+      "appear_year": 2007,
+      "quote": "“明年这条街上会有很多公司急着签字。到时候谁手上有现金，谁说了算。”",
+      "city": "sv"
+    },
+    {
+      "id": 209,
+      "name": "大卫·奥康纳",
+      "gender": "男",
+      "age": 35,
+      "role": "software",
+      "tech_skill": 98,
+      "biz_skill": 76,
+      "loyalty": 74,
+      "monthly_salary": 1250,
+      "free_agent": false,
+      "employer_cid": 121,
+      "employer_name": "极光开源云",
+      "employer_title": "云平台首席架构师",
+      "legendary": true,
+      "appear_year": 2010,
+      "quote": "“极光的代码一半是我写的，开源了，谁都能用。会用的人不多，你们算一个。”",
+      "city": "sv"
+    },
+    {
+      "id": 210,
+      "name": "林凯文",
+      "gender": "男",
+      "age": 32,
+      "role": "sales",
+      "tech_skill": 76,
+      "biz_skill": 95,
+      "loyalty": 79,
+      "monthly_salary": 1170,
+      "free_agent": false,
+      "employer_cid": 117,
+      "employer_name": "白桦云商平台",
+      "employer_title": "全球仓配与大促运营总监",
+      "legendary": true,
+      "appear_year": 2014,
+      "quote": "“黑五的货要在九月上船。你们现在才问我，今年只能赶一半。”",
+      "city": "sv"
+    },
+    {
+      "id": 211,
+      "name": "索菲亚·沃尔科娃",
+      "gender": "女",
+      "age": 30,
+      "role": "software",
+      "tech_skill": 99,
+      "biz_skill": 74,
+      "loyalty": 72,
+      "monthly_salary": 1300,
+      "free_agent": false,
+      "employer_cid": 123,
+      "employer_name": "零点智能研究院",
+      "employer_title": "首席研究科学家",
+      "legendary": true,
+      "appear_year": 2017,
+      "quote": "“零点有钱买卡，没耐心等结果。我想找一个愿意让模型多训三个月的地方。”",
+      "city": "sv"
+    },
+    {
+      "id": 212,
+      "name": "诺亚·布鲁克斯",
+      "gender": "男",
+      "age": 39,
+      "role": "hardware",
+      "tech_skill": 97,
+      "biz_skill": 81,
+      "loyalty": 80,
+      "monthly_salary": 1280,
+      "free_agent": false,
+      "employer_cid": 124,
+      "employer_name": "星火算力集群",
+      "employer_title": "先进封装与互连首席工程师",
+      "legendary": true,
+      "appear_year": 2020,
+      "quote": "“算力卡的瓶颈不在芯片，在封装和散热。这件事整个湾区会做的人，一张桌子坐得下。”",
+      "city": "sv"
+    },
+    {
+      "id": 213,
+      "name": "汤姆·莱利",
+      "gender": "男",
+      "age": 29,
+      "role": "hardware",
+      "tech_skill": 86,
+      "biz_skill": 72,
+      "loyalty": 70,
+      "monthly_salary": 880,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2000,
+      "quote": "“上一家公司上周关门，工牌还没还。你们要板级调试，我明天就能来。”",
+      "city": "sv"
+    },
+    {
+      "id": 214,
+      "name": "珍妮弗·吴",
+      "gender": "女",
+      "age": 27,
+      "role": "software",
+      "tech_skill": 87,
+      "biz_skill": 78,
+      "loyalty": 74,
+      "monthly_salary": 900,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2002,
+      "quote": "“我能写前端，也能写后端。期权就算了，按月发工资就行。”",
+      "city": "sv"
+    },
+    {
+      "id": 215,
+      "name": "卡洛斯·维加",
+      "gender": "男",
+      "age": 34,
+      "role": "sales",
+      "tech_skill": 70,
+      "biz_skill": 86,
+      "loyalty": 68,
+      "monthly_salary": 860,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2004,
+      "quote": "“南湾的经销商我都喝过酒。头三个月我拿底薪，单子出来再谈提成。”",
+      "city": "sv"
+    },
+    {
+      "id": 216,
+      "name": "瑞秋·哈特",
+      "gender": "女",
+      "age": 38,
+      "role": "management",
+      "tech_skill": 74,
+      "biz_skill": 85,
+      "loyalty": 80,
+      "monthly_salary": 920,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2006,
+      "quote": "“我管过两百人的团队，也裁过两百人。你们需要的是前一种。”",
+      "city": "sv"
+    },
+    {
+      "id": 217,
+      "name": "普里亚·梅农",
+      "gender": "女",
+      "age": 31,
+      "role": "software",
+      "tech_skill": 88,
+      "biz_skill": 75,
+      "loyalty": 72,
+      "monthly_salary": 940,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2012,
+      "quote": "“移动端和云端我都写过。时差我不在乎，代码评审别拖过一天。”",
+      "city": "sv"
+    },
+    {
+      "id": 218,
+      "name": "杰克·汉森",
+      "gender": "男",
+      "age": 33,
+      "role": "hardware",
+      "tech_skill": 84,
+      "biz_skill": 77,
+      "loyalty": 76,
+      "monthly_salary": 900,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "湾区自由专才",
+      "legendary": false,
+      "appear_year": 2018,
+      "quote": "“关税涨了以后，很多公司把样机线搬走了。我留下来，是因为还想做东西。”",
+      "city": "sv"
     }
   ]
 }

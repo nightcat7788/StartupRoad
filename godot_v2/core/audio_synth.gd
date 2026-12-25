@@ -1,6 +1,8 @@
 class_name AudioSynth
 extends Node
 
+signal graphics_quality_selected(tier: String)
+
 # 零外部音频文件依赖、零每帧 CPU 占用的全内存 16-bit PCM AudioStreamWAV 商业大亨双通道音效与 5 时代自适应 BGM 引擎
 const SAMPLE_RATE: int = 22050
 const SETTINGS_PATH: String = "user://zgc_v2_settings.cfg"
@@ -28,11 +30,16 @@ var popup_notice_mode: String = "all"
 var fullscreen_enabled: bool = false
 var window_mode: String = "windowed"
 var ui_scale: float = 1.0
+# 仅保存用户选择，临时降档不随音量、帧率等设置写回。
 var graphics_quality: String = "high"
+var _temporary_quality := ""
+var frame_limit: int = 60
 var sky_mode: String = "auto"
 var touch_ui_mode: String = "auto"
+var _native_touch_seen := false
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
+var _next_bgm_era: String = ""
 
 # 测试用：允许在 headless 下创建播放器与合成 BGM（默认关闭，运行时始终走真实音频）
 var allow_headless_audio: bool = false
@@ -241,11 +248,14 @@ const ERA_THEMES: Dictionary = {
 
 func _ready() -> void:
 	active_instance = self
-	if OS.has_feature("mobile"):
+	if is_mobile_platform():
 		graphics_quality = "medium"
 	if not _audio_enabled():
 		return
 	load_settings()
+	if is_mobile_platform() and DisplayServer.get_name() != "headless":
+		# 展开、收起可能在同一帧连发尺寸通知。等待窗口完成本次布局后再读物理尺寸。
+		get_window().size_changed.connect(_apply_ui_scale, CONNECT_DEFERRED)
 	_sfx_rng.randomize()
 	for _i in range(4):
 		var sp: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -260,15 +270,14 @@ func _ready() -> void:
 	_bgm_player_next = AudioStreamPlayer.new()
 	_bgm_player_next.volume_db = -80.0
 	add_child(_bgm_player_next)
-	# 启动预热全部时代 BGM（后台线程），时代切换时无需等待合成
-	for era_key in ERA_THEMES.keys():
-		_request_bgm_async(String(era_key))
+	# 只请求当前时代。跨时代淡出时，旧曲由正在播放的播放器持有。
 	_sync_bgm_playback()
 
 
 func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(cfg_path) == OK:
+		_temporary_quality = ""
 		bgm_muted = bool(cfg.get_value("audio", "bgm_muted", false))
 		sfx_muted = bool(cfg.get_value("audio", "sfx_muted", false))
 		bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
@@ -290,9 +299,11 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 		fullscreen_enabled = (window_mode != "windowed")
 		var saved_sc: float = float(cfg.get_value("display", "ui_scale", 1.0))
 		ui_scale = clampf(saved_sc, 0.85, 1.35)
-		var default_gq: String = "medium" if OS.has_feature("mobile") else "high"
+		var default_gq: String = "medium" if is_mobile_platform() else "high"
 		var saved_gq: String = String(cfg.get_value("display", "graphics_quality", default_gq))
 		graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else default_gq
+		var saved_limit := int(cfg.get_value("display", "frame_limit", 60))
+		frame_limit = saved_limit if saved_limit in [30, 60, 120] else 60
 		var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
 		sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
 		var saved_tm: String = String(cfg.get_value("display", "touch_ui_mode", "auto"))
@@ -317,9 +328,14 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("display", "window_mode", window_mode)
 	cfg.set_value("display", "ui_scale", ui_scale)
 	cfg.set_value("display", "graphics_quality", graphics_quality)
+	cfg.set_value("display", "frame_limit", frame_limit)
 	cfg.set_value("display", "sky_mode", sky_mode)
 	cfg.set_value("display", "touch_ui_mode", touch_ui_mode)
 	cfg.save(cfg_path)
+
+
+static func is_mobile_platform() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") or OS.get_name() in ["Android", "iOS"]
 
 
 func is_touch_ui_active() -> bool:
@@ -327,7 +343,15 @@ func is_touch_ui_active() -> bool:
 		return true
 	if touch_ui_mode == "off":
 		return false
-	return OS.has_feature("mobile")
+	return is_mobile_platform() or _native_touch_seen or DisplayServer.is_touchscreen_available()
+
+
+# 只记本次运行的真实手指输入。模拟鼠标和窗口尺寸不改变用户的布局偏好。
+func observe_touch(event: InputEventScreenTouch) -> bool:
+	if _native_touch_seen or event.device == -1 or not event.pressed or event.canceled:
+		return false
+	_native_touch_seen = true
+	return touch_ui_mode == "auto" and not ThemeFactory.touch_mode_active
 
 
 func set_touch_ui_mode(mode: String) -> void:
@@ -366,9 +390,10 @@ func set_bgm_volume(v: float, persist: bool = true) -> void:
 			var tmp_p: AudioStreamPlayer = _bgm_player
 			_bgm_player = _bgm_player_next
 			_bgm_player_next = tmp_p
-			_loaded_bgm_era = current_era
+			_loaded_bgm_era = _next_bgm_era
 		else:
 			_loaded_bgm_era = ""
+		_next_bgm_era = ""
 	if _bgm_player_next != null:
 		_bgm_player_next.stop()
 	if _bgm_player != null:
@@ -413,10 +438,29 @@ func set_ui_scale(scale_val: float) -> void:
 		save_settings()
 
 
+func set_frame_limit(fps: int) -> void:
+	if fps not in [30, 60, 120]:
+		return
+	frame_limit = fps
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func effective_graphics_quality() -> String:
+	return graphics_quality if _temporary_quality.is_empty() else _temporary_quality
+
+
+func set_temporary_quality(tier: String) -> void:
+	if tier in ["medium", "low"]:
+		_temporary_quality = tier
+
+
 func set_graphics_quality(tier: String) -> void:
 	if not (tier in ["low", "medium", "high"]):
 		return
 	graphics_quality = tier
+	_temporary_quality = ""
+	graphics_quality_selected.emit(tier)
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 
@@ -438,7 +482,7 @@ func set_popup_notice_mode(mode: String) -> void:
 
 
 func _apply_window_mode() -> void:
-	if OS.has_feature("mobile"):
+	if is_mobile_platform():
 		return
 	var mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_WINDOWED
 	if window_mode == "fullscreen":
@@ -449,13 +493,16 @@ func _apply_window_mode() -> void:
 		DisplayServer.window_set_mode(mode)
 
 
-static func recommended_mobile_ui_scale(dpi: int, base_scale: float = 1.0) -> float:
-	# 手机端默认 ui_scale==1.0 时按物理 DPI 自动抬升缩放倍率（上限 1.25，确保 820px 逻辑高度下虚拟高度 >=656px 不挤爆面板）
+static func recommended_mobile_ui_scale(dpi: int, base_scale: float = 1.0, window_size := Vector2i.ZERO) -> float:
 	if not is_equal_approx(base_scale, 1.0):
 		return clampf(base_scale, 0.85, 1.35)
-	if dpi <= 0:
-		return 1.15
-	return clampf(snappedf(float(dpi) / 280.0, 0.05), 1.10, 1.25)
+	var phone_scale := 1.15 if dpi <= 0 else clampf(snappedf(float(dpi) / 280.0, 0.05), 1.10, 1.25)
+	if window_size.x <= 0 or window_size.y <= 0:
+		return phone_scale
+	# expand 已按宽度铺满接近方形的内屏，额外按 DPI 放大会挤掉面板空间。
+	# 按实际窗口比例过渡到普通横屏手机倍率，画布缩放不影响判定。
+	var aspect := float(window_size.x) / window_size.y
+	return snappedf(lerpf(1.0, phone_scale, smoothstep(1.54, 16.0 / 9.0, aspect)), 0.05)
 
 
 func _apply_ui_scale() -> void:
@@ -465,8 +512,8 @@ func _apply_ui_scale() -> void:
 	if win == null:
 		return
 	var eff_scale: float = ui_scale
-	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
-		eff_scale = recommended_mobile_ui_scale(DisplayServer.screen_get_dpi(), ui_scale)
+	if is_mobile_platform() and DisplayServer.get_name() != "headless":
+		eff_scale = recommended_mobile_ui_scale(DisplayServer.screen_get_dpi(), ui_scale, win.size)
 	if not is_equal_approx(win.content_scale_factor, eff_scale):
 		win.content_scale_factor = eff_scale
 
@@ -478,6 +525,8 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_mobile_platform() and is_node_ready():
+		_apply_ui_scale.call_deferred()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		if active_instance == self:
 			active_instance = null
@@ -526,6 +575,7 @@ func set_era_year(year: int) -> void:
 		next_era = "1990s"
 	if next_era != current_era:
 		current_era = next_era
+		_bgm_cache.clear()
 		_sync_bgm_playback(true)
 
 
@@ -636,6 +686,7 @@ func _crossfade_to(era_key: String) -> void:
 	_bgm_player_next.volume_db = -80.0
 	_bgm_play_if_device(_bgm_player_next)
 	_loaded_bgm_era = era_key
+	_next_bgm_era = era_key
 	# 淡入淡出都走 fade_gain()：测试断言的曲线就是实际播放的曲线（幅度线性，dB 由 linear_to_db 换算）
 	var fade_in := func(t: float) -> void:
 		_bgm_player_next.volume_db = _gain_to_db(target_db, fade_gain(t))
@@ -665,6 +716,7 @@ func _stop_bgm_players() -> void:
 		_bgm_fade_tween = null
 		# 淡入被打断：清掉已加载标记，让解静音后的同步重新淡入当前时代曲目
 		_loaded_bgm_era = ""
+		_next_bgm_era = ""
 	if _bgm_player != null:
 		_bgm_player.stop()
 	if _bgm_player_next != null:
@@ -722,7 +774,7 @@ func _on_bgm_ready(era_key: String, wav: AudioStream) -> void:
 		_bgm_tasks.erase(era_key)
 		if tid >= 0:
 			WorkerThreadPool.wait_for_task_completion(tid)
-	if _shutting_down or wav == null:
+	if _shutting_down or wav == null or era_key != current_era:
 		return
 	_bgm_cache[era_key] = wav
 	if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
@@ -770,11 +822,6 @@ func _get_sfx_stream(kind: String) -> AudioStream:
 	if wav != null:
 		_sfx_cache[norm_kind] = wav
 	return wav
-
-
-func _get_sfx_wav(kind: String) -> AudioStreamWAV:
-	var stream: AudioStream = _get_sfx_stream(kind)
-	return stream as AudioStreamWAV if stream is AudioStreamWAV else null
 
 
 static func _sfx_mix_modal(buf: Array[float], start_s: float, dur_s: float, partials: Array, amp: float, attack_s: float, decay_rate: float, pitch_drop: float = 0.0, drop_rate: float = 35.0) -> void:

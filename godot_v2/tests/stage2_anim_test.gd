@@ -61,11 +61,13 @@ func _process(_delta: float) -> bool:
 
 	if _step == 3:
 		_test_day_night_and_3d_invariants(_city_day, _city_night)
+		_test_mobile_map_resolution()
 		_test_mobile_touch_and_safe_area(_city_day)
 		_test_map_ad_campaigns(_city_day)
 		_test_intro_scroll_fixes(_intro)
 		_test_commercial_foley_sfx()
 		_test_era_transition_overlay()
+		_test_celebration_clips()
 		_test_event_dialog_and_era3_skyline(_city_day)
 		_test_profile_store_and_platform_bridge(_data)
 		return false
@@ -327,11 +329,13 @@ func _test_intro_scroll_fixes(intro: IntroScrollOverlay) -> void:
 	audio.set_era_year(1984)
 	_assert(audio.current_era == "1980s", "IntroScroll: playback switches to 1980s")
 	intro._finish()
+	_assert(intro._era_textures.is_empty(), "Release intro chapter artwork after playback")
 	_assert(audio.current_era == "2000s", "IntroScroll: _finish() restores 2008 (2000s) instead of hardcoded 1984 (got %s)" % audio.current_era)
 
 	# Explicit restore_era_year property assignment also works
 	intro.restore_era_year = 2022
 	intro.start_playback(audio)
+	_assert(intro._era_textures.size() == 4 and intro._era_textures[0].get_width() >= 1600, "Reload HD chapter artwork on replay")
 	audio.set_era_year(1984)
 	intro._finish()
 	_assert(audio.current_era == "2020s", "IntroScroll: explicit restore_era_year=2022 restores 2020s (got %s)" % audio.current_era)
@@ -398,6 +402,22 @@ func _test_commercial_foley_sfx() -> void:
 	audio.free()
 
 
+func _test_celebration_clips() -> void:
+	var ov := CelebrationOverlay.new()
+	ov.allow_headless_preview = true
+	root.add_child(ov)
+	for clip in ["launch", "ipo"]:
+		if clip == "launch":
+			ov.play_launch_gala({"name": "首发测试"})
+		else:
+			ov.play_ipo_bell({"company": "上市测试"})
+		var bg := ov._stage.get_child(0) as TextureRect
+		_assert(bg != null and bg.texture != null and bg.texture.get_size().x >= 960.0 and bg.texture.get_size().y >= 540.0, "HD clip " + clip)
+		ov.stop()
+		_assert(ov._stage.get_child_count() == 0, "Skip and release " + clip)
+	ov.queue_free()
+
+
 func _test_era_transition_overlay() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.layer = 18
@@ -459,7 +479,11 @@ func _test_era_transition_overlay() -> void:
 			saw_dust = true
 			dust_full_width = absf((ch as Control).size.x - ov.get_viewport_rect().size.x) <= 2.0
 		elif ch is PanelContainer:
-			if ch.get_child_count() > 0 and ch.get_child(0) is VBoxContainer:
+			if ch.get_child_count() > 0 and ch.get_child(0) is Label:
+				var slt: String = (ch.get_child(0) as Label).text
+				if slt.find("ESC") >= 0 or slt.find("跳过") >= 0:
+					saw_skip_lbl = true
+			elif ch.get_child_count() > 0 and ch.get_child(0) is VBoxContainer:
 				var vb_h: VBoxContainer = ch.get_child(0) as VBoxContainer
 				if vb_h.get_child_count() >= 2 and vb_h.get_child(1) is Label:
 					var bl: Label = vb_h.get_child(1) as Label
@@ -579,8 +603,8 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 	_assert(PlatformBridge.get_save_dir() == "user://", "PlatformBridge: get_save_dir() == user://")
 	_assert(not PlatformBridge.is_steam_overlay_active(), "PlatformBridge: is_steam_overlay_active() == false")
 
-	# ProfileStore 16 canonical achievements
-	_assert(ProfileStore.ACHIEVEMENTS.size() == 16, "ProfileStore: defines 16 canonical ach_* entries (got %d)" % ProfileStore.ACHIEVEMENTS.size())
+	# ProfileStore 26 canonical achievements (16 legacy + 7 v3.7 + 3 v3.8)
+	_assert(ProfileStore.ACHIEVEMENTS.size() == 26, "ProfileStore: defines 26 canonical ach_* entries (got %d)" % ProfileStore.ACHIEVEMENTS.size())
 	var seen_ids: Dictionary = {}
 	var valid_defs: bool = true
 	for a in ProfileStore.ACHIEVEMENTS:
@@ -588,7 +612,7 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 		if not aid.begins_with("ach_") or seen_ids.has(aid) or String(a.get("title", "")).is_empty() or String(a.get("desc", "")).is_empty():
 			valid_defs = false
 		seen_ids[aid] = true
-	_assert(valid_defs and seen_ids.size() == 16, "ProfileStore: all 16 achievement definitions have unique ach_* IDs & labels")
+	_assert(valid_defs and seen_ids.size() == 26, "ProfileStore: all 26 achievement definitions have unique ach_* IDs & labels")
 
 	# Persistence + unlock + Top 10 Hall of Fame sorting + cleanup
 	var tmp_prof: String = "user://zgc_v2_stage2_test_profile.cfg"
@@ -674,6 +698,17 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 	_assert(not FileAccess.file_exists(tmp_abs), "ProfileStore: cleaned up temporary test profile cleanly")
 
 
+func _test_mobile_map_resolution() -> void:
+	for screen: Vector2i in [Vector2i(3184, 2232), Vector2i(2232, 2048), Vector2i(3840, 2160)]:
+		var standard := CityMapView._map_render_size(screen.x, screen.y, "medium", true)
+		var high := CityMapView._map_render_size(screen.x, screen.y, "high", true)
+		_assert(high.x > standard.x and high.y > standard.y, "Mobile Map %s: high %s exceeds standard %s" % [screen, high, standard])
+		_assert(high.x <= 2400 and high.x * high.y <= 2880000, "Mobile Map %s: high stays within pixel budget" % screen)
+		_assert(absf(high.y - float(high.x) * screen.y / screen.x) <= 1.0, "Mobile Map %s: preserves aspect ratio" % screen)
+	_assert(CityMapView._map_render_size(2400, 1080, "high", true) == Vector2i(2400, 1080), "Mobile Map: native ultrawide phone resolution")
+	_assert(CityMapView._map_render_size(3200, 1440, "high", true) == Vector2i(2400, 1080), "Mobile Map: ultrawide width cap")
+
+
 func _test_mobile_touch_and_safe_area(city: CityMapView) -> void:
 	var mq: Node3D = city.get("_maquette")
 	_assert(mq != null, "Mobile Touch: maquette present")
@@ -695,6 +730,8 @@ func _test_mobile_touch_and_safe_area(city: CityMapView) -> void:
 		d1.index = 1
 		d1.position = Vector2(820, 460)
 		city._gui_input(d1)
+		_assert(is_equal_approx(float(mq.get("_goal_dist")), dist0), "Mobile Touch: defer until both fingers updated")
+		city._flush_touch_motion()
 		var dist1: float = float(mq.get("_goal_dist"))
 		var target1: Vector3 = mq.get("_goal_target")
 		_assert(dist1 < dist0, "Mobile Touch: 2-finger pinch spread zooms camera closer (%.1f < %.1f)" % [dist1, dist0])

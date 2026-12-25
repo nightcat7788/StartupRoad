@@ -42,6 +42,7 @@ static func render(
 
 	_render_ecosystem_section(box, state, data, on_action)
 	_render_overseas_section(box, state, data, on_action)
+	_render_wonders_section(box, state, data, on_action)
 	_render_standards_section(box, state, data, sum)
 	_render_cliff_section(box, state, data)
 	_render_winter_section(box, state, data, on_tab, ma_open)
@@ -164,15 +165,13 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 
 		var est_maint: int = int(r.get("est_monthly_maint", 0))
 		var aff_hint: String = String(r.get("affinity_hint", ""))
-		if est_maint > 0 or not aff_hint.is_empty():
-			var extra_parts: PackedStringArray = PackedStringArray()
-			if est_maint > 0:
-				extra_parts.append("月运维 %s" % ThemeFactory.fmt_compact_money(est_maint))
-			if not aff_hint.is_empty():
-				extra_parts.append("适配 %s" % aff_hint)
-			var extra_l: Label = UiWidgets.make_label(" · ".join(extra_parts), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
-			extra_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			vb.add_child(extra_l)
+		if est_maint > 0:
+			var maint_l: Label = UiWidgets.make_label("月合规运维 %s" % ThemeFactory.fmt_compact_money(est_maint), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			vb.add_child(maint_l)
+		if not aff_hint.is_empty():
+			var aff_l: Label = UiWidgets.make_label("适配赛道：%s" % aff_hint, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			aff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(aff_l)
 
 		if not expanded and not can_exp:
 			var bl: Label = UiWidgets.make_label(String(r.get("block_reason", "")), ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER)
@@ -190,18 +189,17 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 			btn_ex.disabled = true
 			ThemeFactory.style_role_button(btn_ex, "neutral", 7)
 			act_row.add_child(btn_ex)
-			var btn_wd: Button = Button.new()
-			btn_wd.text = "撤出止损"
-			btn_wd.tooltip_text = "撤出【%s】海外市场停止月度合规运维支出（保留历史营收，日后可重新开拓）" % String(r.get("name", rid))
-			btn_wd.custom_minimum_size = Vector2(96, ThemeFactory.eff_btn_height(34.0))
-			ThemeFactory.style_role_button(btn_wd, "danger", 7)
-			UiWidgets.attach_button_juice(btn_wd)
 			var wd_rid: String = rid
-			btn_wd.pressed.connect(func() -> void:
-				var w_res: Dictionary = IndustrySim.withdraw_overseas_market(state, wd_rid)
-				if on_action.is_valid():
-					on_action.call(w_res, "click" if bool(w_res.get("ok", false)) else "alert")
-			)
+			var btn_wd: Button = UiWidgets.make_confirm_action_button(
+				"撤出止损",
+				"确认撤出该区？",
+				func() -> void:
+					var w_res: Dictionary = IndustrySim.withdraw_overseas_market(state, wd_rid)
+					if on_action.is_valid():
+						on_action.call(w_res, "click" if bool(w_res.get("ok", false)) else "alert"),
+				"danger", 3.0, ThemeFactory.eff_btn_height(34.0))
+			btn_wd.tooltip_text = "撤出【%s】海外市场停止月度合规运维支出（保留历史营收，日后可重新开拓）" % String(r.get("name", rid))
+			btn_wd.custom_minimum_size = Vector2(104, ThemeFactory.eff_btn_height(34.0))
 			act_row.add_child(btn_wd)
 		else:
 			btn_ex.text = "开拓出海 · %s" % cost_s
@@ -227,6 +225,98 @@ static func _cat_names(data: DataLoader, cats: Array) -> String:
 		var nm: String = String(c.get("name", "赛道#%d" % cid))
 		out.append(nm.split("/")[0].strip_edges())
 	return " / ".join(out)
+
+
+static func _render_wonders_section(box: VBoxContainer, state: GameState, data: DataLoader, on_action: Callable) -> void:
+	var built_n: int = state.wonders_built.size()
+	box.add_child(UiWidgets.make_section_header(
+		"战略产业奇观（2016+ · 已竣工 %d/3）" % built_n,
+		"回收后期盈余现金的国家级产业工程，竣工后在 3D 沙盘主总部同步点亮专属光冠与天际线升阶，并计入终局评级（+2/座）"
+	))
+	var wonders: Array = IndustrySim.wonder_info(state, data)
+	var vp_w_wd: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1366.0
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = ThemeFactory.responsive_grid_columns(vp_w_wd, 3, 300.0)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(grid)
+
+	for w_v in wonders:
+		var w: Dictionary = w_v as Dictionary
+		var wid: String = String(w.get("id", ""))
+		var built: bool = bool(w.get("built", false))
+		var can_b: bool = bool(w.get("can_build", false))
+		var cost_s: String = ThemeFactory.fmt_compact_money(int(w.get("cost", 0)))
+		var maint_s: String = ThemeFactory.fmt_compact_money(int(w.get("maint", 0)))
+		var acc_c: Color = ThemeFactory.COL_GOLD if built else (ThemeFactory.COL_AGENCY if can_b else ThemeFactory.COL_BORDER)
+		var wc: PanelContainer = UiWidgets.make_card(acc_c, ThemeFactory.COL_AMBER_SOFT if built else ThemeFactory.COL_SURFACE_RAISED)
+		wc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(wc)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 5)
+		wc.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		top_r.add_theme_constant_override("separation", 6)
+		vb.add_child(top_r)
+		var nm_l: Label = UiWidgets.make_label("★ %s" % String(w.get("short_name", wid)), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
+		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_r.add_child(nm_l)
+		top_r.add_child(UiWidgets.make_badge(
+			"✓ 已落成" if built else ("%d年解锁" % int(w.get("unlock_year", 2016))),
+			ThemeFactory.COL_GOLD if built else ThemeFactory.COL_SURFACE_SOFT,
+			ThemeFactory.COL_BRAND_NAVY if built else ThemeFactory.COL_TEXT_SUB
+		))
+
+		var eff_l: Label = UiWidgets.make_label(String(w.get("effect_summary", "")), ThemeFactory.FONT_META, ThemeFactory.COL_GREEN_DARK if built else ThemeFactory.COL_AGENCY_DARK, true)
+		eff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(eff_l)
+		if wid == "chip_fab":
+			var savings := 0
+			var units := 0
+			for product in state.own_products:
+				if product.get("kind", "") != "hardware" or product.get("retired", false):
+					continue
+				var qty := int(product.get("store_last_month_sold", 0))
+				if qty <= 0:
+					continue
+				var normal := OperationsSim.restock_unit_cost(state, product, 0.0)
+				var with_fab := OperationsSim.restock_unit_cost(state, product, 0.10)
+				savings += qty * (int(normal.unit_cost) - int(with_fab.unit_cost))
+				units += qty
+			var net := savings - int(w.maint)
+			var estimate := UiWidgets.make_label("按上月零售补产 %d 台，预计节省 %s/月，扣运维后 %s。未计订单和建造款。" % [units, ThemeFactory.fmt_money(savings), ThemeFactory.fmt_money(net)], ThemeFactory.FONT_META, ThemeFactory.COL_GREEN_DARK if net >= 0 else ThemeFactory.COL_RED_DARK, true)
+			estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(estimate)
+		var d_l: Label = UiWidgets.make_label("%s（月运维 %s）" % [String(w.get("desc", "")), maint_s], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		d_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.add_child(d_l)
+		if not built and not can_b:
+			var blk_l: Label = UiWidgets.make_label(String(w.get("block_reason", "")), ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER)
+			blk_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(blk_l)
+
+		var btn_w: Button = Button.new()
+		btn_w.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+		if built:
+			btn_w.text = "✓ 已点亮天际线"
+			btn_w.disabled = true
+			ThemeFactory.style_role_button(btn_w, "neutral", 7)
+		else:
+			btn_w.text = "立项投建 · %s" % cost_s
+			btn_w.disabled = not can_b
+			ThemeFactory.style_role_button(btn_w, "gold" if can_b else "neutral", 7)
+			if can_b:
+				UiWidgets.attach_button_juice(btn_w)
+			var wid_cap: String = wid
+			btn_w.pressed.connect(func() -> void:
+				var w_res: Dictionary = IndustrySim.build_wonder(state, data, wid_cap)
+				if on_action.is_valid():
+					on_action.call(w_res, "fanfare" if bool(w_res.get("ok", false)) else "alert")
+			)
+		vb.add_child(btn_w)
 
 
 static func _render_standards_section(box: VBoxContainer, state: GameState, data: DataLoader, sum: Dictionary) -> void:

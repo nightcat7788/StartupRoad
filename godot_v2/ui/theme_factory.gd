@@ -1,118 +1,137 @@
 class_name ThemeFactory
 extends RefCounted
 
-# v3.0 Opt1 统一克制建筑色板（珍珠瓷白 #F2F5F9 · 沉稳板岩深蓝 #1E2D3F · 建筑钢蓝 #2B6CB0 · 香槟鎏金 #D69E2E · 鼠尾草翠绿 #2D7A62 · 珊瑚砖红 #C94A4A）
-const COL_SURFACE: Color = Color("#F2F5F9")
-const COL_SURFACE_RAISED: Color = Color("#FAFBFD")
-const COL_SURFACE_WARM: Color = Color("#EBF0F6")
-const COL_SURFACE_ALT: Color = Color("#E4EBF3")
-const COL_SURFACE_SOFT: Color = Color("#D8E1EC")
-const COL_SURFACE_HOVER: Color = Color("#E7EFF8")
-const COL_SURFACE_SAGE: Color = Color("#EAF5F0")
-const COL_SURFACE_AGENCY: Color = Color("#EBF2FA")
-const COL_SURFACE_WARNING: Color = Color("#F5F4EE")
-const COL_SURFACE_DANGER: Color = Color("#FBEFEF")
-const COL_SURFACE_MUTED: Color = Color("#E8EEF5")
-const COL_MODAL_CANVAS: Color = Color("#EBF0F6")
-const COL_CARD_BORDER: Color = Color("#CCD6E2")
-const COL_BORDER: Color = Color("#98A7B8")
-const COL_BORDER_LIGHT: Color = Color("#DFE7F0")
+# 晴空晨光配色：纯白卡片浮于冷雾蓝底，天青蓝主交互，翠绿盈利，琥珀行动。
+const COL_SURFACE: Color = Color("#F6F9FC")
+const COL_SURFACE_RAISED: Color = Color("#FFFFFF")
+const COL_SURFACE_WARM: Color = Color("#F0F5FA")
+const COL_SURFACE_ALT: Color = Color("#EAF1F8")
+const COL_SURFACE_SOFT: Color = Color("#DFEAF4")
+const COL_SURFACE_HOVER: Color = Color("#DCEBFA")
+const COL_SURFACE_SAGE: Color = Color("#E5F8F2")
+const COL_SURFACE_AGENCY: Color = Color("#EBF4FF")
+const COL_SURFACE_WARNING: Color = Color("#FFF6E0")
+const COL_SURFACE_DANGER: Color = Color("#FDEEEB")
+const COL_SURFACE_MUTED: Color = Color("#EDF2F7")
+const COL_MODAL_CANVAS: Color = Color("#F2F6FA")
+const COL_CARD_BORDER: Color = Color("#D4E1EC")
+const COL_BORDER: Color = Color("#9FB7CD")
+const COL_BORDER_LIGHT: Color = Color("#E2EBF3")
 
 # 内嵌凹槽与中性键帽令牌
-const COL_BAY_BG: Color = Color("#E6ECF4")
-const COL_BAY_SOFT: Color = Color("#EEF3F8")
-const COL_BAY_BORDER: Color = Color("#CCD6E2")
-const COL_NEUTRAL_KEY: Color = Color("#F5F8FB")
-const COL_NEUTRAL_KEY_BORDER: Color = Color("#CCD6E2")
-const COL_INK_OUTLINE: Color = Color("#1E2D3F")
+const COL_BAY_BG: Color = Color("#ECF2F8")
+const COL_BAY_SOFT: Color = Color("#F4F8FC")
+const COL_BAY_BORDER: Color = Color("#D4E1EC")
+const COL_NEUTRAL_KEY: Color = Color("#FFFFFF")
+const COL_NEUTRAL_KEY_BORDER: Color = Color("#CFDCE8")
+const COL_INK_OUTLINE: Color = Color("#142433")
 
-# 品牌核心色（板岩深蓝 + 香槟金 + 珊瑚红）
-const COL_BRAND_NAVY: Color = Color("#1E2D3F")
-const COL_BRAND_NAVY_RAISED: Color = Color("#283B52")
-const COL_BRAND_NAVY_HOVER: Color = Color("#324A66")
-const COL_BRAND_GOLD_HI: Color = Color("#E6B84C")
-const COL_BRAND_CINNABAR: Color = Color("#C94A4A")
-const COL_BRAND_CREAM_TEXT: Color = Color("#F4F7FA")
+# 品牌核心色（深石板、晴空金、珊瑚红）
+const COL_BRAND_NAVY: Color = Color("#142433")
+const COL_BRAND_NAVY_RAISED: Color = Color("#1F364C")
+const COL_BRAND_NAVY_HOVER: Color = Color("#2B4A68")
+const COL_BRAND_GOLD_HI: Color = Color("#FFD27B")
+const COL_BRAND_CINNABAR: Color = Color("#C43E38")
+const COL_BRAND_CREAM_TEXT: Color = Color("#FFFFFF")
 
-# 深色浮层与暗色信息卡令牌
-const COL_DARK_CARD: Color = Color("#162231")
-const COL_DARK_SURFACE: Color = Color("#1E2D3F")
-const COL_DARK_TEXT: Color = Color("#F4F7FA")
-const COL_DARK_MUTED: Color = Color("#94A6BA")
-const COL_DARK_GOLD: Color = Color("#E6B84C")
+# 深色浮层与暗色信息卡令牌（用于时代转场与深色气泡提示）
+const COL_DARK_CARD: Color = Color("#122436")
+const COL_DARK_SURFACE: Color = Color("#19314A")
+const COL_DARK_TEXT: Color = Color("#F4F8FC")
+const COL_DARK_MUTED: Color = Color("#B5C7D8")
+const COL_DARK_GOLD: Color = Color("#FFD27B")
 
-# Opt1 统一半透明日间磨砂瓷白 HUD 浮岛（与全部弹窗、启程页、画卷保持 100% 统一视觉语言）
-const COL_HUD_BG: Color = Color(0.961, 0.973, 0.988, 0.94)
-const COL_HUD_SURFACE: Color = Color(0.918, 0.941, 0.969, 0.95)
-const COL_HUD_SURFACE_HOVER: Color = Color(0.865, 0.905, 0.953, 0.98)
-const COL_HUD_BORDER: Color = Color(0.76, 0.82, 0.89, 0.92)
-const COL_HUD_GOLD_BORDER: Color = Color(0.79, 0.56, 0.12, 0.72)
-const COL_BRASS_FRAME: Color = Color("#98A7B8")
-const COL_BRASS_FRAME_DARK: Color = Color("#4E5F73")
-const COL_BRASS_FRAME_HI: Color = Color("#C98E1E")
-const COL_BLUEPRINT_BG: Color = Color("#F5F8FC")
+# 瓷白半透 HUD，保持高对比度与清透日光层次。
+const COL_HUD_BG: Color = Color("#FFFFFFF2")
+const COL_HUD_SURFACE: Color = Color("#F4F8FCF2")
+const COL_HUD_SURFACE_HOVER: Color = Color("#E4F0FCFA")
+const COL_HUD_BORDER: Color = Color("#C9DAE8EE")
+const COL_HUD_GOLD_BORDER: Color = Color("#F0A82BE8")
+const COL_BRASS_FRAME: Color = Color("#A9C0D4")
+const COL_BRASS_FRAME_DARK: Color = Color("#4E6882")
+const COL_BRASS_FRAME_HI: Color = Color("#F5A623")
+const COL_BLUEPRINT_BG: Color = Color("#F2F7FD")
 const COL_BLUEPRINT_LINE: Color = Color(0.17, 0.42, 0.69, 0.22)
-const COL_HUD_TEXT: Color = Color("#182534")
-const COL_HUD_MUTED: Color = Color("#4A5C70")
-const COL_GOLD: Color = Color("#C98E1E")
-const COL_GOLD_LIGHT: Color = Color("#E6B84C")
-const COL_GOLD_DARK: Color = Color("#85580A")
+const COL_HUD_TEXT: Color = Color("#142433")
+const COL_HUD_MUTED: Color = Color("#4E6275")
+const COL_GOLD: Color = Color("#F5A623")
+const COL_GOLD_LIGHT: Color = Color("#FFD47A")
+const COL_GOLD_DARK: Color = Color("#9A5B06")
 
-# 杂志感报刊纸面色板（《中关村商报》Opt1 板岩深蓝×建筑钢蓝现代商业刊）
-const COL_NEWSPRINT: Color = Color("#F2F5F9")
-const COL_NEWSPRINT_CARD: Color = Color("#FAFBFD")
-const COL_NEWSPRINT_RULE: Color = Color("#CCD6E2")
-const COL_NEWSPRINT_INK: Color = Color("#182534")
-const COL_NEWSPRINT_CRIMSON: Color = Color("#1E2D3F")
-const COL_NEWSPRINT_SUB: Color = Color("#4A5C70")
-const COL_NEWSPRINT_MUTED: Color = Color("#6B7D90")
-const COL_NEWSPRINT_ALT: Color = Color("#EBF0F6")
-const COL_NEWSPRINT_SEAL: Color = Color("#2B6CB0")
-const COL_STOCK_UP: Color = Color("#C94A4A")
-const COL_STOCK_DOWN: Color = Color("#2D7A62")
-const COL_MEDAL_SILVER: Color = Color("#6B7D90")
+# 商报保留暖白纸色与红涨绿跌股市惯例。
+const COL_NEWSPRINT: Color = Color("#F7F3E8")
+const COL_NEWSPRINT_CARD: Color = Color("#FFFEF9")
+const COL_NEWSPRINT_RULE: Color = Color("#D1C9B1")
+const COL_NEWSPRINT_INK: Color = Color("#102E38")
+const COL_NEWSPRINT_CRIMSON: Color = Color("#142433")
+const COL_NEWSPRINT_SUB: Color = Color("#405E68")
+const COL_NEWSPRINT_MUTED: Color = Color("#536E77")
+const COL_NEWSPRINT_ALT: Color = Color("#E9F1F0")
+const COL_NEWSPRINT_SEAL: Color = Color("#1266CC")
+const COL_STOCK_UP: Color = Color("#C43E38")
+const COL_STOCK_DOWN: Color = Color("#0B7F60")
+const COL_MEDAL_SILVER: Color = Color("#536E77")
 const COL_MEDAL_BRONZE: Color = Color("#B88424")
 
-# v3.0 Opt1 克制同饱和度建筑语义色（鼠尾草翠绿 / 建筑钢蓝 / 香槟鎏金 / 珊瑚砖红）
-const COL_PRIMARY: Color = Color("#2D7A62")
-const COL_PRIMARY_HOVER: Color = Color("#246350")
-const COL_PRIMARY_SOFT: Color = Color("#E3F2EC")
-const COL_POSITIVE_BORDER: Color = Color("#8FC7B3")
+# 翠绿盈利、天青导航、琥珀提醒、珊瑚风险（按钮与正文已做 AA 对比度校准）。
+const COL_PRIMARY: Color = Color("#0B7F60")
+const COL_PRIMARY_HOVER: Color = Color("#08664D")
+const COL_PRIMARY_SOFT: Color = Color("#E3F7F0")
+const COL_POSITIVE_BORDER: Color = Color("#84D2BA")
 
-const COL_AGENCY: Color = Color("#2B6CB0")
-const COL_AGENCY_HOVER: Color = Color("#235A96")
-const COL_AGENCY_DARK: Color = Color("#1E4B7A")
-const COL_AGENCY_SOFT: Color = Color("#E5EFFA")
-const COL_AGENCY_BORDER: Color = Color("#9BC0E6")
+const COL_AGENCY: Color = Color("#1266CC")
+const COL_AGENCY_HOVER: Color = Color("#0D52A6")
+const COL_AGENCY_DARK: Color = Color("#0A3F80")
+const COL_AGENCY_SOFT: Color = Color("#E8F2FF")
+const COL_AGENCY_BORDER: Color = Color("#92BDF2")
 
-const COL_AMBER: Color = Color("#B57B16")
-const COL_AMBER_HOVER: Color = Color("#87590B")
-const COL_AMBER_SOFT: Color = Color("#F4F2EA")
-const COL_WARNING_BORDER: Color = Color("#D9C082")
+const COL_AMBER: Color = Color("#9A5B06")
+const COL_AMBER_HOVER: Color = Color("#7C4805")
+const COL_AMBER_SOFT: Color = Color("#FFF5DB")
+const COL_WARNING_BORDER: Color = Color("#EFC26A")
 
-const COL_GREEN: Color = Color("#348A6E")
-const COL_GREEN_DARK: Color = Color("#236852")
-const COL_GREEN_SOFT: Color = Color("#E3F2EC")
+const COL_GREEN: Color = Color("#0B7F60")
+const COL_GREEN_DARK: Color = Color("#08634B")
+const COL_GREEN_SOFT: Color = Color("#E3F7F0")
 
-const COL_RED: Color = Color("#D0473F")
-const COL_RED_DARK: Color = Color("#AD3939")
-const COL_RED_SOFT: Color = Color("#FBE9E7")
-const COL_DANGER_BORDER: Color = Color("#E6A4A4")
+const COL_RED: Color = Color("#C43E38")
+const COL_RED_DARK: Color = Color("#A22F2A")
+const COL_RED_SOFT: Color = Color("#FDECE9")
+const COL_DANGER_BORDER: Color = Color("#EBA49C")
 
-const COL_RIVAL: Color = Color("#A3446B")
-const COL_RIVAL_SOFT: Color = Color("#F6E6EC")
+const COL_RIVAL: Color = Color("#B03B70")
+const COL_RIVAL_SOFT: Color = Color("#FAEBF2")
 const COL_INK_GLASS: Color = Color(0.090, 0.137, 0.208, 0.86)
-const COL_SCRIM: Color = Color(0.071, 0.110, 0.169, 0.52)
-const COL_SHADOW: Color = Color(0.051, 0.090, 0.161, 0.14)
+const COL_SCRIM: Color = Color("#06273591")
+const COL_SHADOW: Color = Color("#052A372B")
 const ERA_TINT: Array[Color] = [Color("#B5532F"), Color("#2F6FB5"), Color("#1FA5A0")]
 
-const COL_PURPLE: Color = Color("#2B6CB0")
-const COL_PURPLE_SOFT: Color = Color("#E5EFFA")
+const COL_PURPLE: Color = Color("#5D52A3")
+const COL_PURPLE_SOFT: Color = Color("#F1EFFC")
 
-const COL_TEAL: Color = Color("#2C7A9B")
-const COL_TEXT: Color = Color("#182534")
-const COL_TEXT_SUB: Color = Color("#4A5C70")
-const COL_MUTED: Color = Color("#6B7D90")
+const COL_TEAL: Color = Color("#0E7490")
+# v3.7 语义色别名（严格复用既有晴空/瓷白令牌，零新增 Hex）
+const COL_CITY_ZGC: Color = COL_PRIMARY
+const COL_CITY_ZGC_SOFT: Color = COL_PRIMARY_SOFT
+const COL_CITY_SV: Color = COL_AGENCY
+const COL_CITY_SV_SOFT: Color = COL_AGENCY_SOFT
+const COL_SHORT_ALERT: Color = COL_RED
+const COL_SHORT_ALERT_SOFT: Color = COL_RED_SOFT
+const COL_IN_TRANSIT: Color = COL_TEAL
+const COL_HINT_RUMOR: Color = COL_PURPLE
+const COL_HINT_RUMOR_SOFT: Color = COL_PURPLE_SOFT
+# v3.8 战略总纲 / 跨境 ODM / SP 微迭代语义色别名（零新增 Hex）
+const COL_MANDATE_BG: Color = COL_SURFACE_WARM
+const COL_MANDATE_BORDER: Color = COL_BRAND_NAVY
+const COL_MANDATE_ACTIVE_BG: Color = COL_AGENCY_SOFT
+const COL_MANDATE_ACTIVE_FG: Color = COL_AGENCY_DARK
+const COL_ODM_ACCENT: Color = COL_TEAL
+const COL_ODM_SOFT: Color = COL_SURFACE_AGENCY
+const COL_SP_BADGE_BG: Color = COL_PRIMARY_SOFT
+const COL_SP_BADGE_FG: Color = COL_GREEN_DARK
+const COL_TEXT: Color = Color("#142433")
+const COL_TEXT_SUB: Color = Color("#4A5F73")
+const COL_MUTED: Color = Color("#63798E")
 
 # Design System V2.8 五级严格字号阶梯（正文/辅助底线 >= 12px）
 const FONT_HERO: int = 20
@@ -142,16 +161,34 @@ const COL_TAB_SHADOW: Color = Color(0.051, 0.090, 0.161, 0.12)
 const COL_TAB_HOVER_WASH: Color = Color(0.95, 0.97, 1.0, 0.65)
 
 static var touch_mode_active: bool = false
+static var _cached_theme: Theme = null
 static var _cached_font: Font = null
 static var _cached_bold_font: Font = null
 static var _cached_mono_bold_font: Font = null
+const ArtSheets = preload("res://ui/art_sheets.gd")
 static var _icon_cache: Dictionary = {}
 static var _art_cache: Dictionary = {}
-static var _shader_mat_cache: Dictionary = {}
 
 
 static func set_touch_mode(enabled: bool) -> void:
 	touch_mode_active = enabled
+	if _cached_theme != null:
+		_apply_scrollbar_style(_cached_theme, enabled)
+
+
+static func _apply_scrollbar_style(th: Theme, is_touch: bool) -> void:
+	# 触控模式下把滚动轨道与滑块放大至 ~14px 宽，兼顾拇指抓取与窄列排版不截断；桌面保持清爽 8px 细轨
+	var rad: int = 6 if is_touch else 4
+	var mx: float = 7.0 if is_touch else 4.0
+	var my: float = 4.0 if is_touch else 2.0
+	var sb_grab: StyleBoxFlat = make_box(COL_BORDER, Color(0, 0, 0, 0), rad, 0, 0, 0)
+	var sb_grab_h: StyleBoxFlat = make_box(COL_TEXT_SUB, Color(0, 0, 0, 0), rad, 0, 0, 0)
+	var sb_grab_p: StyleBoxFlat = make_box(COL_AGENCY, Color(0, 0, 0, 0), rad, 0, 0, 0)
+	var sb_track: StyleBoxFlat = make_box(COL_SURFACE_WARM, COL_BORDER_LIGHT, rad, 1, mx, my)
+	th.set_stylebox("grabber", "VScrollBar", sb_grab)
+	th.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_h)
+	th.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_p)
+	th.set_stylebox("scroll", "VScrollBar", sb_track)
 
 
 static func eff_font_size(base_px: int) -> int:
@@ -186,22 +223,68 @@ static func responsive_grid_columns(viewport_w: float, desktop_cols: int = 2, mi
 
 
 const FEMALE_STAFF_PORTRAITS: Array = [5, 6, 8, 10, 13, 15, 18]
-const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17]
+const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17, 19]
 const MALE_YOUNG_PORTRAITS: Array = [0, 1, 7, 9, 11, 16, 17]
 const LEGEND_PORTRAIT_BY_NAME: Dictionary = {
-	"谢伯川": 0,
-	"方凌霄": 1,
-	"陆承远": 2,
-	"严光华": 3,
 	"顾明涛": 4,
 	"纪永安": 12,
+	"陆承远": 2,
+	"严光华": 3,
+	"吴晓君": 19,
+	"周克": 17,
+	"秦怀先": 39,
 	"韩振钧": 14,
+	"张玉峰": 21,
+	"孙致和": 33,
+	"许晶平": 27,
+	"谢伯川": 0,
+	"高纪远": 31,
+	"李敏": 50,
+	"程庆辰": 43,
+	"冯中钱": 9,
 	"宋志明": 7,
-	"秦怀先": 3,
+	"周月淘": 16,
+	"蒋飞": 36,
+	"召大勋": 35,
+	"方凌霄": 1,
+	"王勇名": 48,
+	"方乔": 37,
+	"冯小毛": 11,
+	"尔东平": 24,
+	"赵常川": 30,
+	"花爱媚": 51,
+	"王和树": 20,
+	"苏传芳": 8,
+	"郑国英": 40,
+	"刘板全": 44,
+	"罗为": 46,
+	"蓝心玉": 41,
+	"徐永明": 25,
+	"陈国振": 38,
+	"钟海川": 47,
+	"贺云川": 28,
+	"顾青岚": 6,
+	"陆明川": 34,
+	"陆鸣宇": 22,
+	"唐若溪": 13,
+	"苏清澜": 15,
+	"曲一帆": 45,
+	"萧维钧": 26,
+	"程思远": 42,
+	"许景明": 29,
+	"宋嘉禾": 18,
+	"穆正言": 23,
+	"林致远": 49,
+	"谢长风": 32,
+	"季书瑶": 10,
+	"岑启明": 35,
+	"陆星河": 9,
 }
 
 
 static func _load_art(rel_path: String) -> Texture2D:
+	if not _art_cache.has(rel_path) and rel_path.begins_with("buildings/bldg_"):
+		ArtSheets.load_building(rel_path, _art_cache)
 	if _art_cache.has(rel_path):
 		return _art_cache[rel_path]
 	var full: String = "res://assets/art/" + rel_path
@@ -245,7 +328,18 @@ static func get_brand_emblem_tex() -> Texture2D:
 
 
 static func get_brand_logo_wide_tex() -> Texture2D:
-	return _load_branding("brand_logo_wide.png")
+	var splash := _load_branding("brand_logo_banner.png")
+	if splash == null:
+		return _load_branding("brand_logo_wide.png")
+	return ArtSheets.region_texture(splash, Rect2i(148, 66, 1376, 518))
+
+
+static func release_title_art() -> void:
+	_art_cache.erase("title_key_art_v2.png")
+	_art_cache.erase("intro_era_1.png")
+	for path: String in _art_cache.keys():
+		if path.begins_with("portraits/protag_half_") or path.begins_with("buildings/"):
+			_art_cache.erase(path)
 
 
 static func get_title_key_art_tex() -> Texture2D:
@@ -253,52 +347,63 @@ static func get_title_key_art_tex() -> Texture2D:
 
 
 static func get_intro_scroll_tex() -> Texture2D:
-	var tex: Texture2D = _load_art("intro_scroll_v2.png")
+	var tex: Texture2D = _load_art("intro_era_1.png")
 	if tex != null:
 		return tex
 	return get_title_key_art_tex()
 
 
+const OFFICE_BACKDROPS := ["office/office_tier1_bg.png", "office/office_hq_bg.png", "office/office_tier3_bg.png"]
+
+
 static func get_office_bg_tex(tier: int = 2, year: int = 2000) -> Texture2D:
 	# 年代 × 等级二维约束：1984-1994 封顶复古一层，1995-2007 封顶二层，避免 1987 年出现现代玻璃幕墙穿帮
 	var eff_tier: int = mini(tier, 1) if year < 1995 else (mini(tier, 2) if year < 2008 else tier)
-	if eff_tier <= 1:
-		var t1: Texture2D = _load_art("office/office_tier1_bg.png")
-		if t1 != null:
-			return t1
-	elif eff_tier >= 3:
-		var t3: Texture2D = _load_art("office/office_tier3_bg.png")
-		if t3 != null:
-			return t3
-	return _load_art("office/office_hq_bg.png")
+	var path: String = OFFICE_BACKDROPS[clampi(eff_tier, 1, 3) - 1]
+	if _art_cache.has(path):
+		return _art_cache[path]
+	# 升级、切换存档后只保留正在显示的楼层。背景和角色会在绘制时多次读取。
+	var tex := _load_art(path)
+	if tex == null:
+		path = OFFICE_BACKDROPS[1]
+		tex = _load_art(path)
+	for old_path: String in OFFICE_BACKDROPS:
+		if old_path != path:
+			_art_cache.erase(old_path)
+	return tex
 
 
 static func get_era_banner_tex(year: int, art_key: String = "") -> Texture2D:
-	var clean_key: String = art_key.strip_edges()
-	if not clean_key.is_empty():
-		var custom_tex: Texture2D = _load_art("banners/%s.png" % clean_key)
-		if custom_tex != null:
-			return custom_tex
-	if year < 1990:
-		return _load_art("banners/era_1980s.png")
-	if year < 2000:
-		return _load_art("banners/era_1990s.png")
-	if year < 2010:
-		return _load_art("banners/era_2000s.png")
-	if year < 2020:
-		var tex_2010s: Texture2D = _load_art("banners/era_2010s.png")
-		if tex_2010s != null:
-			return tex_2010s
-		return _load_art("banners/era_2000s.png")
-	return _load_art("banners/era_2020s.png")
+	var key := art_key.strip_edges()
+	if not key.is_empty():
+		if key.begins_with("v38_"):
+			var v38_tex := _load_art("banners/%s.png" % key)
+			if v38_tex != null:
+				return v38_tex
+		var special := ArtSheets.banner(key)
+		if special != null:
+			return special
+		var custom := _load_art("banners/%s.png" % key)
+		if custom != null:
+			return custom
+	var decade := clampi(floori(year / 10.0) * 10, 1980, 2020)
+	var era_key := "era_%ds" % decade
+	var image := ArtSheets.banner(era_key)
+	if image != null:
+		return image
+	return _load_art("banners/%s.png" % era_key)
 
 
 static func get_office_char_tex(char_key: String) -> Texture2D:
+	if not _art_cache.has("characters/char_boss.png"):
+		ArtSheets.load_cast(_art_cache)
 	return _load_art("characters/%s.png" % char_key)
 
 
 static func get_product_tex(category_id: int) -> Texture2D:
 	var cid: int = 15 if category_id == 14 else clampi(category_id, 0, 20)
+	if not _art_cache.has("products/cat_0.png"):
+		ArtSheets.load_goods(_art_cache)
 	var tex: Texture2D = _load_art("products/cat_%d.png" % cid)
 	if tex != null:
 		return tex
@@ -306,6 +411,15 @@ static func get_product_tex(category_id: int) -> Texture2D:
 
 
 static func get_protagonist_portrait(protag_id: String) -> Texture2D:
+	if protag_id in ArtSheets.FOUNDERS:
+		if not _art_cache.has("portraits/protag_half_heir.png"):
+			ArtSheets.load_founders(_art_cache)
+		var body := _art_cache.get("portraits/protag_half_%s.png" % protag_id) as AtlasTexture
+		if body != null:
+			var head := Rect2i(body.region)
+			head.position.x += (head.size.x - 362) / 2
+			head.size = Vector2i(362, 362)
+			return ArtSheets.region_texture(body.atlas, head)
 	var tex: Texture2D = _load_art("portraits/protag_%s.png" % protag_id)
 	if tex != null:
 		return tex
@@ -313,6 +427,8 @@ static func get_protagonist_portrait(protag_id: String) -> Texture2D:
 
 
 static func get_protagonist_half_body(protag_id: String) -> Texture2D:
+	if not _art_cache.has("portraits/protag_half_heir.png"):
+		ArtSheets.load_founders(_art_cache)
 	var tex: Texture2D = _load_art("portraits/protag_half_%s.png" % protag_id)
 	if tex != null:
 		return tex
@@ -320,6 +436,8 @@ static func get_protagonist_half_body(protag_id: String) -> Texture2D:
 
 
 static func get_starter_office_art(lid: int, lm: Dictionary = {}) -> Texture2D:
+	if lid in [0, 1, 3, 4] and ResourceLoader.exists("res://assets/art/buildings/origins_hd.png"):
+		return get_building_tex_for_landmark({"id": lid})
 	var tex: Texture2D = _load_art("buildings/starter_office_%d.png" % lid)
 	if tex != null:
 		return tex
@@ -327,6 +445,12 @@ static func get_starter_office_art(lid: int, lm: Dictionary = {}) -> Texture2D:
 
 
 static func get_staff_portrait(member: Dictionary) -> Texture2D:
+	if not _art_cache.has("portraits/staff_00.png"):
+		ArtSheets.load_team(_art_cache)
+	if member.has("portrait_idx"):
+		var ov_i: int = int(member.get("portrait_idx", -1))
+		if ov_i >= 0 and ov_i <= 51:
+			return _load_art("portraits/staff_%02d.png" % ov_i)
 	var nm: String = String(member.get("name", ""))
 	if LEGEND_PORTRAIT_BY_NAME.has(nm):
 		return _load_art("portraits/staff_%02d.png" % int(LEGEND_PORTRAIT_BY_NAME[nm]))
@@ -354,6 +478,21 @@ static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "
 				return _load_art("buildings/bldg_v2_mall_flagship.png")
 			_:
 				return _load_art("buildings/bldg_ai_campus.png" if lid % 2 == 1 else "buildings/bldg_twintower.png")
+	if String(lm.get("city", "zgc")) == "sv" or lid >= 100:
+		var sv_d: String = String(lm.get("district", ""))
+		match sv_d:
+			"sv_palo_alto":
+				return _load_art("buildings/bldg_university.png" if lid % 2 == 0 else "buildings/bldg_v2_rd_tower.png")
+			"sv_mountain_view":
+				return _load_art("buildings/bldg_ai_campus.png" if lid % 2 == 0 else "buildings/bldg_software.png")
+			"sv_sand_hill":
+				return _load_art("buildings/bldg_bank_hq.png" if lid % 2 == 0 else "buildings/bldg_twintower.png")
+			"sv_san_jose":
+				return _load_art("buildings/bldg_v2_factory_campus.png" if lid % 2 == 0 else "buildings/bldg_factory.png")
+			"sv_bay_port":
+				return _load_art("buildings/bldg_plaza.png" if lid % 2 == 0 else "buildings/bldg_mall_dome.png")
+			_:
+				return _load_art("buildings/bldg_ai_campus.png")
 	match lid:
 		0:
 			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 硅街电子城 (12F 商业卖场)
@@ -390,9 +529,9 @@ static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "
 		22:
 			return _load_art("buildings/bldg_ai_campus.png")          # 中关村智算大厦 (30F AI算力科研旗舰)
 		23:
-			return _load_art("buildings/bldg_v2_rd_tower.png")        # 燕北量子科创塔 (28F 量子与基础软件科研塔)
+			return _load_art("buildings/bldg_quantum.png")        # 燕北量子科创塔 (28F 量子与基础软件科研塔)
 		24:
-			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 上地云谷数码港 (20F 北区现代数码商业旗舰)
+			return _load_art("buildings/bldg_mall_dome.png")   # 上地云谷数码港 (20F 北区现代数码商业旗舰)
 		25:
 			return _load_art("buildings/bldg_v2_factory_campus.png")  # 永丰智能车联工场 (6F 现代智能车联智造基地)
 	return _load_art("buildings/bldg_v2_startup_hq.png")
@@ -505,6 +644,8 @@ static func get_mono_bold_font() -> Font:
 
 
 static func get_icon(icon_name: String) -> Texture2D:
+	if _icon_cache.is_empty():
+		ArtSheets.load_icons(_icon_cache)
 	if _icon_cache.has(icon_name):
 		return _icon_cache[icon_name]
 	var png_path: String = "res://assets/ui/icon_%s.png" % icon_name
@@ -520,6 +661,22 @@ static func get_icon(icon_name: String) -> Texture2D:
 			var itex: Texture2D = ImageTexture.create_from_image(img)
 			_icon_cache[icon_name] = itex
 			return itex
+	return null
+
+
+static func get_v38_icon(key: String) -> Texture2D:
+	var clean_key: String = key.strip_edges().trim_prefix("v38_")
+	if clean_key.is_empty():
+		return null
+	var cache_key: String = "v38_" + clean_key
+	if _icon_cache.has(cache_key):
+		return _icon_cache[cache_key] as Texture2D
+	var svg_path: String = "res://assets/ui/v38_%s.svg" % clean_key
+	if ResourceLoader.exists(svg_path):
+		var tex: Texture2D = load(svg_path) as Texture2D
+		if tex != null:
+			_icon_cache[cache_key] = tex
+			return tex
 	return null
 
 
@@ -558,15 +715,9 @@ static func build_app_theme() -> Theme:
 	tip_sb.shadow_color = Color(0.05, 0.09, 0.16, 0.36)
 	th.set_stylebox("panel", "TooltipPanel", tip_sb)
 
-	# Opt1 清爽冷灰高辨识细滚动条
-	var sb_grab: StyleBoxFlat = make_box(COL_BORDER, Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_grab_h: StyleBoxFlat = make_box(COL_TEXT_SUB, Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_grab_p: StyleBoxFlat = make_box(COL_AGENCY, Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_track: StyleBoxFlat = make_box(COL_SURFACE_WARM, COL_BORDER_LIGHT, 4, 1, 4, 2)
-	th.set_stylebox("grabber", "VScrollBar", sb_grab)
-	th.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_h)
-	th.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_p)
-	th.set_stylebox("scroll", "VScrollBar", sb_track)
+	# 滚动条随桌面/触控模式自动切换宽度（桌面 8px 细轨 / 触控 ~20px 拇指轨）
+	_cached_theme = th
+	_apply_scrollbar_style(th, touch_mode_active)
 
 	# 进度条与滑条：Opt1 浅蓝灰凹轨 + 现代语义填充
 	th.set_stylebox("background", "ProgressBar", make_box(COL_BAY_BG, COL_CARD_BORDER, 4, 1, 0, 0))
@@ -715,6 +866,8 @@ static func make_bevel_box(
 
 # 按钮角色路由：归一到品牌语义角色（gold / positive / agency / danger / navy / secondary）
 static func button_role_for(c: Color) -> String:
+	if c == COL_PRIMARY or c == COL_PRIMARY_HOVER:
+		return "positive"
 	if c == COL_AGENCY or c == COL_AGENCY_HOVER or c == COL_AGENCY_DARK:
 		return "agency"
 	if c.s < 0.22:
@@ -727,6 +880,20 @@ static func button_role_for(c: Color) -> String:
 	if hdeg < 18.0 or hdeg >= 335.0:
 		return "danger"
 	return "navy"
+
+
+static func style_modal_heading(panel: PanelContainer, title: Label, subtitle: Label, is_news: bool, is_office: bool) -> void:
+	var bg := COL_NEWSPRINT_CARD if is_news else COL_SURFACE
+	var edge := COL_NEWSPRINT_CRIMSON if is_news else COL_CARD_BORDER
+	var heading := make_box(COL_BRAND_NAVY if is_office else bg, COL_BRAND_GOLD_HI if is_office else edge, 9, 0, 18, 7 if touch_mode_active else 10)
+	heading.border_width_bottom = 2 if is_news or is_office else 1
+	heading.corner_radius_bottom_left = 0
+	heading.corner_radius_bottom_right = 0
+	panel.add_theme_stylebox_override("panel", heading)
+	title.add_theme_color_override("font_color", COL_BRAND_GOLD_HI if is_office else COL_TEXT)
+	subtitle.add_theme_font_size_override("font_size", eff_font_size(FONT_META))
+	var secondary := COL_NEWSPRINT_SUB if is_news else COL_TEXT_SUB
+	subtitle.add_theme_color_override("font_color", COL_DARK_TEXT if is_office else secondary)
 
 
 static func style_role_button(btn: Button, role: String, radius: int = 9) -> void:
@@ -765,9 +932,9 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 	var py: int = 9 if touch_mode_active else 6
 	var bevel_d: int = 2 if role == "gold" else 1
 	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, rr, bevel_d, 14, py, 3)
-	sb_n.shadow_color = Color(0.051, 0.090, 0.161, 0.18 if role == "gold" else 0.12)
+	sb_n.shadow_color = Color(COL_SHADOW, 0.18 if role == "gold" else 0.12)
 	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, rr, bevel_d, 14, py, 4)
-	sb_h.shadow_color = Color(0.051, 0.090, 0.161, 0.22 if role == "gold" else 0.16)
+	sb_h.shadow_color = Color(COL_SHADOW, 0.22 if role == "gold" else 0.16)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.10), edge, rr, 1, 14, py + 2, 0))
@@ -826,7 +993,17 @@ static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius:
 		btn.custom_minimum_size.y = 40.0
 
 
+# HUD 的常驻按钮在每次结算、弹窗开关时都会同步，避免重复分配样式并触发布局。
+static func _needs_hud_style(btn: Button, key: Array) -> bool:
+	if btn.get_meta(&"_hud_style_key", []) == key:
+		return false
+	btn.set_meta(&"_hud_style_key", key)
+	return true
+
+
 static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 6, pad_x: int = 9, pad_y: int = 5) -> void:
+	if not _needs_hud_style(btn, [accent, radius, pad_x, pad_y, touch_mode_active]):
+		return
 	var role: String = button_role_for(accent)
 	var is_danger: bool = role == "danger"
 	var is_gold: bool = role == "gold"
@@ -851,6 +1028,8 @@ static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: i
 
 
 static func style_hud_pill_tab(btn: Button, active: bool) -> void:
+	if not _needs_hud_style(btn, [active, touch_mode_active]):
+		return
 	btn.focus_mode = Control.FOCUS_NONE
 	var py: int = 8 if touch_mode_active else 5
 	if active:
@@ -967,7 +1146,7 @@ static func style_segmented_tab(btn: Button, active: bool, underline_col: Color 
 		btn.add_theme_color_override("font_color", COL_TEXT_SUB)
 		btn.add_theme_color_override("font_hover_color", COL_TEXT)
 		btn.add_theme_color_override("font_pressed_color", ul)
-		btn.add_theme_color_override("icon_normal_color", Color(0.88, 0.88, 0.86, 0.85))
+		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	if touch_mode_active and touch_min_h > 0 and btn.custom_minimum_size.y < float(touch_min_h):
 		btn.custom_minimum_size.y = float(touch_min_h)

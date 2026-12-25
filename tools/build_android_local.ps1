@@ -4,8 +4,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$passPath = Join-Path $repoRoot '.tools\android\startuproad-release-local.txt'
-$keystorePath = Join-Path $repoRoot '.tools\android\startuproad-release-local-v2.keystore'
+# Preserve the signing identity used by the 3.6.2 installation, including its saves.
+$passPath = Join-Path $repoRoot '.tools\android\startuproad-release-local.pass'
+$keystorePath = Join-Path $repoRoot '.tools\android\startuproad-release-local.keystore'
+if (-not (Test-Path -LiteralPath $keystorePath) -and -not (Test-Path -LiteralPath $passPath)) {
+    $passPath = Join-Path $repoRoot '.tools\android\startuproad-release-local.txt'
+    $keystorePath = Join-Path $repoRoot '.tools\android\startuproad-release-local-v2.keystore'
+}
 $buildScript = Join-Path $repoRoot 'godot_v2\build_release.ps1'
 
 if (-not (Test-Path $passPath)) {

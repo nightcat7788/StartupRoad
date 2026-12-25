@@ -4,85 +4,13 @@ extends RefCounted
 # 存档管理、系统设置与终局名人堂评价面板
 
 
-static func _make_clean_confirm_button(
-	normal_text: String,
-	confirm_text: String,
-	on_confirmed: Callable,
-	timeout_sec: float = 3.0,
-	min_h: float = 30.0
-) -> Button:
-	var b: Button = Button.new()
-	b.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(min_h))
-	b.add_theme_font_override("font", ThemeFactory.get_bold_font())
-	b.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-	b.set_meta("_confirm_armed", false)
-	b.set_meta("_confirm_gen", 0)
-	b.set_meta("_confirm_ratio", 0.0)
-	b.draw.connect(func() -> void:
-		if not bool(b.get_meta("_confirm_armed", false)):
-			return
-		var ratio: float = clampf(float(b.get_meta("_confirm_ratio", 0.0)), 0.0, 1.0)
-		var pad_b: float = 12.0
-		var bar_w: float = maxf(16.0, b.size.x - pad_b * 2.0)
-		var bar_y: float = b.size.y - 6.5
-		b.draw_rect(Rect2(pad_b, bar_y, bar_w, 3.0), Color(0.0, 0.0, 0.0, 0.24), true)
-		b.draw_rect(Rect2(pad_b, bar_y, bar_w * ratio, 3.0), ThemeFactory.COL_SURFACE, true)
-	)
-	var kill_cd: Callable = func() -> void:
-		if b.has_meta("_confirm_cd_tw"):
-			var old_tw: Variant = b.get_meta("_confirm_cd_tw")
-			if old_tw is Tween and (old_tw as Tween).is_valid():
-				(old_tw as Tween).kill()
-			b.remove_meta("_confirm_cd_tw")
-	var apply_norm: Callable = func() -> void:
-		if not is_instance_valid(b):
-			return
-		kill_cd.call()
-		b.set_meta("_confirm_armed", false)
-		b.set_meta("_confirm_ratio", 0.0)
-		b.text = normal_text
-		ThemeFactory.style_role_button(b, "secondary", 7)
-		b.queue_redraw()
-	apply_norm.call()
-	UiWidgets.attach_button_juice(b)
-	b.pressed.connect(func() -> void:
-		if not is_instance_valid(b) or b.disabled:
-			return
-		if not bool(b.get_meta("_confirm_armed", false)):
-			AudioSynth.play_ui("warn")
-			kill_cd.call()
-			var gen: int = int(b.get_meta("_confirm_gen", 0)) + 1
-			b.set_meta("_confirm_gen", gen)
-			b.set_meta("_confirm_armed", true)
-			b.set_meta("_confirm_ratio", 1.0)
-			var dur: float = maxf(0.8, timeout_sec)
-			b.text = "%s (%ds)" % [confirm_text, maxi(1, int(ceil(dur)))]
-			ThemeFactory.style_role_button(b, "danger", 7)
-			UiWidgets.pulse_highlight(b)
-			b.queue_redraw()
-			if b.is_inside_tree():
-				var ctw: Tween = b.create_tween()
-				b.set_meta("_confirm_cd_tw", ctw)
-				ctw.tween_method(func(rem_sec: float) -> void:
-					if not is_instance_valid(b) or not bool(b.get_meta("_confirm_armed", false)) or int(b.get_meta("_confirm_gen", 0)) != gen:
-						return
-					b.set_meta("_confirm_ratio", clampf(rem_sec / dur, 0.0, 1.0))
-					b.text = "%s (%ds)" % [confirm_text, maxi(1, int(ceil(maxf(0.05, rem_sec))))]
-					b.queue_redraw()
-				, dur, 0.0, dur)
-				ctw.tween_callback(func() -> void:
-					if is_instance_valid(b) and bool(b.get_meta("_confirm_armed", false)) and int(b.get_meta("_confirm_gen", 0)) == gen:
-						b.remove_meta("_confirm_cd_tw")
-						apply_norm.call()
-				)
-		else:
-			b.set_meta("_confirm_armed", false)
-			b.set_meta("_confirm_gen", int(b.get_meta("_confirm_gen", 0)) + 1)
-			apply_norm.call()
-			if on_confirmed.is_valid():
-				on_confirmed.call()
-	)
-	return b
+static func _slot_heading(title: String, meta: Dictionary, backup: bool = false) -> Label:
+	if meta.has("founder_name"):
+		var talent := EstateSim.protagonist_perk_info(meta.founder_talent_id)
+		title += "  ·  %s  ·  %s" % [meta.founder_name, talent.title]
+	var heading := UiWidgets.make_label(title, 14 if backup else 15, ThemeFactory.COL_TEXT_SUB if backup else ThemeFactory.COL_TEXT, true)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return heading
 
 
 static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Callable, on_load_slot: Callable, on_retire: Callable) -> void:
@@ -115,7 +43,7 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 	var av: VBoxContainer = VBoxContainer.new()
 	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ahb.add_child(av)
-	av.add_child(UiWidgets.make_label("最新自动存档 · %s" % (String(auto_meta.get("company_name", "自动备份")) if auto_ok else "尚无自动存档"), 15, ThemeFactory.COL_TEXT, true))
+	av.add_child(_slot_heading("最新自动存档 · %s" % (String(auto_meta.get("company_name", "自动备份")) if auto_ok else "尚无自动存档"), auto_meta))
 	var ats: String = String(auto_meta.get("saved_at", ""))
 	var asub: String = "%s  ·  现金 %s%s%s" % [
 		String(auto_meta.get("date", "")),
@@ -137,7 +65,7 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		ahb.add_child(b_as_now)
 	var b_auto: Button = null
 	if auto_ok:
-		b_auto = _make_clean_confirm_button("载入自动存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(0), 3.0, 30.0)
+		b_auto = UiWidgets.make_confirm_action_button("载入自动存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(0), "secondary", 3.0, 30.0, false)
 	else:
 		b_auto = Button.new()
 		b_auto.text = "载入自动存档"
@@ -156,14 +84,14 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		var bv: VBoxContainer = VBoxContainer.new()
 		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bhb.add_child(bv)
-		bv.add_child(UiWidgets.make_label("上一轮自动备份 · %s" % String(bak_meta.get("company_name", "")), 14, ThemeFactory.COL_TEXT_SUB, true))
+		bv.add_child(_slot_heading("上一轮自动备份 · %s" % String(bak_meta.get("company_name", "")), bak_meta, true))
 		var bts: String = String(bak_meta.get("saved_at", ""))
 		bv.add_child(UiWidgets.make_label("%s  ·  现金 %s%s" % [
 			String(bak_meta.get("date", "")),
 			ThemeFactory.fmt_money(int(bak_meta.get("cash", 0))),
 			("  ·  保存于 %s" % bts) if not bts.is_empty() else "",
 		], 12, ThemeFactory.COL_MUTED))
-		var b_bak: Button = _make_clean_confirm_button("回退此备份", "确认回退？未存进度将丢失", func() -> void: on_load_slot.call(-1), 3.0, 30.0)
+		var b_bak: Button = UiWidgets.make_confirm_action_button("回退此备份", "确认回退？未存进度将丢失", func() -> void: on_load_slot.call(-1), "secondary", 3.0, 30.0, false)
 		b_bak.custom_minimum_size = Vector2(LOAD_BTN_W, ThemeFactory.eff_btn_height(30.0))
 		bhb.add_child(b_bak)
 
@@ -183,7 +111,7 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		var info_v: VBoxContainer = VBoxContainer.new()
 		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(info_v)
-		info_v.add_child(UiWidgets.make_label("存档槽 %d · %s" % [slot, String(meta.get("company_name", "空槽位")) if exists else ("无法读取的存档" if unreadable else "空槽位")], 15, ThemeFactory.COL_TEXT, true))
+		info_v.add_child(_slot_heading("存档槽 %d · %s" % [slot, String(meta.get("company_name", "空槽位")) if exists else ("无法读取的存档" if unreadable else "空槽位")], meta))
 		var ts_m: String = String(meta.get("saved_at", ""))
 		var err_m: String = String(meta.get("error", ""))
 		var sub_s: String = "%s  ·  现金 %s%s%s" % [
@@ -217,7 +145,7 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 
 		var b_ld: Button = null
 		if exists:
-			b_ld = _make_clean_confirm_button("载入存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(s_idx), 3.0, 30.0)
+			b_ld = UiWidgets.make_confirm_action_button("载入存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(s_idx), "secondary", 3.0, 30.0, false)
 		else:
 			b_ld = Button.new()
 			b_ld.text = "载入存档"
@@ -309,10 +237,12 @@ static func render_settings(
 	on_open_credits: Callable = Callable(),
 	on_open_saves: Callable = Callable()
 ) -> void:
-	var is_mobile_s: bool = OS.has_feature("mobile")
+	var is_mobile_s: bool = AudioSynth.is_mobile_platform()
 	var col_left: VBoxContainer = box
 	var col_right: VBoxContainer = box
-	if not is_mobile_s:
+	var touch := ThemeFactory.touch_mode_active
+	var single_column := is_mobile_s or (touch and box.is_inside_tree() and box.get_viewport_rect().size.x < 1200.0)
+	if not single_column:
 		var top_cols: HBoxContainer = HBoxContainer.new()
 		top_cols.add_theme_constant_override("separation", 10)
 		box.add_child(top_cols)
@@ -325,7 +255,7 @@ static func render_settings(
 		col_right.add_theme_constant_override("separation", 10)
 		top_cols.add_child(col_right)
 
-	var disp_v: VBoxContainer = _make_setting_card(col_left, "显示与画面", "窗口、缩放、3D 画质与昼夜天光")
+	var disp_v: VBoxContainer = _make_setting_card(col_left, "显示与画面", "缩放、画质、帧率与触控")
 	var disp_card: PanelContainer = disp_v.get_parent() as PanelContainer
 	if disp_card != null:
 		disp_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -352,12 +282,13 @@ static func render_settings(
 			)
 			wm_ctrl.add_child(b_wm)
 
-	var sc_ctrl: HBoxContainer = _add_setting_row(disp_v, "界面文字缩放", "2K / 4K 高分屏或小屏设备可按需调整", disp_has_row)
+	var scale_hint := "自动适配折叠与展开，手动比例保持固定" if is_mobile_s else "2K / 4K 高分屏或小屏设备可按需调整"
+	var sc_ctrl: HBoxContainer = _add_setting_row(disp_v, "界面缩放" if is_mobile_s else "界面文字缩放", scale_hint, disp_has_row)
 	disp_has_row = true
 	var cur_sc: float = audio.ui_scale if audio != null else 1.0
 	for sc_it in [
 		{"v": 0.90, "t": "90%", "w": 46},
-		{"v": 1.00, "t": "100%(推荐)", "w": 84},
+		{"v": 1.00, "t": "自动适配" if is_mobile_s else "100%(推荐)", "w": 84},
 		{"v": 1.15, "t": "115%", "w": 50},
 		{"v": 1.30, "t": "130%", "w": 50},
 	]:
@@ -374,8 +305,11 @@ static func render_settings(
 		)
 		sc_ctrl.add_child(b_sc)
 
-	var gq_ctrl: HBoxContainer = _add_setting_row(disp_v, "3D 沙盘画质", "轻薄本核显可切「流畅」关阴影", true)
-	var cur_gq: String = audio.graphics_quality if audio != null else "high"
+	var cur_gq := audio.effective_graphics_quality() if audio != null else "high"
+	var quality_hint := "流畅关闭阴影，高清最多 288 万像素" if is_mobile_s else "标准最高 2K，高清最高 4K"
+	if audio != null and cur_gq != audio.graphics_quality:
+		quality_hint = "本次临时降档。点选画质后锁定并保存。"
+	var gq_ctrl: HBoxContainer = _add_setting_row(disp_v, "3D 沙盘画质", quality_hint, true)
 	for gq_it in [
 		{"k": "low", "t": "流畅(核显)", "w": 82},
 		{"k": "medium", "t": "标准", "w": 52},
@@ -392,6 +326,20 @@ static func render_settings(
 			on_sync_hud.call()
 		)
 		gq_ctrl.add_child(b_gq)
+
+	var fps_ctrl := _add_setting_row(disp_v, "帧率上限", "降低帧率可减少发热与耗电", true)
+	var cur_limit := audio.frame_limit if audio != null else 60
+	for fps: int in [30, 60, 120]:
+		var limit_btn := Button.new()
+		limit_btn.text = {30: "节能 30", 60: "均衡 60", 120: "高刷 120"}[fps]
+		limit_btn.custom_minimum_size = Vector2(72, 28)
+		ThemeFactory.style_role_button(limit_btn, "agency" if fps == cur_limit else "secondary", 7)
+		limit_btn.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_frame_limit(fps)
+			on_sync_hud.call()
+		)
+		fps_ctrl.add_child(limit_btn)
 
 	var sky_ctrl: HBoxContainer = _add_setting_row(disp_v, "城市天空昼夜", "默认跟随系统时间流转昼夜", true)
 	var cur_sky: String = audio.sky_mode if audio != null else "auto"
@@ -413,8 +361,11 @@ static func render_settings(
 		)
 		sky_ctrl.add_child(b_sk)
 
-	var tm_ctrl: HBoxContainer = _add_setting_row(disp_v, "触屏 / 掌机大按钮模式", "加大按钮触控热区(+8px)与窄屏自动单列排版", true)
 	var cur_tm: String = audio.touch_ui_mode if audio != null else "auto"
+	var tm_hint := "使用大按钮，窄屏单列显示" if touch else "使用紧凑按钮"
+	if cur_tm == "auto":
+		tm_hint = "已识别为触屏 · 大按钮" if touch else "当前为桌面布局 · 触摸后自动切换"
+	var tm_ctrl: HBoxContainer = _add_setting_row(disp_v, "触控布局", tm_hint, true)
 	for tm_it in [
 		{"k": "auto", "t": "自动识别", "w": 74},
 		{"k": "off", "t": "桌面紧凑", "w": 74},
@@ -432,7 +383,7 @@ static func render_settings(
 		)
 		tm_ctrl.add_child(b_tm)
 
-	var av: VBoxContainer = _make_setting_card(col_right, "音频与音量", "四时代背景乐与交互音效")
+	var av: VBoxContainer = _make_setting_card(col_right, "音频与音量", "五个时代的配乐与音效")
 	var r_bgm: HBoxContainer = HBoxContainer.new()
 	r_bgm.add_theme_constant_override("separation", 8)
 	av.add_child(r_bgm)
@@ -519,11 +470,11 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.3.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.8.0"))
 	var save_v: VBoxContainer = _make_setting_card(col_right, "存档与提醒", "v%s · %s" % [ver_s, PlatformBridge.get_platform_summary()])
 
 	# F5 在面板关闭时直接把当前进度写入存档槽 1（无二次确认），文案必须如实说明
-	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存读档与目录", "3 槽位手动存读（F5 = 快存并覆盖存档槽 1）+ 双备份", false)
+	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存读档" if is_mobile_s else "手动存读档与目录", "3 个存档槽，每槽保留双备份" if touch else "3 槽双备份，F5 快存会覆盖槽 1", false)
 	if in_game and on_open_saves.is_valid():
 		var b_sv: Button = UiWidgets.make_icon_button("存档 / 读档", "save")
 		b_sv.custom_minimum_size = Vector2(142, 28)
@@ -538,7 +489,10 @@ static func render_settings(
 		if DisplayServer.get_name() != "headless":
 			OS.shell_open(ProjectSettings.globalize_path("user://"))
 	)
-	sv_ctrl.add_child(b_dir)
+	if is_mobile_s:
+		b_dir.free()
+	else:
+		sv_ctrl.add_child(b_dir)
 
 	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "双备份防丢档，退出自动存盘", true)
 	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 3
@@ -584,6 +538,8 @@ static func render_settings(
 	act_v.add_theme_constant_override("separation", 8)
 	act_card.add_child(act_v)
 	var hk_lbl: Label = UiWidgets.make_label("键盘快捷键指南：1–5 视图 · Tab 切地图/总部 · Space / Shift+Space 推进 1/3 月 · N 商报 · R 月报 · T 人才 · B 股市 · V 商战 · H 观景 · F5 快存 · Esc 关闭", 11, ThemeFactory.COL_MUTED)
+	if touch:
+		hk_lbl.text = "单指拖动地图，双指捏合缩放、旋转视角。点建筑查看详情，点弹窗外侧返回地图。"
 	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	act_v.add_child(hk_lbl)
 	_add_setting_divider(act_v)
@@ -632,19 +588,19 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	var ev: Dictionary = ProgressionSim.evaluate_final_score(state, data)
 	box.add_child(UiWidgets.GoldenRibbonBanner.new("✦ 终局成就殿堂 · 创业 %d 年荣光评定 (%d-%d) ✦" % [int(ev["years_played"]), state.start_year, state.year], true))
 
-	var hero: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_WARM, true, 14, 12)
+	var hero: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_WARM, true, 12, 8)
 	box.add_child(hero)
 	var vp_w_end: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1280.0
 	var two_col_end: bool = ThemeFactory.responsive_grid_columns(vp_w_end, 2, 430.0) >= 2
 	var hh: BoxContainer = HBoxContainer.new() if two_col_end else VBoxContainer.new()
-	hh.add_theme_constant_override("separation", 18)
+	hh.add_theme_constant_override("separation", 14)
 	hero.add_child(hh)
 
 	# 对照设计稿 #15 左栏：镀金月桂盾章 + 企业称号/流派徽章 + 结语
 	var left_v: VBoxContainer = VBoxContainer.new()
 	left_v.custom_minimum_size = Vector2(288, 0)
 	left_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	left_v.add_theme_constant_override("separation", 6)
+	left_v.add_theme_constant_override("separation", 4)
 	hh.add_child(left_v)
 
 	var crest_wrap: HBoxContainer = HBoxContainer.new()
@@ -668,13 +624,24 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	badge_flow.add_theme_constant_override("h_separation", 6)
 	badge_flow.add_theme_constant_override("v_separation", 4)
 	left_v.add_child(badge_flow)
+	badge_flow.add_child(UiWidgets.make_badge("创始人 " + state.founder_name, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+	badge_flow.add_child(UiWidgets.make_badge("★ " + String(state.founder_talent().title), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 	var arch_s: String = String(ev.get("archetype_tag", ""))
-	if not arch_s.is_empty():
-		badge_flow.add_child(UiWidgets.make_badge("流派 · " + arch_s, ThemeFactory.COL_PRIMARY, Color.WHITE))
+	var arch_ex: String = String(ev.get("archetype_ex_tag", ""))
+	var promote_ex: bool = bool(ev.get("headline_promote", false))
+	var main_arch: String = arch_ex if (promote_ex and not arch_ex.is_empty()) else arch_s
+	if not main_arch.is_empty():
+		badge_flow.add_child(UiWidgets.make_badge("流派 · " + main_arch, ThemeFactory.COL_PRIMARY, Color.WHITE))
+	if not arch_ex.is_empty() and arch_ex != main_arch:
+		badge_flow.add_child(UiWidgets.make_badge("★ " + arch_ex, ThemeFactory.COL_GOLD_DARK, Color.WHITE))
 	if state.start_year > 1984:
 		badge_flow.add_child(UiWidgets.make_badge("%d时代剧本" % state.start_year, ThemeFactory.COL_AGENCY, Color.WHITE))
-	if state.hardcore_mode:
-		badge_flow.add_child(UiWidgets.make_badge("★ 硬核挑战", ThemeFactory.COL_RED_DARK, Color.WHITE))
+	if state.npc_difficulty == "hardcore" or state.hardcore_mode:
+		badge_flow.add_child(UiWidgets.make_badge("★ 硬核难度", ThemeFactory.COL_RED_DARK, Color.WHITE))
+	elif state.npc_difficulty == "challenge":
+		badge_flow.add_child(UiWidgets.make_badge("◆ 挑战难度", ThemeFactory.COL_AGENCY_DARK, Color.WHITE))
+	elif state.npc_difficulty == "easy":
+		badge_flow.add_child(UiWidgets.make_badge("○ 轻松难度", ThemeFactory.COL_GREEN_DARK, Color.WHITE))
 	if state.endless_mode:
 		badge_flow.add_child(UiWidgets.make_badge("∞ 无尽长青", ThemeFactory.COL_GOLD_DARK, Color.WHITE))
 
@@ -683,14 +650,20 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	]
 	if state.bankrupt and int(ev.get("raw_score", int(ev["score"]))) > int(ev["score"]):
 		score_line += "（破产折算前%d分）" % int(ev["raw_score"])
-	var sc_l: Label = UiWidgets.make_label(score_line, 11, ThemeFactory.COL_AMBER_HOVER, true)
+	var sc_l: Label = UiWidgets.make_label(score_line, 12, ThemeFactory.COL_AMBER_HOVER, true)
 	sc_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left_v.add_child(sc_l)
 
 	var ep_txt: String = String(ev.get("epilogue", ""))
-	var full_cmt: String = String(ev["comment"]) + ((" " + ep_txt) if not ep_txt.is_empty() else "")
-	var cl: Label = UiWidgets.make_label(full_cmt, 11, ThemeFactory.COL_TEXT_SUB)
-	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ex_line: String = String(ev.get("archetype_ex_line", ""))
+	var cmt_parts: PackedStringArray = PackedStringArray()
+	cmt_parts.append(String(ev["comment"]))
+	if not ex_line.is_empty():
+		cmt_parts.append(ex_line)
+	if not ep_txt.is_empty():
+		cmt_parts.append(ep_txt)
+	var cl: Label = UiWidgets.make_label("\n\n".join(cmt_parts), 12, ThemeFactory.COL_TEXT_SUB)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_v.add_child(cl)
 
@@ -713,6 +686,7 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	box.add_child(steam_row)
 	steam_row.add_child(UiWidgets.make_badge("✓ %d/%d 商业成就已同步至 Steamworks" % [ach_unlocked_end, ProfileStore.ACHIEVEMENTS.size()], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	steam_row.add_child(UiWidgets.make_badge("Steam成就联动" if PlatformBridge.is_steam_active() else "本地档案 · Steam 映射就绪", ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
+	steam_row.add_child(UiWidgets.make_badge("v3.8.0", ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
 
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)
@@ -773,16 +747,18 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 		brow.add_child(bc)
 	elif not state.bankrupt and state.completed_43_years and not state.endless_mode:
 		var b_endless: Button = Button.new()
-		b_endless.text = "开启 2027+ 无尽长青模式 →"
-		b_endless.tooltip_text = "铭刻 2026 名人堂战绩后继续执掌企业迈入 2027+ 未来算力长青时代！"
+		var end_year := TurnEngine.scenario_end_year(state)
+		b_endless.text = "开启 %d+ 无尽长青模式 →" % (end_year + 1)
+		b_endless.tooltip_text = "保留 %d 年名人堂战绩，从 %d 年 1 月继续经营。" % [end_year, end_year + 1]
 		b_endless.custom_minimum_size = Vector2(216, 40)
 		ThemeFactory.style_role_button(b_endless, "positive", 7)
 		b_endless.pressed.connect(func() -> void:
+			state.final_month_settled = true
 			state.endless_mode = true
 			# completed_43_years 同时承担普通回合锁定职责；无尽模式必须先解除锁定，
-			# 否则主界面会再次打开终局面板，无法推进到 2027 年。
+			# 否则主界面会再次打开终局面板，无法进入次年。
 			state.completed_43_years = false
-			state.add_chronicle("无尽征途", "圆满走完 2026 历史长卷，正式开启 2027+ 无尽长青经营纪元！")
+			state.add_chronicle("无尽征途", "完成 %d 年收官，从 %d 年起继续经营。" % [end_year, end_year + 1])
 			on_continue.call()
 		)
 		brow.add_child(b_endless)

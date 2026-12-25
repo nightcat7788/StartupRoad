@@ -226,7 +226,52 @@ var _batch: Dictionary = {}
 var _batch_active: bool = false
 var _batch_scope: Node3D = null
 var _batch_target: Node3D = null
-var _batch_ghost: bool = false
+# 同种材质按可见筛选条件合批。地形和公共广场不参与地图筛选。
+const FILTER_BITS := {"own": 1, "rival": 2, "vacant": 4, "store": 8, "lab": 16, "factory": 32}
+const ALWAYS_VISIBLE := -1
+var _batch_mask := ALWAYS_VISIBLE
+
+var _full_batch_root: Node3D
+
+
+class FilterGroup:
+	var solid := Node3D.new()
+	var ghost := Node3D.new()
+	var dimmed := false
+	var meshes: Array[GeometryInstance3D] = []
+	var materials: Array[Material] = []
+	var shadows: Array[int] = []
+	var decorations: Array[Node3D] = []
+
+	func register_mesh(mesh: GeometryInstance3D) -> void:
+		meshes.append(mesh)
+		materials.append(mesh.material_override)
+		shadows.append(mesh.cast_shadow)
+
+	func set_dimmed(value: bool, clay: Material) -> void:
+		if dimmed == value:
+			return
+		dimmed = value
+		for i in meshes.size():
+			meshes[i].material_override = clay if value else materials[i]
+			meshes[i].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else shadows[i]
+		for node in decorations:
+			node.visible = not value
+
+
+var _filter_groups: Dictionary = {}
+
+
+func _filter_group(mask: int) -> FilterGroup:
+	if not _filter_groups.has(mask):
+		var group := FilterGroup.new()
+		group.solid.hide()
+		group.ghost.hide()
+		_batch_root.add_child(group.solid)
+		_batch_root.add_child(group.ghost)
+		_filter_groups[mask] = group
+	return _filter_groups[mask]
+
 var _ao_shader: Shader = null
 var _sky_shader: Shader = null
 var _water_shader: Shader = null
@@ -239,6 +284,9 @@ var _ao_plane: PlaneMesh = null
 var _bm_glass: StandardMaterial3D = null
 var _bm_lit: ShaderMaterial = null
 var _canopy_mesh: ArrayMesh = null
+var _near_detail: bool = false
+var _canopy_near: ArrayMesh = null
+var _canopy_instances: Array[MultiMeshInstance3D] = []
 var _mat_foliage_vc: StandardMaterial3D = null
 var _shadow_fit_far: float = -1.0
 var _mat_poster: StandardMaterial3D = null
@@ -263,6 +311,8 @@ var _selected_id: int = -1
 var _hovered_id: int = -1
 var _active_filter: String = "all"
 var _last_build_sig: String = ""
+var active_city: String = "zgc"
+var _last_atmosphere_city: String = "zgc"
 var _last_night_val: float = -1.0
 var _last_map_era: int = -1
 var _anim_t: float = 0.0
@@ -286,6 +336,19 @@ var _bridge_veh_body_mm: MultiMesh = null
 var _bridge_veh_cabin_mm: MultiMesh = null
 var _bridge_veh_hl_mm: MultiMesh = null
 var _bridge_veh_tl_mm: MultiMesh = null
+
+
+func _active_lot_map() -> Array[int]:
+	return MaquetteSvParams.LOT_TO_LANDMARK_SV if active_city == "sv" else LOT_TO_LANDMARK
+
+
+func _sync_landmark_to_lot() -> void:
+	_landmark_to_lot.clear()
+	var lmap: Array[int] = _active_lot_map()
+	for i in range(lmap.size()):
+		var lid: int = lmap[i]
+		if lid >= 0:
+			_landmark_to_lot[lid] = i
 
 
 func _lot_center(lot_idx: int) -> Vector3:
@@ -945,7 +1008,7 @@ func _batch_begin(scope: Node3D, target: Node3D = null) -> void:
 	_batch.clear()
 	_batch_scope = scope
 	_batch_target = target if target != null else scope
-	_batch_ghost = false
+	_batch_mask = ALWAYS_VISIBLE
 	_batch_active = true
 
 
@@ -954,7 +1017,7 @@ func _batch_end() -> void:
 	_batch_active = false
 	_batch_scope = null
 	_batch_target = null
-	_batch_ghost = false
+	_batch_mask = ALWAYS_VISIBLE
 
 
 func _batch_add(parent: Node3D, mesh: Mesh, mat: Material, xf: Transform3D, col: Color = Color.WHITE, shadow: bool = false) -> bool:
@@ -971,17 +1034,13 @@ func _batch_add(parent: Node3D, mesh: Mesh, mat: Material, xf: Transform3D, col:
 		n = n.get_parent()
 	if n != _batch_scope:
 		return false
-	if _batch_ghost and (mat == _ao_mat or mat == _ao_soft_mat):
-		return true
-	var eff_mat: Material = _mat_ghost_clay if _batch_ghost else mat
-	var eff_shadow: bool = shadow and not _batch_ghost
-	var key: String = "%d|%d|%d" % [mesh.get_instance_id(), eff_mat.get_instance_id(), 1 if eff_shadow else 0]
+	var key := "%d|%d|%d|%d" % [_batch_mask, mesh.get_instance_id(), mat.get_instance_id(), 1 if shadow else 0]
 	var b: Dictionary = _batch.get(key, {})
 	if b.is_empty():
-		b = {"mesh": mesh, "mat": eff_mat, "shadow": eff_shadow, "xf": [], "col": []}
+		b = {"mesh": mesh, "mask": _batch_mask, "mat": mat, "shadow": shadow, "xf": [], "col": []}
 		_batch[key] = b
 	(b["xf"] as Array).append(t * xf)
-	(b["col"] as Array).append(Color.WHITE if _batch_ghost else col)
+	(b["col"] as Array).append(col)
 	return true
 
 
@@ -990,7 +1049,7 @@ func _batch_flush() -> void:
 		_batch.clear()
 		return
 	# 仅将极少量（<=32）非投射同材质实例并入投射阴影批次，避免把上万个免阴影细窗框塞进 4 级 4096 级联阴影
-	for key in _batch.keys().duplicate():
+	for key in _batch.keys():
 		if not String(key).ends_with("|0"):
 			continue
 		var sh_key: String = String(key).substr(0, String(key).length() - 1) + "1"
@@ -1002,26 +1061,62 @@ func _batch_flush() -> void:
 			(dst["xf"] as Array).append_array(src["xf"] as Array)
 			(dst["col"] as Array).append_array(src["col"] as Array)
 			_batch.erase(key)
-	for key in _batch.keys():
-		var b: Dictionary = _batch[key]
-		var xfs: Array = b["xf"]
-		var cols: Array = b["col"]
-		if xfs.is_empty():
+	# 地形直接提交。建筑全景按材质合并，筛选视图按条件分段，
+	# 未命中的楼宇只需要每种网格一批白模。切换时无需重新上传任何实例缓冲。
+	var full := {}
+	var clay := {}
+	if _batch_target == _batch_root:
+		_full_batch_root = Node3D.new()
+		_batch_root.add_child(_full_batch_root)
+	for b: Dictionary in _batch.values():
+		var mask := int(b.mask)
+		if _batch_target != _batch_root:
+			_submit_batch(_batch_target, b)
 			continue
-		var mm: MultiMesh = MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = b["mesh"]
-		mm.instance_count = xfs.size()
-		for i in range(xfs.size()):
-			mm.set_instance_transform(i, xfs[i])
-			mm.set_instance_color(i, cols[i])
-		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = b["mat"] as Material
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(b["shadow"]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_batch_target.add_child(mmi)
+		var key := "%d|%d|%d" % [b.mesh.get_instance_id(), b.mat.get_instance_id(), int(b.shadow)]
+		_merge_batch(full, key, b)
+		var group := _filter_group(mask)
+		# 尚未开放的楼宇不会被任何筛选选中，省掉这部分分段。
+		if mask != 0:
+			_submit_batch(group.solid, b)
+		if mask != ALWAYS_VISIBLE and b.mat != _ao_mat and b.mat != _ao_soft_mat:
+			_merge_batch(clay, "%d|%d" % [mask, b.mesh.get_instance_id()], b)
+	for b: Dictionary in full.values():
+		_submit_batch(_full_batch_root, b)
+	for b: Dictionary in clay.values():
+		_submit_batch(_filter_group(b.mask).ghost, b, true)
 	_batch.clear()
+
+
+static func _merge_batch(batches: Dictionary, key: String, source: Dictionary) -> void:
+	if not batches.has(key):
+		batches[key] = source.duplicate()
+		batches[key].xf = []
+		batches[key].col = []
+	var dest: Dictionary = batches[key]
+	dest.xf.append_array(source.xf)
+	dest.col.append_array(source.col)
+
+
+func _submit_batch(parent: Node3D, batch: Dictionary, clay: bool = false) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not clay
+	mm.mesh = batch.mesh
+	var xfs: Array = batch.xf
+	var colors: Array = batch.col
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		if not clay:
+			mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _mat_ghost_clay if clay else batch.mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.shadow and not clay else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
+	if mm.mesh == _canopy_mesh:
+		_canopy_instances.append(mmi)
 
 
 func _tb(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, col: Color = Color.WHITE, shadow: bool = false) -> void:
@@ -1395,8 +1490,17 @@ func _add_facade_windows(parent: Node3D, w: float, h: float, d: float, ctr: Vect
 					_face_box(parent, rot, face_c, u, wy + wh * 0.20, 0.26, Vector3(ww, 0.08, 0.06), _mat_dark_iron)
 
 
-func _make_canopy_mesh() -> ArrayMesh:
-	# 二次细分正二十面体 + 正弦扰动顶点（多簇有机树冠，告别 7 段低模圆球）
+func _sync_canopy_detail(close: bool) -> void:
+	var detailed := close and not OS.has_feature("mobile")
+	if detailed and _canopy_near == null:
+		_canopy_near = _make_canopy_mesh(2)
+	for mmi in _canopy_instances:
+		if is_instance_valid(mmi):
+			mmi.multimesh.mesh = _canopy_near if detailed else _canopy_mesh
+
+
+func _make_canopy_mesh(subdivisions: int = 1) -> ArrayMesh:
+	# 正二十面体加扰动顶点，移动端少细分一次。
 	var t: float = (1.0 + sqrt(5.0)) * 0.5
 	var verts: Array[Vector3] = [
 		Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
@@ -1411,7 +1515,7 @@ func _make_canopy_mesh() -> ArrayMesh:
 		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
 		[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
 	]
-	for _sub in range(2):
+	for _sub in range(subdivisions):
 		var cache: Dictionary = {}
 		var nf: Array = []
 		for fc in faces:
@@ -1444,7 +1548,7 @@ func _make_canopy_mesh() -> ArrayMesh:
 
 
 func _update_shadow_fit() -> void:
-	# 按相机距离动态贴合 4 级阴影分层：沙盘近/中/远三段各占一张 2048 子图（原固定分层前两级落在空中被浪费）
+	# 按相机距离动态调整两级或四级阴影分层。
 	if _sun == null or not _sun.shadow_enabled:
 		return
 	var far_d: float = cam_dist + 340.0
@@ -1632,8 +1736,8 @@ func _ad_brand_short_text() -> String:
 	if state == null:
 		return "品牌广告"
 	var slogan: String = String(_ad_summary.get("company_ad_slogan", "")).strip_edges()
-	if not slogan.is_empty():
-		return slogan.left(10)
+	if not slogan.is_empty() and int(_ad_summary.get("company_ad_tier", 0)) > 0:
+		return slogan.left(16)
 	var co_t: int = int(_ad_summary.get("company_ad_tier", 0))
 	if co_t > 0:
 		return state.company_name.left(8)

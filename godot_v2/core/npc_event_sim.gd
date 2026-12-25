@@ -198,7 +198,9 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 
 static func rival_ceo_portrait_member(rv: Dictionary) -> Dictionary:
 	var rid: int = absi(int(rv.get("id", 0)))
-	return {"id": rid + 3, "name": rival_ceo_name(rv), "gender": "女" if (rid % 5 == 0) else "男", "age": 38 + (rid % 14)}
+	var is_f: bool = (rid % 5 == 0)
+	var p_idx: int = (50 + (rid % 2)) if is_f else (20 + (rid % 30))
+	return {"id": rid + 3, "portrait_idx": p_idx, "name": rival_ceo_name(rv), "gender": "女" if is_f else "男", "age": 38 + (rid % 14)}
 
 
 static func rival_dialogue_line(state: GameState, rv: Dictionary, context: String = "") -> String:
@@ -400,6 +402,23 @@ static func random_office_bubble(state: GameState, member: Dictionary, rng: Rand
 	elif arch == "loyal_veteran":
 		pool.append("踏踏实实干，公司准起飞！")
 
+	# P1/P2 新系统状态联动气泡：奇观 / 高管层 / 老将传帮带 / 1995 短剧本
+	if not state.wonders_built.is_empty():
+		if state.wonders_built.has("chip_fab"):
+			pool.append("咱自家芯片产线点亮了！")
+		if state.wonders_built.has("ai_compute"):
+			pool.append("智算中心跑得飞快！")
+		if state.wonders_built.has("global_hq"):
+			pool.append("全球总部气派得很！")
+	if int(state.executives.get("cto", -1)) >= 0 or int(state.executives.get("coo", -1)) >= 0 or int(state.executives.get("cfo", -1)) >= 0:
+		pool.append("高管早会刚把方向拍稳！")
+	if not state.retired_legacy.is_empty():
+		pool.append("老前辈留下的功底真顶用！")
+	if int(member.get("age", 28)) >= 58:
+		pool.append("想趁退前多带个好徒弟…")
+	if state.scenario_id == "1995" and state.year <= 2010:
+		pool.append("黄金年代，把握商机！")
+
 	if pool.is_empty():
 		return "中关村这波机会不能错过！"
 	var idx: int = rng.randi_range(0, pool.size() - 1) if rng != null else (absi(int(member.get("id", 0)) + state.turn_index) % pool.size())
@@ -567,7 +586,7 @@ static func scaled_event_cash(state: GameState, base: int, tier: String = "mediu
 	var cash_cap: float = 0.35 * float(state.cash)
 	if cash_cap < float(eff_base):
 		var low_cap: int = int(floor(cash_cap / 100.0)) * 100
-		return maxi(0, low_cap) if low_cap > 0 else maxi(0, int(floor(cash_cap)))
+		return maxi(1, low_cap) if low_cap > 0 else maxi(1, int(floor(cash_cap)))
 	var capped: float = minf(raw, cash_cap)
 	var step: float = 1000.0 if capped >= 10000.0 else 500.0
 	var rounded: int = int(floor(capped / step)) * int(step)
@@ -724,8 +743,10 @@ static func paid_refresh_generic_candidates(state: GameState, focus_dept: String
 		return {"ok": false, "msg": "举办专场招聘会需 %s，当前现金不足。" % ThemeFactory.fmt_compact_money(cost)}
 	state.cash -= cost
 	state.record_ledger("operating_expense", cost)
+	var refresh_seq: int = int(state.story_flags.get("generic_refresh_n", 0)) + 1
+	state.story_flags["generic_refresh_n"] = refresh_seq
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = state.rng_seed + state.turn_index * 7919 + state.next_generic_talent_id * 131 + int(Time.get_ticks_usec() % 1000003)
+	rng.seed = state.rng_seed + state.turn_index * 7919 + state.next_generic_talent_id * 131 + refresh_seq * 4999
 	refresh_generic_candidates(state, rng, f_key)
 	var tag_map: Dictionary = {"balanced": "全岗位专场招聘会", "sales": "销售专场定向招聘会", "mgmt": "管理专场定向招聘会", "lab": "研发专场定向招聘会"}
 	return {
@@ -872,7 +893,7 @@ static func hire_generic_candidate(state: GameState, cand_id: int, room: String 
 
 
 static func train_cost(state: GameState, member: Dictionary = {}) -> int:
-	var disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("train_disc", 0.0))
+	var disc: float = float(state.founder_talent().get("train_disc", 0.0))
 	var skill_m: float = 1.0
 	if not member.is_empty():
 		var r_s: String = String(member.get("room", "lab"))
@@ -953,18 +974,23 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	# 优先检查低忠诚员工触发“友商重金挖角”真实危机（先查传奇骨干，再查普通在职骨干，静默开关不屏蔽危机）
 	var crisis_m: Dictionary = {}
 	var salary_req_m: Dictionary = {}
+	var dunegeek_shield: bool = String(state.strategic_vc.get("id", "")) == "vc_dunegeek" and String(state.strategic_vc.get("status", "")) in ["active", "extended"]
 	if on_npc_cadence:
 		for m_c in state.staff:
 			var m_cd: Dictionary = m_c as Dictionary
 			if bool(m_cd.get("legendary", false)):
 				var poach_bar: int = 58 if not TalentSim.executive_role_of(state, int(m_cd.get("id", -1))).is_empty() else 72
 				if int(m_cd.get("loyalty", 80)) < poach_bar:
+					if dunegeek_shield and rng.randf() < 0.50:
+						continue
 					crisis_m = m_cd
 					break
 		if crisis_m.is_empty():
 			for m_c2 in state.staff:
 				var m_cd2: Dictionary = m_c2 as Dictionary
 				if int(m_cd2.get("loyalty", 80)) < 56 and int(m_cd2.get("months_worked", 0)) >= 3:
+					if dunegeek_shield and rng.randf() < 0.50:
+						continue
 					crisis_m = m_cd2
 					break
 		if crisis_m.is_empty():
@@ -996,6 +1022,9 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 		var v_weights: Array[int] = []
 		var v_total: int = 0
 		for vs in range(visitor_slots):
+			if vs == 5 and state.year >= 1999:
+				v_weights.append(0)
+				continue
 			var vw: int = 0 if (vs == last_slot and visitor_slots > 1) else 10
 			if vw > 0:
 				if cash_tight and vs in [2, 4, 5]:
@@ -1099,21 +1128,21 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			}
 			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "华北渠道大买家赵总带着大单合作意向来访！"})
 			return
-		elif visitor_roll == 5:
+		elif visitor_roll == 5 and state.year < 1999:
 			var vc_c: int = int(round(120000.0 * era_m / 10000.0)) * 10000
 			state.pending_npc_event = {
 				"kind": "visitor_vc",
 				"staff_id": -1,
 				"staff_name": "沈合伙人",
 				"staff_member": {"id": 15, "name": "沈合伙人", "gender": "男", "age": 40, "tech_skill": 75, "biz_skill": 98, "loyalty": 99, "monthly_salary": 0, "trait": "中关村科创风险投资合伙人"},
-				"title": "【外部访客】科创基金沈合伙人登门抛来战投橄榄枝",
-				"dialogue": "“%s 的成长曲线我们在中关村创投圈盯了很久！我们愿以战略可转债形式注入 %s 发展金助力贵司抢占赛道，老板意下如何？”" % [state.company_name, ThemeFactory.fmt_compact_money(vc_c)],
+				"title": "【外部访客】科创基金沈合伙人登门洽谈可转债",
+				"dialogue": "“%s 的成长曲线我们在中关村创投圈关注了很久。我们愿以可转债形式注入 %s 发展金，老板意下如何？”" % [state.company_name, ThemeFactory.fmt_compact_money(vc_c)],
 				"choices": [
-					{"label": "接受科创战略可转债注资（+%s，低息 0.35%%）" % ThemeFactory.fmt_compact_money(vc_c), "desc": "立刻获注 %s 战略弹药（月息仅 0.35%%）并获行业声望 +4！" % ThemeFactory.fmt_compact_money(vc_c), "action": "visitor_vc_deal", "cost": 0, "vc_amount": vc_c},
-					{"label": "谢绝外部资本，坚守 100% 独立控股权", "desc": "不稀释不举债，独立自主定力赢得业内赞叹（声望 +5）！", "action": "visitor_vc_decline", "cost": 0},
+					{"label": "接受科创可转债注资（+%s，低息 0.35%%）" % ThemeFactory.fmt_compact_money(vc_c), "desc": "获注 %s 发展资金（月息 0.35%%），声望 +4。" % ThemeFactory.fmt_compact_money(vc_c), "action": "visitor_vc_deal", "cost": 0, "vc_amount": vc_c},
+					{"label": "谢绝外部资本，坚守 100% 独立控股权", "desc": "不稀释不举债，保持独立经营节奏，声望 +5。", "action": "visitor_vc_decline", "cost": 0},
 				],
 			}
-			events.append({"type": "npc_event", "room": "boss", "title": String(state.pending_npc_event["title"]), "text": "中关村科创基金沈合伙人带着战投方案来访！"})
+			events.append({"type": "npc_event", "room": "boss", "title": String(state.pending_npc_event["title"]), "text": "中关村科创基金沈合伙人带着可转债方案来访。"})
 			return
 		elif visitor_roll == 6:
 			var plat_c: int = int(round(16000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
@@ -1163,7 +1192,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			}
 			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "信创云联盟宋首席来访共商生态互认证！"})
 			return
-		else:
+		elif visitor_roll == 9:
 			var ai_c: int = int(round(28000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
 			state.pending_npc_event = {
 				"kind": "visitor_ai_alliance",
@@ -1304,7 +1333,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"choices": [
 					{
 						"label": "投入 ¥%d 推送免费内核升级补丁" % pat_ev_c,
-						"desc": "【%s】三维评分 +2、寿命 +4 月，%s 技术 +1、公司声望 +2！" % [op_nm, tname],
+						"desc": "【%s】%s、寿命 +4 月，%s 技术 +1、公司声望 +2！" % [op_nm, OperationsSim.score_gain_text(OperationsSim.post_launch_gain(op_e, 2)), tname],
 						"action": "patch_own_prod",
 						"cost": pat_ev_c,
 						"product_id": op_id_e,
@@ -1407,6 +1436,17 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	})
 
 
+static func _collect_product_bid(state: GameState, rival_id: int, price: int) -> bool:
+	# 报价和交割可能跨月或跨存档，交割时复查买方资格与现金，不赊销版权。
+	if rival_id < 0 or price <= 0:
+		return false
+	for buyer in RivalAiSim.active_rivals(state):
+		if int(buyer.get("id", -1)) == rival_id and int(buyer.get("cash", 0)) >= price:
+			buyer["cash"] = int(buyer["cash"]) - price
+			return true
+	return false
+
+
 static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if state.pending_npc_event.is_empty():
 		return {"ok": false, "msg": "当前无待处理的员工汇报。"}
@@ -1446,6 +1486,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"retain_paid", "retain_talk", "personal_care", "encourage_free",
 		"boost_rd", "steady_rd", "boost_sales", "steady_sales",
 		"patch_own_prod", "publish_whitepaper", "spawn_vip_order", "keep_bid_relation",
+		"salary_approve", "salary_defer",
+		"crisis_spinoff_retain", "crisis_spinoff_bless", "crisis_spinoff_enforce",
 	]
 	if needs_staff and member.is_empty():
 		state.pending_npc_event = {}
@@ -1557,7 +1599,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				state.add_inbox_message("talent", "挖角化解", "挽留 %s 成功" % tname, msg_rt, "gold")
 				return {"ok": true, "msg": msg_rt}
 			if not member.is_empty():
-				TalentSim.fire_talent(state, tid)
+				TalentSim.remove_poached_talent(state, tid)
 			var msg_quit: String = "%s 婉拒了挽留，遗憾离职跳槽友商……（下次建议备足留任预算）" % tname
 			state.add_inbox_message("talent", "员工跳槽", "%s 离职跳槽友商" % tname, msg_quit, "danger")
 			return {"ok": true, "msg": msg_quit}
@@ -1727,10 +1769,12 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"patch_own_prod":
 			var patch_pid: int = int(ch.get("product_id", -1))
 			var p_nm_out: String = "主力自研产品"
+			var patch_gain := 0
 			for op_p in state.own_products:
 				if int(op_p.get("id", -1)) == patch_pid:
 					var old_score: int = int(op_p.get("weighted_score", 70))
-					op_p["weighted_score"] = mini(99, old_score + 2)
+					patch_gain = OperationsSim.post_launch_gain(op_p, 2)
+					op_p["weighted_score"] = old_score + patch_gain
 					if not bool(op_p.get("acquired_from_rival", false)):
 						state.record_premium_threshold_crossing(old_score, int(op_p["weighted_score"]))
 					op_p["focus_extra_life"] = int(op_p.get("focus_extra_life", 0)) + 4
@@ -1740,7 +1784,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["tech_skill"] = mini(99, int(member.get("tech_skill", 70)) + 1)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
-			return {"ok": true, "msg": "【%s】内核优化补丁发布成功！产品评分 +2、寿命 +4 月，%s 技术 +1、声望 %s！" % [p_nm_out, tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+			return {"ok": true, "msg": "【%s】内核优化补丁发布成功！%s、寿命 +4 月，%s 技术 +1、声望 %s！" % [p_nm_out, OperationsSim.score_gain_text(patch_gain), tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"spawn_vip_order":
 			var pool_vip: Array = []
 			for op_v in state.own_products:
@@ -1793,8 +1837,10 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 					target_op_b = op_b
 					break
 			var lic_arr: Array = target_op_b.get("patent_licensed_rivals", []) if not target_op_b.is_empty() else []
-			if lic_arr.has(b_rid) or lic_arr.size() >= 2:
+			if OperationsSim.has_patent_license(lic_arr, b_rid) or lic_arr.size() >= 2:
 				return {"ok": true, "msg": "【%s】渠道授权名额已达上限或已授权该友商，本次洽谈和平收场。" % b_pname}
+			if not _collect_product_bid(state, b_rid, b_upfront):
+				return {"ok": true, "msg": "【%s】已无法支付首期授权费，洽谈结束，未授出渠道权。" % b_rname}
 			if not target_op_b.is_empty():
 				lic_arr.append(b_rid)
 				target_op_b["patent_licensed_rivals"] = lic_arr
@@ -1816,7 +1862,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				"months_left": 12,
 			})
 			state.add_chronicle("渠道授权", "向【%s】开放【%s】渠道代理授权（首付 %s + 12月分成）" % [b_rname, b_pname, ThemeFactory.fmt_compact_money(b_upfront)])
-			return {"ok": true, "msg": "已授权【%s】代理分销【%s】：首付 ¥%d 到账，未来 12 月每月获渠道分成 ¥%d，双方关系 +14！" % [b_rname, b_pname, b_upfront, b_monthly]}
+			return {"ok": true, "msg": "已授权【%s】代理分销【%s】，首付 ¥%d 到账，未来 12 个月按对方现金每月最多分成 ¥%d，双方关系 +14！" % [b_rname, b_pname, b_upfront, b_monthly]}
 		"rival_bid_sell":
 			var s_pid: int = int(ch.get("product_id", -1))
 			var s_rid: int = int(ch.get("rival_id", -1))
@@ -1825,6 +1871,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var sold_op: Dictionary = {}
 			for oi in range(state.own_products.size()):
 				if int((state.own_products[oi] as Dictionary).get("id", -1)) == s_pid:
+					if not _collect_product_bid(state, s_rid, s_price):
+						return {"ok": true, "msg": "【%s】已无法支付买断款，交易取消，版权和库存仍归我方。" % s_rname}
 					sold_op = state.own_products[oi] as Dictionary
 					state.own_products.remove_at(oi)
 					break
@@ -1855,7 +1903,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				"price": int(sold_op.get("sell_price", 1000)),
 				"release_turn": state.turn_index,
 				"age_months": 0,
-				"monthly_sales": maxi(35, int(sold_op.get("last_month_sold", 40))),
+				"monthly_sales": maxi(35, int(round(float(int(sold_op.get("last_month_sold", 40))) / maxf(0.1, EstateSim.era_market_scale(state.year))))),
 				"total_sold": 0,
 			})
 			state.next_rival_prod_id += 1
@@ -1938,26 +1986,25 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				m_se["loyalty"] = clampi(int(m_se.get("loyalty", 75)) - 6, 15, 100)
 			state.record_decision("crisis", "核心骨干单飞预警", "竞业协议强硬压制", {"summary": "零成本强留 %s，但全员忠诚 -6" % tname, "tone": "bad"})
 			return {"ok": true, "msg": "动用竞业条款强行叫停 %s 创业计划：人员暂留，但内部气氛骤冷（该员工忠诚 -22，全员忠诚 -6）。" % tname}
-		"crisis_default_sue":
-			var rec_amt: int = int(ch.get("recover_amount", 0))
-			state.cash += rec_amt
-			state.record_ledger("non_operating", rec_amt)
-			state.add_reputation(2)
-			state.temp_sales_penalty = minf(state.temp_sales_penalty, -0.08)
-			state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 2)
-			state.record_decision("crisis", "渠道坏账违约", "法务追讨清退", {"summary": "追回 %s，但短期渠道震荡（2月销量 -8%%）" % ThemeFactory.fmt_compact_money(rec_amt), "tone": "warn"})
-			return {"ok": true, "msg": "法务强硬介入追回 %s 欠款并清退违约渠道，但下游渠道短期观望（2月销量 -8%%）。" % ThemeFactory.fmt_compact_money(rec_amt)}
-		"crisis_default_grace":
-			var loss_amt: int = int(ch.get("loss_amount", 0))
-			var pay_l: int = mini(loss_amt, maxi(0, state.cash / 5))
-			if pay_l > 0:
-				state.cash -= pay_l
-				state.record_ledger("non_operating", -pay_l)
-			state.add_reputation(5)
+		"crisis_default_sue", "crisis_default_grace":
+			# 旧版没有挂应收账款，存档中的旧事件不能据此产生额外收支。
+			return {"ok": true, "msg": "核对后没有未收货款。旧渠道事件已结案，现金不变。"}
+		"demo_campaign":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
 			state.temp_sales_months = maxi(state.temp_sales_months, 3)
-			state.record_decision("crisis", "渠道坏账违约", "宽限账期共渡难关", {"summary": "计提坏账 %s，换取渠道死忠（声望 +5，3月销量 +10%%）" % ThemeFactory.fmt_compact_money(pay_l), "tone": "good"})
-			return {"ok": true, "msg": "宽限账期并计提 %s 坏账，讲义气的口碑传遍中关村渠道圈（声望 %s，3月销量 +10%%）！" % [ThemeFactory.fmt_compact_money(pay_l), GameState.fmt_rep_delta(state.rep_last_delta)]}
+			state.record_decision("sales", "渠道巡展", "联合路演", {"summary": "支出 %s，未来 3 个月推广加成至少 10%%" % ThemeFactory.fmt_money(cost)})
+			return {"ok": true, "msg": "联合路演已启动，支付 %s。未来 3 个月推广加成至少 10%%，记得检查现货。" % ThemeFactory.fmt_money(cost)}
+		"demo_feedback", "workshop_tech", "workshop_sales":
+			var field := "biz_skill" if action == "workshop_sales" else "tech_skill"
+			var gain := 0
+			for employee in state.staff:
+				var old_value := int(employee.get(field, 0))
+				var increment := clampi(100 - old_value, 0, 2)
+				employee[field] = old_value + increment
+				gain += increment
+			var topic := "销售演练" if field == "biz_skill" else ("客户反馈复盘" if action == "demo_feedback" else "技术实训")
+			state.record_decision("staff", topic, "团队培训", {"summary": "全员合计提升 %d 点" % gain})
+			return {"ok": true, "msg": "%s结束，全员%s能力合计提升 %d 点。" % [topic, "业务" if field == "biz_skill" else "技术", gain]}
 		"crisis_pr_fight":
 			state.add_reputation(6)
 			for op_pf in state.own_products:
@@ -1989,11 +2036,27 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 		return false
 	if rng.randf() >= 0.42:
 		return false
-	var pool: Array[String] = ["supply_shortage", "channel_default", "pr_storm"]
+	var pool: Array[String] = []
+	var partner := {}
+	for dist in state.distributors:
+		if int(dist.get("last_trade_turn", -99)) == state.turn_index - 1 and int(dist.get("last_month_rev", 0)) > int(partner.get("last_month_rev", 0)):
+			partner = dist
+	if not partner.is_empty() and not state.own_products.is_empty():
+		pool.append("demo_campaign")
+	for prod in state.own_products:
+		if prod.get("kind", "") == "hardware" and not bool(prod.get("obsolete", false)):
+			pool.append("supply_shortage")
+			break
 	if not state.own_products.is_empty():
 		pool.append("quality_recall")
+	if not state.own_products.is_empty() or not state.agencies.is_empty():
+		pool.append("pr_storm")
+	elif not state.staff.is_empty():
+		pool.append("workshop")
 	if state.staff.size() >= 5:
 		pool.append("exec_spinoff")
+	if pool.is_empty():
+		return false
 	var pick_kind: String = pool[rng.randi_range(0, pool.size() - 1)]
 	state.story_flags["last_crisis_turn"] = state.turn_index
 
@@ -2045,23 +2108,33 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 				"dialogue": "“老板，跟您干了这么久学到很多……最近有投资人找到我，想投我出去单干。我知道这事让您为难，您给我指条明路吧。”",
 				"choices": [
 					{"label": "重金期权挽留并加薪 15%%（¥%d）" % keep_c, "desc": "留住 %s（忠诚 +24），全员军心大振（全员忠诚 +6，声望 +2）。" % l_nm, "action": "crisis_spinoff_retain", "cost": keep_c},
-					{"label": "大度支持孵化、签生态协作（¥0，离职）", "desc": "%s 离职创业，但好聚好散赢得满村赞誉（声望 +5，3月销量 +10%）。" % l_nm, "action": "crisis_spinoff_bless", "cost": 0},
+					{"label": "大度支持孵化、签生态协作（¥0，离职）", "desc": "%s 离职创业，但好聚好散赢得满村赞誉（声望 +5，3月销量 +10%%）。" % l_nm, "action": "crisis_spinoff_bless", "cost": 0},
 					{"label": "动用竞业协议强硬叫停（¥0）", "desc": "零支出强行留人，但对方忠诚 -22、全员忠诚 -6。", "action": "crisis_spinoff_enforce", "cost": 0},
 				],
 			}
-		"channel_default":
-			var bad_amt: int = scaled_event_cash(state, 15000, "major")
-			var rec_amt: int = int(round(float(bad_amt) * 0.55 / 500.0)) * 500
+		"demo_campaign":
+			var revenue := int(partner.last_month_rev)
+			var fee := mini(scaled_event_cash(state, 15000, "major"), maxi(1, roundi(revenue * 0.10)))
 			state.pending_npc_event = {
-				"kind": "crisis_channel_default",
-				"staff_id": -1,
-				"staff_name": "财务总监",
-				"staff_member": {"id": 14, "name": "财务总监", "gender": "女", "age": 37, "tech_skill": 68, "biz_skill": 92, "loyalty": 99, "monthly_salary": 0, "trait": "风控与应收账款管理"},
-				"title": "【突发危机】下游渠道商资金链断裂、账期违约！",
-				"dialogue": "“老板，一家合作多年的区域大代理商突然资金吃紧，拖欠咱们约 ¥%d 货款。法务强追能收回一半但可能吓跑一批渠道，宽限账期就要扛下坏账损失！”" % bad_amt,
+				"kind": "channel_demo", "staff_id": -1, "staff_name": "渠道经理",
+				"staff_member": {"id": 14, "name": "渠道经理", "gender": "女", "age": 38, "trait": "渠道合作"},
+				"title": "分销商邀请我们做联合路演",
+				"dialogue": "「%s」上月提走了 %d 件「%s」，回款 %s。他们愿意借出场地。咱们做三个月巡展，还是请工程师听听老顾客的意见？" % [
+					partner.name, partner.last_month_sold, partner.last_product, ThemeFactory.fmt_money(revenue)],
 				"choices": [
-					{"label": "法务强硬追讨并清退渠道（追回 +¥%d）" % rec_amt, "desc": "追回 ¥%d 现金、声望 +2，但下游渠道震荡（2月销量 -8%%）。" % rec_amt, "action": "crisis_default_sue", "cost": 0, "recover_amount": rec_amt},
-					{"label": "宽限账期共渡难关（计提坏账损失）", "desc": "承担坏账减计，但重情重义的口碑传遍渠道圈（声望 +5，3月销量 +10%）。", "action": "crisis_default_grace", "cost": 0, "loss_amount": bad_amt},
+					{"label": "联合路演 · %s" % ThemeFactory.fmt_money(fee), "desc": "立即支付推广费，未来 3 个月推广加成至少 10%，与同类加成取较高值。", "action": "demo_campaign", "cost": fee},
+					{"label": "组织客户反馈会", "desc": "不花现金，全员技术 +2，最高 100。", "action": "demo_feedback", "cost": 0},
+				],
+			}
+		"workshop":
+			state.pending_npc_event = {
+				"kind": "startup_workshop", "staff_id": -1, "staff_name": "创业园导师",
+				"staff_member": {"id": 10, "name": "创业园导师", "gender": "男", "age": 44, "trait": "团队培训"},
+				"title": "创业园开放日 · 首款产品怎么起步？",
+				"dialogue": "园里给咱们留了一间实训室。上午拆机做原型，下午模拟客户谈判。团队只能抽出半天，想练哪一项？",
+				"choices": [
+					{"label": "打磨产品原型", "desc": "全员技术 +2，最高 100。", "action": "workshop_tech", "cost": 0},
+					{"label": "练习客户谈判", "desc": "全员业务 +2，最高 100。", "action": "workshop_sales", "cost": 0},
 				],
 			}
 		_:
@@ -2083,7 +2156,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 		"type": "npc_event",
 		"room": "boss",
 		"title": String(state.pending_npc_event["title"]),
-		"text": "突发商业危机！请立即前往总裁办拍板处置。",
+		"text": String(state.pending_npc_event["title"]) + "，请到总裁办选择方案。",
 	})
 	return true
 
@@ -2102,10 +2175,6 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 			best_op = op
 	if best_op.is_empty():
 		return false
-	var rv_pick: Dictionary = act_rvs[rng.randi_range(0, act_rvs.size() - 1)] as Dictionary
-	var rvid: int = int(rv_pick.get("id", -1))
-	var rv_name: String = String(rv_pick.get("name", "中关村友商"))
-	var ceo_name: String = rival_ceo_name(rv_pick)
 	var op_id: int = int(best_op.get("id", -1))
 	var op_name: String = String(best_op.get("name", "自研爆款"))
 	var op_score: int = int(best_op.get("weighted_score", 78))
@@ -2116,6 +2185,19 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 	var upfront: int = maxi(12000, int(round(float(op_price) * (10.0 + float(op_score) * 0.22) * ops_m / 1000.0)) * 1000)
 	var monthly_r: int = maxi(2500, int(round(float(upfront) * 0.16 / 500.0)) * 500)
 	var buyout_offer: int = maxi(65000, int(round(float(op_price) * (34.0 + float(op_score) * 0.85) * ops_m / 1000.0)) * 1000)
+	# 保持一次抽签，沿名单选择能兑现两种报价的买家。没有合格买家时不打扰玩家。
+	var start := rng.randi_range(0, act_rvs.size() - 1)
+	var rv_pick := {}
+	for i in range(act_rvs.size()):
+		var bidder: Dictionary = act_rvs[(start + i) % act_rvs.size()]
+		if int(bidder.get("id", -1)) >= 0 and int(bidder.get("cash", 0)) >= maxi(upfront, buyout_offer):
+			rv_pick = bidder
+			break
+	if rv_pick.is_empty():
+		return false
+	var rvid: int = int(rv_pick["id"])
+	var rv_name: String = String(rv_pick.get("name", "中关村友商"))
+	var ceo_name: String = rival_ceo_name(rv_pick)
 
 	state.pending_npc_event = {
 		"kind": "rival_product_bid",
@@ -2134,7 +2216,7 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 		"choices": [
 			{
 				"label": "授权对方代理分销（首付 +%s + 12月分成 %s/月）" % [ThemeFactory.fmt_compact_money(upfront), ThemeFactory.fmt_compact_money(monthly_r)],
-				"desc": "保留全部自主版权并照常自营，同时坐收 12 个月渠道版税、关系 +14、产品热度 +10！",
+				"desc": "保留版权并照常自营，未来 12 个月按对方可用现金收取分成，关系 +14、产品热度 +10。",
 				"action": "rival_bid_license",
 				"cost": 0,
 				"product_id": op_id,
@@ -2245,6 +2327,9 @@ static func try_spawn_executive_arc(state: GameState, events: Array) -> bool:
 			continue
 		var holder: Dictionary = TalentSim.executive_member(state, role)
 		if holder.is_empty():
+			continue
+		var act1_id: int = int(state.story_flags.get("exec_arc_%s_act1_id" % role, -1))
+		if act1_id >= 0 and int(holder.get("id", -1)) != act1_id:
 			continue
 		var act1_turn: int = int(state.story_flags.get("exec_arc_%s_act1_turn" % role, state.turn_index))
 		var delay: int = clampi(int(state.story_flags.get("exec_arc_%s_act2_delay" % role, 7)), 6, 10)
@@ -2505,6 +2590,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_cto_1_overhaul":
 			state.story_flags["exec_arc_cto_act1_done"] = true
 			state.story_flags["exec_arc_cto_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cto_act1_id"] = tid
 			state.story_flags["exec_arc_cto_branch"] = "overhaul"
 			state.story_flags["exec_arc_cto_act2_delay"] = _exec_arc_act2_delay(state, "cto", tid)
 			member["tech_skill"] = mini(99, int(member.get("tech_skill", 80)) + 2)
@@ -2517,6 +2603,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_cto_1_rush":
 			state.story_flags["exec_arc_cto_act1_done"] = true
 			state.story_flags["exec_arc_cto_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cto_act1_id"] = tid
 			state.story_flags["exec_arc_cto_branch"] = "rush"
 			state.story_flags["exec_arc_cto_act2_delay"] = _exec_arc_act2_delay(state, "cto", tid)
 			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
@@ -2586,6 +2673,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_coo_1_blitz":
 			state.story_flags["exec_arc_coo_act1_done"] = true
 			state.story_flags["exec_arc_coo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_coo_act1_id"] = tid
 			state.story_flags["exec_arc_coo_branch"] = "blitz"
 			state.story_flags["exec_arc_coo_act2_delay"] = _exec_arc_act2_delay(state, "coo", tid)
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
@@ -2600,6 +2688,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_coo_1_steady":
 			state.story_flags["exec_arc_coo_act1_done"] = true
 			state.story_flags["exec_arc_coo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_coo_act1_id"] = tid
 			state.story_flags["exec_arc_coo_branch"] = "steady"
 			state.story_flags["exec_arc_coo_act2_delay"] = _exec_arc_act2_delay(state, "coo", tid)
 			state.add_reputation(1)
@@ -2661,6 +2750,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_cfo_1_warchest":
 			state.story_flags["exec_arc_cfo_act1_done"] = true
 			state.story_flags["exec_arc_cfo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cfo_act1_id"] = tid
 			state.story_flags["exec_arc_cfo_branch"] = "warchest"
 			state.story_flags["exec_arc_cfo_act2_delay"] = _exec_arc_act2_delay(state, "cfo", tid)
 			state.add_reputation(2)
@@ -2673,6 +2763,7 @@ static func _apply_exec_arc_choice(
 		"exec_arc_cfo_1_audit":
 			state.story_flags["exec_arc_cfo_act1_done"] = true
 			state.story_flags["exec_arc_cfo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cfo_act1_id"] = tid
 			state.story_flags["exec_arc_cfo_branch"] = "audit"
 			state.story_flags["exec_arc_cfo_act2_delay"] = _exec_arc_act2_delay(state, "cfo", tid)
 			state.add_reputation(1)

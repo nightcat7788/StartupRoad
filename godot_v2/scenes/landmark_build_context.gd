@@ -21,5 +21,4 @@ var is_custom_dev: bool = false
 var rival_name: String = ""
 var lot_i: int = 0
 var site_level: int = 1
-var dimmed: bool = false
 var top_h: float = 20.0

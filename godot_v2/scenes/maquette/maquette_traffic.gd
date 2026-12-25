@@ -490,7 +490,8 @@ func get_airship_ad_text() -> String:
 
 func _make_airship_label3d(font_sz: int, px_sz: float, is_billboard: bool = false, is_fixed: bool = false) -> Label3D:
 	var lbl: Label3D = Label3D.new()
-	lbl.font = ThemeFactory.get_bold_font()
+	lbl.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	lbl.font = _get_sign_font()
 	lbl.font_size = font_sz
 	lbl.pixel_size = px_sz
 	lbl.modulate = Color("#FFFDF6")
@@ -939,8 +940,10 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		_mat_beacon_red.emission_energy_multiplier = 2.85 if pulse_on else 0.18
 	if _fountain_light != null and _last_night_val > 0.25:
 		# 告别廉价彩虹迪厅循环：按年代固定克制灯色（1984 暖金 / 2000 晴蓝 / 2014+ 银青）配柔和呼吸
-		var f_era_cols: Array[Color] = [Color("#FFD394"), Color("#9CD2FA"), Color("#6CE0DE")]
-		var f_base: Color = f_era_cols[clampi(_map_era(), 0, 2)]
+		var f_base: Color = Color("#FFD394")
+		match _map_era():
+			1: f_base = Color("#9CD2FA")
+			2: f_base = Color("#6CE0DE")
 		var f_pulse: float = 0.88 + 0.12 * sin(t * 1.4)
 		_fountain_light.light_color = Color(f_base.r * f_pulse, f_base.g * f_pulse, f_base.b * f_pulse, 1.0)
 	_step_drones(t)

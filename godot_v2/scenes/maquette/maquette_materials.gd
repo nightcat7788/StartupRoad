@@ -83,8 +83,8 @@ func _init_materials() -> void:
 
 	# 高清程序化建筑铺装与矿物表面纹理（Opt1 哑光建筑石材人行道 / 沉稳板岩沥青 / 低饱和鼠尾草建筑草坪 / 冷灰空地）
 	var concrete_pbr: Array = _make_surface_pbr_textures(Color("#B4BCC6"), 0.06, 0.018, 101, "paving")
-	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#47515C"), 0.12, 0.032, 202, "asphalt")
-	var turf_pbr: Array = _make_surface_pbr_textures(Color("#54784C"), 0.14, 0.012, 303, "turf")
+	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#5D6E7E"), 0.12, 0.032, 202, "asphalt")
+	var turf_pbr: Array = _make_surface_pbr_textures(Color("#3A7954"), 0.14, 0.012, 303, "turf")
 	var mint_pbr: Array = _make_surface_pbr_textures(Color("#80A8B4"), 0.05, 0.012, 404, "plaster")
 	var roof_pbr: Array = _make_surface_pbr_textures(Color("#545C66"), 0.09, 0.025, 505, "roof")
 	var earth_pbr: Array = _make_surface_pbr_textures(Color("#B2BCC6"), 0.10, 0.024, 606, "earth")
@@ -95,12 +95,12 @@ func _init_materials() -> void:
 	_mat_vacant_earth = _make_pbr_mat(Color("#B2BCC6"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
 	_mat_hoarding_emerald = _make_simple_mat(Color("#28435C"), 0.70, 0.08)
 	_mat_roof_warm = _make_simple_mat(Color("#6A7380"), 0.84, 0.02)
-	_mat_asphalt = _make_pbr_mat(Color("#47515C"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
+	_mat_asphalt = _make_pbr_mat(Color("#5D6E7E"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
 	_mat_road_mark = _make_simple_mat(Color("#DCE3EC"), 0.82, 0.0)
-	_mat_foliage_b = _make_simple_mat(Color("#4E7348"), 0.94, 0.0)
+	_mat_foliage_b = _make_simple_mat(Color("#247256"), 0.94, 0.0)
 	_mat_trunk = _make_simple_mat(Color("#4A4642"), 0.92, 0.0)
 	_mat_red_flag = _make_simple_mat(Color("#C24A42"), 0.66, 0.0)
-	_mat_hq_gold = _make_simple_mat(Color("#CCA04A"), 0.32, 0.56)
+	_mat_hq_gold = _make_simple_mat(Color("#EBA036"), 0.32, 0.56)
 	_mat_hq_gold.emission_enabled = true
 	_mat_hq_gold.emission = Color("#E8B95C")
 	_mat_hq_gold.emission_energy_multiplier = 0.0
@@ -158,10 +158,10 @@ func _init_materials() -> void:
 	_mat_sign_panel.emission_energy_multiplier = 0.0
 	_mat_helipad_deck = _make_simple_mat(Color("#3C4248"), 0.88, 0.04)
 	_mat_hedge = _make_simple_mat(Color("#35522F"), 0.95, 0.0)
-	_mat_solar = _make_simple_mat(Color("#23323E"), 0.26, 0.38)
+	_mat_solar = _make_simple_mat(Color("#23323E"), 0.20, 0.46)
 	_mat_solar.clearcoat_enabled = true
-	_mat_solar.clearcoat = 0.36
-	_mat_solar.clearcoat_roughness = 0.18
+	_mat_solar.clearcoat = 0.48
+	_mat_solar.clearcoat_roughness = 0.12
 	_mat_beacon_red = _make_simple_mat(Color("#DC3B30"), 0.25, 0.0)
 	_mat_beacon_red.emission_enabled = true
 	_mat_beacon_red.emission = Color("#FF4E40")
@@ -216,12 +216,13 @@ func _init_materials() -> void:
 	_unit_cyl_mesh.top_radius = 0.5
 	_unit_cyl_mesh.bottom_radius = 0.5
 	_unit_cyl_mesh.height = 1.0
-	_unit_cyl_mesh.radial_segments = 28
+	_unit_cyl_mesh.rings = 0
+	_unit_cyl_mesh.radial_segments = 16
 	_unit_sphere_mesh = SphereMesh.new()
 	_unit_sphere_mesh.radius = 0.5
 	_unit_sphere_mesh.height = 1.0
-	_unit_sphere_mesh.radial_segments = 20
-	_unit_sphere_mesh.rings = 12
+	_unit_sphere_mesh.radial_segments = 10
+	_unit_sphere_mesh.rings = 5
 
 	# 接触暗影（墙根 3.2u / 树下 2.6u 柔和渐隐）
 	_ao_mat = _make_contact_ao_material(2.8, 0.58)
@@ -498,7 +499,7 @@ func _make_curtain_wall_textures(frame_col: Color, band_col: Color, glass_col: C
 	var h: int = w
 	var img_a: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var img_e: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var img_r: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var img_r: Image = Image.create(w, h, false, Image.FORMAT_L8)
 	var img_h: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	img_a.fill(glass_col)
 	img_e.fill(Color(0.0, 0.0, 0.0, 1.0))

@@ -49,6 +49,7 @@ static func render(
 	on_refresh: Callable = Callable()
 ) -> void:
 	var cov_o: Dictionary = MarketSim.auto_ops_coverage(state)
+	V37DomesticWidgets.render_tender_banner(body, state, data, on_notify, on_refresh)
 
 	if state.pending_orders.is_empty():
 		_render_auto_bar(body, state, cov_o, on_notify)
@@ -320,6 +321,19 @@ static func _render_order_inspector(
 	dvb.add_theme_constant_override("separation", 5)
 	detail_pc.add_child(dvb)
 	dvb.add_child(UiWidgets.make_label("合同单价与履约明细", ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_NAVY, true))
+	if state.auto_orders_active():
+		var key := String(od.get("product_key", ""))
+		var hold := MarketSim.retail_hold_qty(state, key)
+		var note := "订单优先，可用全部现货交付。"
+		if not MarketSim.auto_ops_coverage(state)["keys"].has(key):
+			note = "商品未托管。可手动交付，或在货架指定优先托管。"
+		elif true_profit <= 0:
+			note = "按当前成本没有毛利，托管将暂缓交付。手动交付仍可回款。"
+		elif hold > 0:
+			note = "预计给门店留 %d 件。补货后如不足 %d 件，本单将暂缓交付。" % [hold, hold + int(od.qty)]
+		var policy_note := UiWidgets.make_label(note, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		policy_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dvb.add_child(policy_note)
 	var p_lbl: Label = UiWidgets.make_label("采购规模与结算单价：%s" % price_txt, ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT)
 	p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dvb.add_child(p_lbl)
@@ -408,7 +422,8 @@ static func _render_auto_bar(host: VBoxContainer, state: GameState, cov_o: Dicti
 	var aohb: HBoxContainer = HBoxContainer.new()
 	aohb.add_theme_constant_override("separation", 8)
 	auto_od_bar.add_child(aohb)
-	var ao_txt: String = "● 供销托管已启用：每月自动交付管理上限内（%d/%d 款）订单，大额招标也可在此手动 +12%% 冲标议价。" % [
+	var ao_txt: String = "● %s · 托管 %d/%d 款，仅自动交付盈利订单。可到货架切换供销策略。" % [
+		"门店留货" if state.protect_retail else "订单优先",
 		int(cov_o.get("managed_count", 0)), int(cov_o.get("cap", 3))
 	] if state.auto_orders_active() else "提示：到期未交付的客户订单会错失回款，开启「供销托管」可按月自动履约（无抽成）。"
 	var aolbl: Label = UiWidgets.make_label(ao_txt, ThemeFactory.FONT_META, ThemeFactory.COL_GREEN_DARK if state.auto_orders_active() else ThemeFactory.COL_AMBER_HOVER, true)

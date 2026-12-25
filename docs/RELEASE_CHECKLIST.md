@@ -1,11 +1,11 @@
-# 《创业之路》v3.3.0 三端商业发行与签发手册
+# 《创业之路》v3.8.0 三端商业发行与签发手册
 
 本手册为全仓唯一权威发售清单，覆盖 **Steam / Windows、Google Play (Android AAB API 36)、macOS Universal** 的正式签名、公证、门禁与合规检查。
 
 ---
 
 ## 1. 发行主体与法务信息
-- 正式发售前确认 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中的公司名、包名（`com.startuproad.zgc`）、版本号（`3.3.0` / PE `3.3.0.0` / Android `30300`）。
+- 正式发售前确认 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中的公司名、包名（`com.startuproad.zgc`）、版本号（`3.8.0` / PE `3.8.0.0` / Android `30800`）。
 - `THIRD_PARTY_LICENSES.txt` 与 `godot_v2/assets/fonts/LICENSE-OFL-1.1.txt` 由 `build_release.ps1` 自动随三端产包附带，请勿删改。
 - 如上架 Steam，请在 Steamworks「内容调查」如实披露 AI 辅助生成的美术资源并确保商用权属。
 
@@ -40,7 +40,8 @@
   $env:ZGC_WIN_SIGN_THUMBPRINT = "<证书SHA1指纹>"   # 或 $env:ZGC_WIN_SIGN_PFX + $env:ZGC_WIN_SIGN_PASS
   powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Windows -CreateZip -RequireStoreSigning
   ```
-- Steam Auto-Cloud 存档路径映射：`%APPDATA%\Godot\app_userdata\创业之路\*.json`。
+- Steam Auto-Cloud 存档路径映射：`%APPDATA%\Godot\app_userdata\创业之路\*.json`（单局存档）与 `%APPDATA%\Godot\app_userdata\创业之路\*.cfg`（含 `zgc_v2_profile.cfg` 跨局成就与名人堂档案，务必同时勾选）。
+- 商业发行前建议按需评估 `encrypt_pck`（须使用自定义编译模板密钥）与 Linux / Steam Deck（1280×800）导出预设，当前全部界面字号已守住 `>= 12px` 底线。
 
 ---
 
@@ -60,8 +61,8 @@
      ```
   4. 校验 AAB 签名与包结构：
      ```powershell
-     jarsigner -verify -verbose -certs .\godot_v2\builds\StartupRoad_v3.3.0_android.aab
-     java -jar bundletool.jar validate --bundle=.\godot_v2\builds\StartupRoad_v3.3.0_android.aab
+     jarsigner -verify -verbose -certs .\godot_v2\builds\StartupRoad_v3.8.0_android.aab
+     java -jar bundletool.jar validate --bundle=.\godot_v2\builds\StartupRoad_v3.8.0_android.aab
      ```
 
 ---

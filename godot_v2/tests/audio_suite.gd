@@ -1,6 +1,6 @@
 extends SceneTree
 
-# BGM 编曲、循环接缝、鼓点、预热与交叉淡入的独立音频套件（headless 可跑）
+# BGM 编曲、循环接缝、鼓点、按需加载与交叉淡入的独立音频套件（headless 可跑）
 const ERAS: Array = ["1980s", "1990s", "2000s", "2010s", "2020s"]
 const OGG_OVERRIDE_ERAS: Array = ["1980s", "1990s", "2000s", "2010s", "2020s"]
 const NEW_RITUAL_SFX: Array = [
@@ -174,10 +174,8 @@ func _run_static_checks() -> void:
 
 func _run_runtime_checks() -> void:
 	var cache: Dictionary = _audio.get("_bgm_cache")
-	_assert(cache.size() == ERAS.size(), "预热: %d 个时代 BGM 都应已缓存（实际 %d）" % [ERAS.size(), cache.size()])
-	for era in ERAS:
-		_assert(cache.has(String(era)), "预热: 缓存应含 %s" % String(era))
-	_assert(_audio.get("_bgm_player") != null, "预热: 主 BGM player 应已创建")
+	_assert(cache.size() == 1 and cache.has(_audio.current_era), "按需加载时仅缓存当前时代的 BGM")
+	_assert(_audio.get("_bgm_player") != null, "主 BGM player 应已创建")
 	_assert(_audio.get("_bgm_player_next") != null, "淡入: 第二个 BGM player 应已创建")
 
 	# —— 五时代年份映射校验 ——
@@ -234,6 +232,9 @@ func _run_runtime_checks() -> void:
 	_assert(_curve_enabled, "淡入: 曲线采样必须启用（套件固定 bgm_volume=0.80，实际目标音量 %.1f dB）" % _curve_base_in)
 	_audio.set_era_year(1984)
 	_audio.set_era_year(1995)
+	_assert(cache.size() == 1 and cache.has("1990s"), "切换时代时释放旧缓存并加载新曲")
+	_audio._on_bgm_ready("1980s", AudioStreamWAV.new())
+	_assert(not cache.has("1980s"), "过期的异步合成结果不会重新进入缓存")
 	_assert(_audio.current_era == "1990s", "淡入: 1995 应切到 1990s")
 	var tween: Tween = _audio.get("_bgm_fade_tween")
 	_assert(tween != null, "淡入: 切换后应存在淡入 tween")
@@ -284,7 +285,7 @@ func _on_bgm_fade_finished() -> void:
 		var ogg_p: String = "res://assets/audio/bgm_%s.ogg" % String(era_ov)
 		var has_f: bool = ResourceLoader.exists(ogg_p) or FileAccess.file_exists(ProjectSettings.globalize_path(ogg_p))
 		_assert(has_f, "覆写轨: %s 必须提供 OGG 实录配乐文件" % String(era_ov))
-		var s_ov: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(String(era_ov), null) as AudioStream
+		var s_ov: AudioStream = _audio._load_bgm_override(String(era_ov))
 		var is_ov: bool = s_ov is AudioStreamOggVorbis and (s_ov as AudioStreamOggVorbis).loop
 		_assert(is_ov, "覆写轨: %s 应命中外部 OGG 循环 BGM 覆写文件" % String(era_ov))
 		var ov_len: float = s_ov.get_length() if s_ov != null else 0.0
@@ -329,7 +330,7 @@ func _process(_delta: float) -> bool:
 		_prewarm_t0 = Time.get_ticks_msec()
 		return false
 	var cache: Dictionary = _audio.get("_bgm_cache")
-	if cache.size() >= ERAS.size():
+	if cache.has(_audio.current_era):
 		if not _runtime_started:
 			_runtime_started = true
 			_run_runtime_checks()
@@ -344,7 +345,7 @@ func _process(_delta: float) -> bool:
 		return false
 	# 墙钟期限而非帧数：帧率随机器负载波动，帧数上限会在负载高时假失败
 	if Time.get_ticks_msec() - _prewarm_t0 > 15000:
-		_assert(false, "预热: 15 秒内未完成 %d 个时代 BGM 合成" % ERAS.size())
+		_assert(false, "15 秒内未加载当前时代 BGM")
 		_finish()
 		return true
 	return false

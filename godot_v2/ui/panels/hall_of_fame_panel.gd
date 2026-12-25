@@ -82,12 +82,15 @@ static func build_ending_gala_payload(state: GameState, data: DataLoader) -> Dic
 			"score": int(bd_d.get("score", 0)),
 			"max": int(bd_d.get("max", 1)),
 		})
+	var ex_tag_hof: String = String(ev.get("archetype_ex_tag", ""))
+	var main_tag_hof: String = ex_tag_hof if (bool(ev.get("headline_promote", false)) and not ex_tag_hof.is_empty()) else String(ev.get("archetype_tag", ""))
 	return {
 		"company": state.company_name,
 		"bankrupt": state.bankrupt,
 		"grade": String(ev.get("grade", "")),
 		"rank_title": String(ev.get("rank_title", "")),
-		"archetype_tag": String(ev.get("archetype_tag", "")),
+		"archetype_tag": main_tag_hof,
+		"archetype_ex_tag": ex_tag_hof,
 		"score": int(ev.get("score", 0)),
 		"score_max": int(ev.get("score_max", ProgressionSim.SCORE_MAX)),
 		"rows": rows,
@@ -98,10 +101,14 @@ static func render_hall_of_fame(
 	body: VBoxContainer,
 	active_tab: int,
 	on_tab: Callable,
-	profile_path: String = ""
+	profile_path: String = "",
+	state: GameState = null,
+	data: DataLoader = null,
+	on_refresh: Callable = Callable()
 ) -> void:
-	var unlocked_map: Dictionary = ProfileStore.get_unlocked_map(profile_path)
-	var hof_runs: Array = ProfileStore.get_hall_of_fame(profile_path)
+	var prof_full: Dictionary = ProfileStore.load_profile(profile_path)
+	var unlocked_map: Dictionary = prof_full.get("achievements", {}) as Dictionary
+	var hof_runs: Array = prof_full.get("hall_of_fame", []) as Array
 	var total_ach: int = ProfileStore.ACHIEVEMENTS.size()
 	var unlocked_cnt: int = 0
 	for ach in ProfileStore.ACHIEVEMENTS:
@@ -109,8 +116,6 @@ static func render_hall_of_fame(
 		if _is_unlocked(unlocked_map, aid):
 			unlocked_cnt += 1
 
-	# 统一圆角槽底双页签（外层模态标题已展示名人堂主副标题，此处不重复叠双层深色横幅）
-	# 对照设计稿 #23：第三段签「关于致谢与合规声明」并入名人堂页签组（原先只有两段）
 	body.add_child(UiWidgets.make_segmented_tab_bar([
 		{"id": 0, "label": "商业成就图鉴 (%d / %d)" % [unlocked_cnt, total_ach], "icon": "trophy"},
 		{"id": 1, "label": "历代企业家荣耀榜 (%d / 10)" % hof_runs.size(), "icon": "report"},
@@ -121,7 +126,7 @@ static func render_hall_of_fame(
 		render_credits(body)
 		return
 	if active_tab == 0:
-		_render_achievements_tab(body, unlocked_map, unlocked_cnt, total_ach)
+		HofProgressView.render_achievements_tab(body, unlocked_map, unlocked_cnt, total_ach, state, data, on_refresh, prof_full)
 	else:
 		_render_leaderboard_tab(body, hof_runs)
 
@@ -135,94 +140,6 @@ static func _is_unlocked(unlocked_map: Dictionary, ach_id: String) -> bool:
 	if val is String:
 		return not String(val).is_empty()
 	return val != null
-
-
-static func _render_achievements_tab(
-	body: VBoxContainer,
-	unlocked_map: Dictionary,
-	unlocked_cnt: int,
-	total_ach: int
-) -> void:
-	var pct: int = int(round(float(unlocked_cnt) * 100.0 / float(maxi(1, total_ach))))
-	var prog_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
-	body.add_child(prog_card)
-	var pv: VBoxContainer = VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 6)
-	prog_card.add_child(pv)
-
-	var ph: HBoxContainer = HBoxContainer.new()
-	ph.add_theme_constant_override("separation", 8)
-	pv.add_child(ph)
-	var pl: Label = UiWidgets.make_label("商业传奇成就收集进度", 14, ThemeFactory.COL_TEXT, true)
-	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ph.add_child(pl)
-	var st_lbl_ach: String = "Steam 成就已同步" if PlatformBridge.is_steam_active() else "本地档案已就绪"
-	ph.add_child(UiWidgets.make_badge(st_lbl_ach, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
-	# 对照设计稿 #23：页签行右侧的「成就同步: N/M」真实同步计数
-	ph.add_child(UiWidgets.make_badge("成就同步: %d/%d" % [unlocked_cnt, total_ach], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
-	ph.add_child(UiWidgets.make_label("%d / %d（%d%%）" % [unlocked_cnt, total_ach, pct], 13, ThemeFactory.COL_GOLD_DARK, true))
-
-	var pb: ProgressBar = ProgressBar.new()
-	pb.max_value = float(maxi(1, total_ach))
-	pb.value = float(unlocked_cnt)
-	pb.show_percentage = false
-	pb.custom_minimum_size = Vector2(0, 10)
-	pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 5, 0, 0, 0))
-	pv.add_child(pb)
-
-	var vp_w_hof: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = ThemeFactory.responsive_grid_columns(vp_w_hof, 2, 430.0)
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	body.add_child(grid)
-
-	for ach in ProfileStore.ACHIEVEMENTS:
-		var aid: String = String(ach.get("id", ""))
-		var done: bool = _is_unlocked(unlocked_map, aid)
-		var card_bg: Color = ThemeFactory.COL_AMBER_SOFT if done else ThemeFactory.COL_SURFACE_ALT
-		var card_acc: Color = ThemeFactory.COL_GOLD if done else ThemeFactory.COL_BORDER
-		var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(card_acc, card_bg, done, 12, 9)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(card)
-
-		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		card.add_child(row)
-
-		var icon_name: String = String(ach.get("icon", "report"))
-		var tex: Texture2D = ThemeFactory.get_icon(icon_name)
-		if tex == null:
-			tex = ThemeFactory.get_icon("report")
-		# 对照设计稿 #23：成就图鉴改为大幅金属勋章插画（代码绘制，无新增图片资源）
-		row.add_child(MetalMedal.new(done, tex, ThemeFactory.COL_GOLD))
-
-		var tv: VBoxContainer = VBoxContainer.new()
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tv.add_theme_constant_override("separation", 3)
-		row.add_child(tv)
-
-		var top_r: HBoxContainer = HBoxContainer.new()
-		top_r.add_theme_constant_override("separation", 8)
-		tv.add_child(top_r)
-		var tl: Label = UiWidgets.make_label(String(ach.get("title", aid)), 14, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, true)
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top_r.add_child(tl)
-
-		var status_txt: String = "未解锁"
-		if done:
-			var raw_v: Variant = unlocked_map.get(aid, true)
-			status_txt = String(raw_v) if (raw_v is String and not String(raw_v).is_empty() and String(raw_v) != "true") else "已解锁"
-		var badge: PanelContainer = UiWidgets.make_badge(
-			status_txt,
-			ThemeFactory.COL_GOLD if done else ThemeFactory.COL_SURFACE_SOFT,
-			Color.WHITE if done else ThemeFactory.COL_MUTED
-		)
-		top_r.add_child(badge)
-
-		var dl: Label = UiWidgets.make_label(String(ach.get("desc", "")), 12, ThemeFactory.COL_TEXT_SUB if done else ThemeFactory.COL_MUTED)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tv.add_child(dl)
 
 
 static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> void:
@@ -273,15 +190,24 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		var co_name: String = String(run.get("company_name", "中关村科技企业"))
 		title_h.add_child(UiWidgets.make_label(co_name, 15, ThemeFactory.COL_TEXT, true))
 		var protag_t: String = String(run.get("protagonist_title", run.get("protag_title", run.get("protagonist_id", ""))))
+		var founder: String = String(run.get("founder_name", ""))
+		if not founder.is_empty():
+			title_h.add_child(UiWidgets.make_badge("创始人 " + founder, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT))
 		if not protag_t.is_empty():
 			title_h.add_child(UiWidgets.make_badge(protag_t, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+		var talent_id: String = String(run.get("founder_talent_id", ""))
+		if EstateSim.FOUNDER_TALENTS.has(talent_id):
+			title_h.add_child(UiWidgets.make_badge("★ " + String(EstateSim.protagonist_perk_info(talent_id).title), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		var rtitle: String = String(run.get("rank_title", ""))
 		if not rtitle.is_empty():
 			title_h.add_child(UiWidgets.make_badge(rtitle, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
 		# 破产局打红标：其 score 已按 BANKRUPT_SCORE_RATIO 折算，且在榜单中恒排在
 		# 所有通关局之后（见 ProfileStore._hof_ranks_before），标记可避免误读为 bug
-		if bool(run.get("hardcore_mode", false)):
+		var run_diff: String = String(run.get("npc_difficulty", "hardcore" if bool(run.get("hardcore_mode", false)) else "standard"))
+		if run_diff == "hardcore":
 			title_h.add_child(UiWidgets.make_badge("★ 硬核", ThemeFactory.COL_RED_DARK, Color.WHITE))
+		elif run_diff == "challenge":
+			title_h.add_child(UiWidgets.make_badge("◆ 挑战", ThemeFactory.COL_MEDAL_SILVER, Color.WHITE))
 		var ch_m_r: String = String(run.get("challenge_mode", ""))
 		if ch_m_r == "pure_rd":
 			title_h.add_child(UiWidgets.make_badge("⚡ 纯自研", ThemeFactory.COL_GREEN_DARK, Color.WHITE))
@@ -330,7 +256,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 
 
 static func render_credits(body: VBoxContainer) -> void:
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.3.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.8.0"))
 
 	# 1. 品牌与版本主卡片（Opt1 浅瓷白鎏金典藏卡）
 	var hero: PanelContainer = PanelContainer.new()
@@ -397,8 +323,8 @@ static func render_credits(body: VBoxContainer) -> void:
 		ThemeFactory.COL_TEAL,
 		ThemeFactory.COL_SURFACE,
 		"自适应时代配乐与音效系统",
-		"64步合成 · OGG扩展",
-		"内置 4 个历史年代（1980s / 1990s / 2000s / 2020s）64 步自适应程序化合成配乐引擎，支持 1.2 秒平滑淡入淡出与重大事件音频闪避；同时预留标准本地 OGG 原声覆写插槽（res://assets/audio/bgm_<era>.ogg），支持无损替换自定义或母带级配乐。"
+		"5 个年代原声 · 自适应音效",
+		"内置 5 个历史年代（1980s / 1990s / 2000s / 2010s / 2020s）立体声 OGG 原声配乐，支持 1.2 秒平滑淡入淡出与重大事件音频闪避；搭配程序化合成交互音效，全程离线随包运行。"
 	)
 
 	# 4. Steam 透明 AI 辅助创作声明
