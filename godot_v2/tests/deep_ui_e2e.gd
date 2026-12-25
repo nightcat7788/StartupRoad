@@ -2488,13 +2488,24 @@ func _process(_delta: float) -> bool:
 		var dot_ap_q: Control = _main.get("_dot_autopilot") as Control
 		_assert(btn_ap_q != null and pop_ap_q != null, "v3.0 M3 HUD: top bar mounts Autopilot pill and L1 non-modal popover")
 		st_q.staff.append({"id": 9901, "name": "李关键", "loyalty": 42, "monthly_salary": 1800, "room": "lab"})
+		var saved_projs_ap: Array = st_q.active_projects.duplicate(true)
+		st_q.active_projects.append({"id": 9988, "name": "386DX-33 工业级 ISA 兼容主板", "category_id": 15, "progress": 88.0, "budget": 50000})
 		_main.call("_sync_all_views")
 		_assert(dot_ap_q != null and dot_ap_q.visible, "v3.0 M3 HUD: low-loyalty staff triggers Autopilot high-priority red dot")
 		if btn_ap_q != null:
 			btn_ap_q.pressed.emit()
 		_assert(pop_ap_q != null and pop_ap_q.visible and not bool(panels_q.get("visible")), "v3.0 M3 HUD: clicking Autopilot opens L1 non-modal popover without opening blocking modal")
 		var b_full_ap: Button = _find_any_button_by_substr(pop_ap_q, "全权托管")
+		var b_close_ap: Button = _find_any_button_by_substr(pop_ap_q, "收起")
 		var b_price_ap: Button = _find_any_button_by_substr(pop_ap_q, "智能公允调价")
+		var vp_ap: Vector2 = _main.get_viewport_rect().size
+		var ap_min_w: float = pop_ap_q.get_combined_minimum_size().x
+		var ap_rect: Rect2 = pop_ap_q.get_global_rect()
+		_assert(pop_ap_q.grow_horizontal == Control.GROW_DIRECTION_BEGIN and ap_min_w <= 368.0 and ap_rect.end.x <= vp_ap.x - 10.0 and ap_rect.position.x >= 0.0,
+			"HUD Popover Bounds: _autopilot_popover with long title stays within viewport right edge (min_w=%.0f rect=%s vp=%.0f)" % [ap_min_w, str(ap_rect), vp_ap.x])
+		_assert(b_close_ap != null and b_full_ap != null and b_close_ap.get_global_rect().end.x <= vp_ap.x - 10.0 and b_full_ap.get_global_rect().end.x <= vp_ap.x - 10.0,
+			"HUD Popover Bounds: 收起 & 全权托管 buttons stay fully visible inside viewport")
+		st_q.active_projects = saved_projs_ap
 		if b_full_ap != null:
 			b_full_ap.pressed.emit()
 		if b_price_ap != null:

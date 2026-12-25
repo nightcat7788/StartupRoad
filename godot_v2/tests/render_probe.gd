@@ -99,7 +99,7 @@ func _get_bottom_dock_bar() -> Control:
 func _check_map_overlays(stage_tag: String) -> void:
 	# V2.9 #31 右侧/左上浮卡越界检查：筛选条、分区镜头条、时代目标卡、广宣浮卡、经营指挥条、镜头微条
 	# 此前只查顶栏与底栏，这些浮卡贴边或互相压盖不会被发现
-	var names: Array = ["_map_filter_bar", "_map_filter_popup", "_map_district_bar", "_era_card", "_map_ad_popover", "_map_ad_btn_wrap", "_cmd_strip", "_zoom_pod"]
+	var names: Array = ["_map_filter_bar", "_map_filter_popup", "_map_district_bar", "_era_card", "_map_ad_popover", "_map_ad_btn_wrap", "_autopilot_popover", "_cmd_strip", "_zoom_pod"]
 	for nm in names:
 		var c: Control = _main.get(String(nm)) as Control
 		if c != null:

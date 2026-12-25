@@ -635,8 +635,9 @@ func _layout_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 		if is_touch and _map_ad_tools_box != null:
 			UiWidgets.allow_touch_scroll(_map_ad_tools_box.get_parent())
 	if _autopilot_popover != null:
-		_autopilot_popover.offset_left = (-428 if is_touch else -356) - pr
+		var ap_w: float = minf(414.0 if is_touch else 368.0, maxf(260.0, vp_w_sa - 28.0 - float(pl + pr)))
 		_autopilot_popover.offset_right = -14 - pr
+		_autopilot_popover.offset_left = _autopilot_popover.offset_right - ap_w
 		_autopilot_popover.offset_top = (72 if is_touch else 60) + pt
 		_autopilot_popover.offset_bottom = minf(_popover_bottom, (522 if is_touch else 478) + pt)
 	if _zoom_pod != null:
@@ -3092,6 +3093,7 @@ func _build_command_strip() -> void:
 	# 第二行：总部 + 卖场数与上月门店吞吐（真实 state：owned_sites 的 role 与 last_month_summary.units）
 	var strip: PanelContainer = PanelContainer.new()
 	_cmd_strip = strip
+	strip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	strip.anchor_left = 1.0
 	strip.anchor_right = 1.0
 	strip.anchor_top = 0.0
@@ -3374,6 +3376,7 @@ func _build_map_overlays() -> void:
 
 	# 4b-2. 右上角 V2.8 多岛分区镜头直达微胶囊（主岛 / 群岛 / 五道口 / 上地 / 永丰一键跨桥飞跃，动态标示年代开放与空地数）
 	_map_district_bar = PanelContainer.new()
+	_map_district_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_map_district_bar.anchor_left = 1.0
 	_map_district_bar.anchor_right = 1.0
 	_map_district_bar.anchor_top = 0.0
@@ -3420,6 +3423,7 @@ func _build_map_overlays() -> void:
 
 	# 4c. 右上角地图直达「公司广告投放」浮钮 + 实时 3D 联动投放浮卡（点选即在地图上立刻点亮广告牌/巨幕/金拱/飞艇）
 	_map_ad_btn_wrap = PanelContainer.new()
+	_map_ad_btn_wrap.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_map_ad_btn_wrap.anchor_left = 1.0
 	_map_ad_btn_wrap.anchor_right = 1.0
 	_map_ad_btn_wrap.anchor_top = 0.0
@@ -3445,6 +3449,7 @@ func _build_map_overlays() -> void:
 	# 对照设计图 #31 右侧浮卡：深墨松顶帽 + 古铜包角暖麻卡片底面（紧凑 256px 常驻可收起）
 	_map_ad_popover = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 8, 8)
 	_map_ad_popover.visible = false
+	_map_ad_popover.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_map_ad_popover.anchor_left = 1.0
 	_map_ad_popover.anchor_right = 1.0
 	_map_ad_popover.anchor_top = 0.0
@@ -3556,11 +3561,12 @@ func _build_map_overlays() -> void:
 	# 4d. v3.0 L1 非模态「运营自动驾驶 & 本月真决策待办」浮卡（不遮挡、不锁 3D 镜头）
 	_autopilot_popover = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 10, 10)
 	_autopilot_popover.visible = false
+	_autopilot_popover.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_autopilot_popover.anchor_left = 1.0
 	_autopilot_popover.anchor_right = 1.0
 	_autopilot_popover.anchor_top = 0.0
 	_autopilot_popover.anchor_bottom = 0.0
-	_autopilot_popover.offset_left = -356
+	_autopilot_popover.offset_left = -382
 	_autopilot_popover.offset_right = -14
 	_autopilot_popover.offset_top = 60
 	_autopilot_popover.offset_bottom = 478
@@ -3588,6 +3594,7 @@ func _build_era_quest_card() -> void:
 	# 对照设计图 #31 右侧「90s 主线」进度卡：深松墨绿顶帽 + 暖麻底面 + 双路径达成进度 + 全村名次
 	# 全部数据取自真实字段：QuestSim.active_era_def / evaluate_era_status 与 RivalAiSim.company_rankings
 	_era_card = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 10, 10)
+	_era_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_era_card.anchor_left = 1.0
 	_era_card.anchor_right = 1.0
 	_era_card.anchor_top = 0.0
@@ -3815,6 +3822,7 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	# 6. 右下角锚定回合推进控制舱（策略模拟游戏黄金肌肉记忆位）
 	var turn_pod: PanelContainer = PanelContainer.new()
 	_turn_pod = turn_pod
+	turn_pod.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	turn_pod.anchor_left = 1.0
 	turn_pod.anchor_right = 1.0
 	turn_pod.anchor_top = 1.0
@@ -4527,10 +4535,12 @@ func _refresh_autopilot_ui() -> void:
 		ch.queue_free()
 
 	var cov: Dictionary = MarketSim.auto_ops_coverage(state)
-	_autopilot_body.add_child(UiWidgets.make_label(
+	var cov_lbl: Label = UiWidgets.make_label(
 		"已启 %d/5 项策略 · 管理部月托管上限 %d 款" % [on_cnt, int(cov.get("cap", 3))],
 		11, ThemeFactory.COL_TEXT_SUB, true
-	))
+	)
+	cov_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_autopilot_body.add_child(cov_lbl)
 	var mode_row: HBoxContainer = HBoxContainer.new()
 	mode_row.add_theme_constant_override("separation", 4)
 	_autopilot_body.add_child(mode_row)
@@ -4544,6 +4554,7 @@ func _refresh_autopilot_ui() -> void:
 		var mb: Button = Button.new()
 		mb.text = String(m_spec["t"])
 		mb.tooltip_text = String(m_spec["tip"])
+		mb.clip_text = true
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mb.custom_minimum_size = Vector2(0, 28)
 		UiWidgets.style_console_key(mb, state.auto_ops_mode == mv, ThemeFactory.COL_AGENCY, true)
@@ -4556,6 +4567,7 @@ func _refresh_autopilot_ui() -> void:
 
 	var b_price: Button = Button.new()
 	b_price.text = ("✓ 智能公允调价：已开启（每月自动校准建议价）" if state.auto_fair_pricing_active() else "○ 智能公允调价：已关闭（点击开启自动校准）")
+	b_price.clip_text = true
 	b_price.custom_minimum_size = Vector2(0, 30)
 	b_price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UiWidgets.style_console_key(b_price, state.auto_fair_pricing_active(), ThemeFactory.COL_PRIMARY, true)
@@ -4583,6 +4595,7 @@ func _refresh_autopilot_ui() -> void:
 		var tid_ap: int = int(t_spec["id"])
 		var tb_ap: Button = Button.new()
 		tb_ap.text = String(t_spec["t"])
+		tb_ap.clip_text = true
 		tb_ap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb_ap.custom_minimum_size = Vector2(0, 26)
 		UiWidgets.style_console_key(tb_ap, _autopilot_tab == tid_ap, ThemeFactory.COL_PRIMARY, true)
@@ -4612,14 +4625,18 @@ func _refresh_autopilot_ui() -> void:
 		if rep_lines.is_empty():
 			var idle_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 			_autopilot_body.add_child(idle_c)
-			idle_c.add_child(UiWidgets.make_label("上月托管无需介入（或尚未开启托管策略）。", 11, ThemeFactory.COL_TEXT_SUB, true))
+			var idle_l: Label = UiWidgets.make_label("上月托管无需介入（或尚未开启托管策略）。", 11, ThemeFactory.COL_TEXT_SUB, true)
+			idle_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			idle_c.add_child(idle_l)
 		else:
 			var rep_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE_SAGE)
 			_autopilot_body.add_child(rep_c)
 			var rep_vb: VBoxContainer = VBoxContainer.new()
 			rep_vb.add_theme_constant_override("separation", 3)
 			rep_c.add_child(rep_vb)
-			rep_vb.add_child(UiWidgets.make_label("上月托管实绩（共执行 %d 项）" % rep_tot, 12, ThemeFactory.COL_GREEN_DARK, true))
+			var rep_hdr_l: Label = UiWidgets.make_label("上月托管实绩（共执行 %d 项）" % rep_tot, 12, ThemeFactory.COL_GREEN_DARK, true)
+			rep_hdr_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rep_vb.add_child(rep_hdr_l)
 			for rl in rep_lines.slice(0, 3):
 				var r_lbl: Label = UiWidgets.make_label(rl, 11, ThemeFactory.COL_TEXT)
 				r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4644,7 +4661,9 @@ func _refresh_autopilot_ui() -> void:
 		)
 		rcp_hdr.add_child(b_rep_go)
 		if state.last_decision_receipts.is_empty():
-			rcp_vb.add_child(UiWidgets.make_label("上月无重大拍板，常规运营稳步推进。", 11, ThemeFactory.COL_TEXT_SUB))
+			var empty_rcp_l: Label = UiWidgets.make_label("上月无重大拍板，常规运营稳步推进。", 11, ThemeFactory.COL_TEXT_SUB)
+			empty_rcp_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rcp_vb.add_child(empty_rcp_l)
 		else:
 			for ri in range(mini(2, state.last_decision_receipts.size())):
 				var rc: Dictionary = state.last_decision_receipts[ri] as Dictionary
@@ -4654,7 +4673,9 @@ func _refresh_autopilot_ui() -> void:
 	elif alerts.is_empty():
 		var ok_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
 		_autopilot_body.add_child(ok_c)
-		ok_c.add_child(UiWidgets.make_label("本月无紧急真决策，常规运营可安心推进月度。", 11, ThemeFactory.COL_PRIMARY_HOVER, true))
+		var ok_l: Label = UiWidgets.make_label("本月无紧急真决策，常规运营可安心推进月度。", 11, ThemeFactory.COL_PRIMARY_HOVER, true)
+		ok_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ok_c.add_child(ok_l)
 	else:
 		var shown_a: int = mini(4, alerts.size())
 		for ai in range(shown_a):
@@ -4665,17 +4686,23 @@ func _refresh_autopilot_ui() -> void:
 			var title_c: Color = ThemeFactory.COL_GREEN_DARK if is_opp else (ThemeFactory.COL_RED_DARK if is_hi else ThemeFactory.COL_TEXT)
 			var chan_tag: String = "[机会] " if is_opp else "[威胁] "
 			var ac: PanelContainer = UiWidgets.make_card(border_c, ThemeFactory.COL_SURFACE_RAISED)
+			ac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_autopilot_body.add_child(ac)
 			var ahb: HBoxContainer = HBoxContainer.new()
+			ahb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ahb.add_theme_constant_override("separation", 6)
 			ac.add_child(ahb)
 			var avb: VBoxContainer = VBoxContainer.new()
 			avb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			avb.add_theme_constant_override("separation", 1)
 			ahb.add_child(avb)
-			avb.add_child(UiWidgets.make_label(chan_tag + String(al.get("title", "")), 12, title_c, true))
+			var tl_a: Label = UiWidgets.make_label(chan_tag + String(al.get("title", "")), 12, title_c, true)
+			tl_a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tl_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			avb.add_child(tl_a)
 			var dl_a: Label = UiWidgets.make_label(String(al.get("detail", "")), 11, ThemeFactory.COL_TEXT_SUB)
 			dl_a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dl_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			avb.add_child(dl_a)
 			var g_panel: String = String(al.get("goto_panel", ""))
 			var g_tab: int = int(al.get("goto_tab", 0))
@@ -5004,6 +5031,7 @@ func _build_routine_toast_stack() -> void:
 		return
 	_toast_stack = VBoxContainer.new()
 	_toast_stack.name = "RoutineToastStack"
+	_toast_stack.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_toast_stack.anchor_left = 1.0
 	_toast_stack.anchor_right = 1.0
 	_toast_stack.anchor_top = 1.0

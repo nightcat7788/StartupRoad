@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v3.8.0_source",
   "file_count": 544,
-  "uncompressed_bytes": 134749858,
+  "uncompressed_bytes": 134752371,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -2185,8 +2185,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 332678,
-      "sha256": "54452025c68e854f8ef465716b6de46bb68b79797ad82a57e14869f524c3892d"
+      "size": 334105,
+      "sha256": "35d61e14ecf77418f3a40c216fba098e7f708f724e7b4ed3153530254f4025b3"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -2295,8 +2295,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 204993,
-      "sha256": "355e89f13de355373ae73855d3495b91ce2afca2c2d78fa7aaca5d8e55866ee3"
+      "size": 206057,
+      "sha256": "a5e777bda999dc5fccabc93abefe0bbb504da84f8fecd1ab2838848b17bdce70"
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
@@ -2360,8 +2360,8 @@
     },
     {
       "path": "godot_v2/tests/render_probe.gd",
-      "size": 57696,
-      "sha256": "228d57346aceab209430c242c410ceadb7781aea77c360c8cfd83dde17a375b4"
+      "size": 57718,
+      "sha256": "b180c21b834a89aa85841b90a00c8a01fafaecc6dc39e2a74edf8a4fe327bbd5"
     },
     {
       "path": "godot_v2/tests/rival_economy_test.gd",
