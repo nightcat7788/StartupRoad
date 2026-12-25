@@ -864,14 +864,16 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 	var pid2: int = int(st_a.active_projects[1]["id"])
 	_assert(bool(OperationsSim.set_priority_project(st_a, pid2)["ok"]), "DOS R&D: set_priority_project switches priority to project 2")
 	_assert(not bool(st_a.active_projects[0]["is_priority"]) and bool(st_a.active_projects[1]["is_priority"]), "DOS R&D: only project 2 is marked priority")
-	# Priority project advances faster than non-priority in parallel settle
+	# Priority project advances faster than non-priority in parallel settle (normalize by total_months since p1 is V2 iterative and p2 is V1)
+	st_a.active_projects[0]["lab_event_triggered"] = true
+	st_a.active_projects[1]["lab_event_triggered"] = true
 	var p1_pre_s: float = float(st_a.active_projects[0]["progress"])
 	var p2_pre_s: float = float(st_a.active_projects[1]["progress"])
 	OperationsSim.settle_monthly_research(st_a, data, rng_a, ev_a)
 	if st_a.active_projects.size() == 2:
-		var p1_gain: float = float(st_a.active_projects[0]["progress"]) - p1_pre_s
-		var p2_gain: float = float(st_a.active_projects[1]["progress"]) - p2_pre_s
-		_assert(p2_gain > p1_gain, "DOS R&D: priority project advances faster in parallel mode (%.1f vs %.1f)" % [p2_gain, p1_gain])
+		var p1_work: float = (float(st_a.active_projects[0]["progress"]) - p1_pre_s) * float(st_a.active_projects[0]["total_months"])
+		var p2_work: float = (float(st_a.active_projects[1]["progress"]) - p2_pre_s) * float(st_a.active_projects[1]["total_months"])
+		_assert(p2_work > p1_work, "DOS R&D: priority project advances faster in parallel mode (%.1f vs %.1f)" % [p2_work, p1_work])
 	var prog_before_boost: float = float(st_a.active_projects[0]["progress"])
 	var boost1: Dictionary = OperationsSim.inject_project_funding(st_a, pid1)
 	var boost2: Dictionary = OperationsSim.inject_project_funding(st_a, pid1)

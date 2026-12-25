@@ -732,7 +732,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			var eff_role: String = String(allowed[0]) if not allowed.is_empty() else "hq"
 			var base_fc: int = int(lm.get("factory_capacity", 0))
 			var inherited_tenants: Array = []
-			var max_in_s: int = EstateSim.max_tenant_slots(lm)
+			var max_in_s: int = EstateSim.max_tenant_slots(lm, 2)
 			for co_inh in remain_co:
 				if inherited_tenants.size() >= max_in_s:
 					break
@@ -740,7 +740,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				inherited_tenants.append({
 					"rival_id": int(ci_d.get("rival_id", -1)),
 					"name": String(ci_d.get("rival_name", "友商")),
-					"monthly_rent": EstateSim.npc_tenant_monthly_rent(lm, state.year, 0),
+					"monthly_rent": EstateSim.npc_tenant_monthly_rent(lm, state.year, 0, 2, state.month),
 					"months_left": 12,
 					"since_date": state.date_string(),
 				})

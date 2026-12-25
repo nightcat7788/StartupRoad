@@ -594,11 +594,13 @@ static func _build_selected_track_preview(parent: VBoxContainer, ctx: Dictionary
 		ThemeFactory.COL_GREEN_DARK if req_ok else ThemeFactory.COL_AMBER_HOVER
 	))
 
+	var est_launch_d: String = String(ctx.get("est_launch_date", ""))
+	var eta_meta_s: String = ("%s（预计%s上市）" % [est_m_txt, est_launch_d]) if not est_launch_d.is_empty() else est_m_txt
 	var meta_s: String = "市场热度：%s（容量 %d） · 时代标尺：%s · 预估周期 %s · 起步预算 %s" % [
 		String(mkt_ci.get("badge", "平稳")),
 		int(mkt_ci.get("capacity", 0)),
 		era_bench,
-		est_m_txt,
+		eta_meta_s,
 		ThemeFactory.fmt_compact_money(eff_dev_cost),
 	]
 	if int(ag_exp_ui.get("tier", 0)) > 0:

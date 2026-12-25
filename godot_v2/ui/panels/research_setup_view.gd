@@ -453,9 +453,10 @@ static func _render_active_projects(setup_v: VBoxContainer, state: GameState, da
 		var remaining := int(eta_info.get("months_left", 99))
 		if remaining > 0 and remaining < 99:
 			var sale_month := (state.month - 1 + remaining) % 12 + 1
+			var launch_ym: String = OperationsSim.format_eta_launch_date(state, remaining)
 			var season := MarketSim.seasonal_demand_info(sale_month)
 			var later := MarketSim.seasonal_demand_info(sale_month % 12 + 1)
-			var timing := UiWidgets.make_label("预计首销 %d 月 · %s。若晚一个月，%s，多承担约 %s 公司固定开支。" % [sale_month, season.label, later.label, ThemeFactory.fmt_money(TurnEngine.estimate_monthly_fixed_cost(state, data))], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			var timing := UiWidgets.make_label("预计 %s 首销（约 %d 月后）· %s。若晚一个月，%s，多承担约 %s 公司固定开支。" % [launch_ym, remaining, season.label, later.label, ThemeFactory.fmt_money(TurnEngine.estimate_monthly_fixed_cost(state, data))], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 			timing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			pv.add_child(timing)
 		var is_hw_p: bool = String(proj.get("kind", "software")) == "hardware"
@@ -594,16 +595,19 @@ static func _build_workbench_ctx(
 		lead_member = sorted_lab[0] as Dictionary if not sorted_lab.is_empty() else TalentSim.best_rd_lead(state, kind_s)
 	var eff_lead_id: int = int(lead_member.get("id", -1))
 	var lead_tech_v: int = int(lead_member.get("tech_skill", 0)) if not lead_member.is_empty() else 0
-	var base_dev_m: int = OperationsSim.effective_base_dev_months(sel_cat)
+	var next_ver: int = int(pred.get("next_version", 1))
+	var base_dev_m: int = OperationsSim.effective_base_dev_months(sel_cat, next_ver, has_pred)
+	var init_prog_prev: float = OperationsSim.preview_project_init_progress(state, sel_cid, pred)
 	var est_proj_preview: Dictionary = {
-		"category_id": sel_cid, "kind": kind_s,
-		"progress": minf(24.0, float(pred.get("init_progress", 0.0)) + float(ag_exp_ui.get("init_progress", 0.0))),
+		"category_id": sel_cid, "kind": kind_s, "version": next_ver,
+		"progress": init_prog_prev,
 		"total_months": base_dev_m, "budget_tier": eff_budget_tier, "rd_route": eff_route,
 		"work_pace": 1, "lead_talent_id": eff_lead_id, "is_priority": state.active_projects.is_empty(),
+		"cliff_pivot": bool(pred.get("cliff_pivot", false)),
 	}
 	var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview, 1)
 	var est_m_num: int = int(eta_prev.get("months_left", base_dev_m)) if int(eta_prev.get("months_left", 99)) < 99 else base_dev_m
-	var next_ver: int = int(pred.get("next_version", 1))
+	var est_launch_date: String = OperationsSim.format_eta_launch_date(state, est_m_num)
 	var focus_budget: int = int(pred.get("focus_budget", 10))
 	var eff_bench: Array = OperationsSim.effective_focus_benchmarks(sel_cat, next_ver, focus_budget)
 	var eff_focus: Array = OperationsSim.normalize_focus_alloc(focus_alloc, focus_budget)
@@ -648,6 +652,7 @@ static func _build_workbench_ctx(
 	ctx["eff_lead_id"] = eff_lead_id
 	ctx["lead_tech_v"] = lead_tech_v
 	ctx["est_m_txt"] = "约 %d 个月" % est_m_num
+	ctx["est_launch_date"] = est_launch_date
 	ctx["focus_budget"] = focus_budget
 	ctx["next_ver"] = next_ver
 	ctx["version_label"] = "代际迭代 V%d" % next_ver if has_pred else "首次自研 V%d" % next_ver

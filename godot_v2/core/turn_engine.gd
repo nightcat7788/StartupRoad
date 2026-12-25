@@ -255,6 +255,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 		return {"ok": false, "msg": "现金不足，暂无法还款。"}
 	state.cash -= pay
 	state.debt -= pay
+	EstateSim.sync_mortgages_to_total_debt(state)
 	state.record_ledger("financing_out", pay)
 	var rep_note: String = ""
 	if state.debt == 0:

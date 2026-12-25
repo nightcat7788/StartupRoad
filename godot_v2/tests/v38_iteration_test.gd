@@ -971,6 +971,127 @@ func _test_audit_regressions() -> void:
 	var sec_res: Dictionary = StockSim.execute_secondary_offering(st_sec, _data)
 	_assert(bool(sec_res.get("ok", false)) and not sec_res.has("ipo_venue"), "Audit #10: execute_secondary_offering does NOT set ipo_venue")
 
+	# 11. Commercial tower tenant slots scaling, era rental yield balance & strict anti-arbitrage ceiling
+	var lm_8f: Dictionary = _data.landmarks_by_id.get(1, {})
+	var lm_20f: Dictionary = _data.landmarks_by_id.get(4, {})
+	var lm_26f: Dictionary = _data.landmarks_by_id.get(12, {})
+	var lm_30f: Dictionary = _data.landmarks_by_id.get(35, {})
+	_assert(EstateSim.max_tenant_slots(lm_8f, 1) == 3 and EstateSim.max_tenant_slots(lm_8f, 3) == 4 and EstateSim.max_tenant_slots(lm_8f, 5) == 5,
+		"Tenant slots 8F scales 3 -> 4 (Lv.3) -> 5 (Lv.5)")
+	_assert(EstateSim.max_tenant_slots(lm_20f, 1) == 6 and EstateSim.max_tenant_slots(lm_20f, 3) == 7 and EstateSim.max_tenant_slots(lm_20f, 5) == 8,
+		"Tenant slots 20F scales 6 -> 7 (Lv.3) -> 8 (Lv.5)")
+	_assert(EstateSim.max_tenant_slots(lm_26f, 1) == 8 and EstateSim.max_tenant_slots(lm_26f, 5) == 10,
+		"Tenant slots 26F scales 8 -> 10 (Lv.5)")
+	_assert(EstateSim.max_tenant_slots(lm_30f, 1) == 10 and EstateSim.max_tenant_slots(lm_30f, 5) == 12,
+		"Tenant slots 30F scales 10 -> 12 (Lv.5)")
+	# Anti-arbitrage invariant across all ZGC landmarks x eras x Lv.1..Lv.5: net cash yield < 6.12%/yr min loan floor
+	var max_net_yield: float = 0.0
+	for lm_v in _data.landmarks:
+		var lm_d: Dictionary = lm_v as Dictionary
+		for yr_chk in [1984, 1995, 2005, 2015, 2024]:
+			var val_chk: int = EstateSim.site_market_value(lm_d, "owned", yr_chk, 6)
+			for lv_chk in [1, 2, 5]:
+				var est_chk: Dictionary = EstateSim.estimated_full_rental_income(lm_d, yr_chk, lv_chk, 6)
+				var gross_yr: float = float(int(est_chk["full_total"]) * 12) / float(maxi(1, val_chk))
+				var net_yr: float = gross_yr - 0.004 # minimum first-2-site holding cost 0.4%/yr
+				if net_yr > max_net_yield:
+					max_net_yield = net_yr
+	_assert(max_net_yield < 0.0612 and max_net_yield >= 0.050,
+		"Commercial tower full-occupancy net cash yield stays rewarding yet strictly below min bank loan 6.12%% (peak=%.2f%%)" % (max_net_yield * 100.0))
+	# Era convergence: 1984 yield > 2024 yield & batch fill_available_npc_tenants + Lv.3 upgrade unlock
+	var y_1984: float = float(EstateSim.estimated_full_rental_income(lm_20f, 1984, 2, 6)["annual_yield_pct"])
+	var y_2024: float = float(EstateSim.estimated_full_rental_income(lm_20f, 2024, 2, 6)["annual_yield_pct"])
+	_assert(y_1984 > y_2024 and y_1984 >= 5.2 and y_2024 >= 4.1,
+		"Commercial rent yield converges across eras (1984=%.1f%% > 2024=%.1f%%)" % [y_1984, y_2024])
+	var st_tn: GameState = _new_game_at("heir", "招商测试", 4109, 1996, 6)
+	st_tn.cash = 100000000
+	var buy_4: Dictionary = EstateSim.buy_landmark(st_tn, _data, 4, "hq")
+	var fill_r: Dictionary = EstateSim.fill_available_npc_tenants(st_tn, _data, 4)
+	var site_4: Dictionary = EstateSim.get_site_by_landmark(st_tn, 4)
+	_assert(bool(buy_4.get("ok", false)) and bool(fill_r.get("ok", false)) and (site_4.get("tenants", []) as Array).size() == 6,
+		"Batch fill_available_npc_tenants fills all 6 Lv.2 slots on 20F tower")
+	var rent_lv2: int = EstateSim.npc_tenant_monthly_rent(lm_20f, 1996, 0, 2, 6)
+	var up_4: Dictionary = EstateSim.upgrade_site(st_tn, 4, _data)
+	var fill_r2: Dictionary = EstateSim.fill_available_npc_tenants(st_tn, _data, 4)
+	_assert(bool(up_4.get("ok", false)) and bool(fill_r2.get("ok", false)) and (site_4.get("tenants", []) as Array).size() == 7,
+		"Upgrading 20F tower Lv.2->Lv.3 unlocks 7th tenant slot and allows immediate leasing")
+	_assert(EstateSim.total_owned_rental_income(st_tn, _data) > EstateSim.owned_site_monthly_rental_income(lm_20f, "owned", 1996, 6) * 2,
+		"Full-occupancy 20F tower generates >2x passive base rent (unit_lv2=%d)" % rent_lv2)
+
+	# 12. Property mortgage loan, redemption, sale payoff, repay_debt sync & anti-arbitrage rate floor
+	var st_mg: GameState = _new_game_at("heir", "抵押融资测试", 4110, 1992, 5)
+	st_mg.cash = 60000000
+	EstateSim.buy_landmark(st_mg, _data, 4, "hq")
+	EstateSim.buy_landmark(st_mg, _data, 7, "store")
+	var mq0: Dictionary = EstateSim.mortgage_quote(st_mg, _data, 4)
+	var bank_r0: float = StockSim.effective_bank_loan_monthly_rate(st_mg)
+	_assert(bool(mq0.get("can_mortgage", false)) and int(mq0.get("max_loan", 0)) > 0 and float(mq0.get("monthly_rate", 1.0)) < bank_r0 and float(mq0.get("monthly_rate", 0.0)) >= 0.0055,
+		"Mortgage quote offers discounted rate below bank loan yet >= 0.55%%/mo anti-arbitrage floor")
+	var cash_b_mg: int = st_mg.cash
+	var mr0: Dictionary = EstateSim.mortgage_owned_site(st_mg, _data, 4)
+	var loaned_4: int = int(mr0.get("amount", 0))
+	var s4_mg: Dictionary = EstateSim.get_site_by_landmark(st_mg, 4)
+	_assert(bool(mr0.get("ok", false)) and st_mg.cash == cash_b_mg + loaned_4 and st_mg.debt == loaned_4 and int(s4_mg.get("mortgage_debt", 0)) == loaned_4,
+		"Mortgage loan credits cash, adds to state.debt & records site mortgage_debt")
+	var mr_dup: Dictionary = EstateSim.mortgage_owned_site(st_mg, _data, 4)
+	_assert(not bool(mr_dup.get("ok", true)), "Cannot double-mortgage an already mortgaged building")
+	# Redeeming mortgage clears lien and restores debt=0
+	var red_r: Dictionary = EstateSim.redeem_site_mortgage(st_mg, 4)
+	_assert(bool(red_r.get("ok", false)) and st_mg.debt == 0 and int(s4_mg.get("mortgage_debt", 0)) == 0,
+		"Redeeming mortgage clears site lien and reduces state.debt to 0")
+	# Selling mortgaged building auto-clears mortgage from sale proceeds
+	var mr7: Dictionary = EstateSim.mortgage_owned_site(st_mg, _data, 7)
+	var loaned_7: int = int(mr7.get("amount", 0))
+	var cash_b_sell: int = st_mg.cash
+	var sell7: Dictionary = EstateSim.sell_owned_site(st_mg, _data, 7)
+	_assert(bool(sell7.get("ok", false)) and int(sell7.get("mortgage_cleared", 0)) == loaned_7 and st_mg.debt == 0 and st_mg.cash == cash_b_sell + int(sell7.get("payout", 0)),
+		"Selling mortgaged building automatically deducts mortgage principal from proceeds and zeroes debt")
+	# General TurnEngine.repay_debt syncs site mortgage_debt down when total debt is paid off
+	EstateSim.mortgage_owned_site(st_mg, _data, 4)
+	TurnEngine.repay_debt(st_mg, st_mg.debt)
+	_assert(st_mg.debt == 0 and int(s4_mg.get("mortgage_debt", 0)) == 0,
+		"Paying off debt via TurnEngine.repay_debt automatically releases site mortgage lien")
+	# no_loan challenge & extreme easy+comeback+CFO rate floor >= 0.55%/mo
+	var st_nl: GameState = _new_game_at("comeback", "零借贷抵押", 4111, 1992, 5)
+	st_nl.npc_difficulty = "easy"
+	_assert(EstateSim.mortgage_monthly_rate(st_nl) >= 0.0055, "Mortgage rate floor >= 0.55%%/mo even for easy+comeback")
+	st_nl.challenge_mode = "no_loan"
+	st_nl.cash = 40000000
+	EstateSim.buy_landmark(st_nl, _data, 4, "hq")
+	_assert(not bool(EstateSim.mortgage_owned_site(st_nl, _data, 4).get("ok", true)), "no_loan challenge blocks property mortgage")
+
+	# 13. Iterative V2/V3 R&D base duration discount, preview init progress & exact launch ETA alignment
+	var cat_0: Dictionary = _data.categories_by_id.get(0, {})
+	var cat_15: Dictionary = _data.categories_by_id.get(15, {})
+	var m_v1_0: int = OperationsSim.effective_base_dev_months(cat_0, 1, false)
+	var m_v2_0: int = OperationsSim.effective_base_dev_months(cat_0, 2, true)
+	var m_v1_15: int = OperationsSim.effective_base_dev_months(cat_15, 1, false)
+	var m_v2_15: int = OperationsSim.effective_base_dev_months(cat_15, 2, true)
+	var m_v3_15: int = OperationsSim.effective_base_dev_months(cat_15, 3, true)
+	_assert(m_v1_0 >= 6 and m_v2_0 < m_v1_0 and m_v2_0 >= 4, "Iterative V2 shortens software base dev months (%d -> %d)" % [m_v1_0, m_v2_0])
+	_assert(m_v3_15 < m_v2_15 and m_v2_15 < m_v1_15 and m_v3_15 >= 4, "Heavy category shortens progressively V1=%d -> V2=%d -> V3=%d" % [m_v1_15, m_v2_15, m_v3_15])
+	var st_it: GameState = _new_game_at("researcher", "迭代工期测试", 4112, 1990, 3)
+	st_it.cash = 5000000
+	var it_cands: Array = TalentSim.available_candidates(st_it, _data)
+	if not it_cands.is_empty():
+		TalentSim.hire_talent(st_it, _data, int((it_cands[0] as Dictionary)["id"]), "lab")
+	st_it.category_max_version["0"] = 2
+	st_it.sv_blueprints.append({"category_id": 0, "ready": true, "init_progress_bonus": 15, "quality_cap_bonus": 3})
+	var pred_it: Dictionary = OperationsSim.predecessor_preview(st_it, 0)
+	var prev_prog: float = OperationsSim.preview_project_init_progress(st_it, 0, pred_it)
+	_assert(is_equal_approx(prev_prog, 35.0), "Preview init progress includes V3 (+20%%) + ready SV blueprint (+15%%) = 35%% (got %.1f%%)" % prev_prog)
+	var preview_proj: Dictionary = {
+		"category_id": 0, "kind": String(cat_0.get("kind", "software")), "version": int(pred_it["next_version"]),
+		"progress": prev_prog, "total_months": OperationsSim.effective_base_dev_months(cat_0, int(pred_it["next_version"]), true),
+		"budget_tier": 1, "rd_route": 1, "work_pace": 1, "is_priority": true, "cliff_pivot": false,
+	}
+	var eta_before_start: Dictionary = OperationsSim.estimate_project_monthly_step(st_it, _data, preview_proj, 1)
+	var sp_v3: Dictionary = OperationsSim.start_project(st_it, _data, 0, "迭代V3", [5, 5, 4])
+	_assert(bool(sp_v3.get("ok", false)) and int(sp_v3.get("est_months", -1)) == int(eta_before_start.get("months_left", -2)),
+		"start_project est_months (%s) matches pre-launch ETA preview (%s)" % [str(sp_v3.get("est_months", -1)), str(eta_before_start.get("months_left", -2))])
+	_assert(String(sp_v3.get("msg", "")).find(String(sp_v3.get("est_launch_date", "NONE"))) >= 0 and int((sp_v3["project"] as Dictionary).get("total_months", 99)) == OperationsSim.effective_base_dev_months(cat_0, 3, true),
+		"start_project toast displays exact calculated launch date and stores discounted V3 total_months")
+
 
 func _check_ui_panel(panels: GamePanels, key: String, tab: int, touch_mode: bool, label: String) -> void:
 	var shell: Control = panels._modal_card

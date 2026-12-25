@@ -727,8 +727,28 @@ static func set_project_work_pace(state: GameState, proj_id: int, pace: int) -> 
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
-static func effective_base_dev_months(cat: Dictionary) -> int:
-	return maxi(6, int(round(float(cat.get("dev_months", 4)) * RD_BASE_MONTH_SCALE)))
+static func effective_base_dev_months(cat: Dictionary, next_ver: int = 1, has_predecessor: bool = false) -> int:
+	var base_m: int = maxi(6, int(round(float(cat.get("dev_months", 4)) * RD_BASE_MONTH_SCALE)))
+	if has_predecessor and next_ver >= 2:
+		# 迭代升级复用前代架构/图纸：V2 基础工期 75 折、V3+ 约 68 折（底线 4 月防速刷）
+		var iter_mult: float = 0.68 if next_ver >= 3 else 0.75
+		return maxi(4, int(round(float(base_m) * iter_mult)))
+	return base_m
+
+
+static func preview_project_init_progress(state: GameState, category_id: int, pred: Dictionary = {}, reuse: Dictionary = {}) -> float:
+	var eff_pred: Dictionary = pred if not pred.is_empty() else predecessor_preview(state, category_id)
+	var ag_exp: Dictionary = MarketSim.agency_category_expertise(state, category_id)
+	var sv_bp: Dictionary = SiliconValleySim.ready_blueprint_for_category(state, category_id)
+	var sv_add: float = float(int(sv_bp.get("init_progress_bonus", 15))) if not sv_bp.is_empty() else 0.0
+	var next_ver: int = int(eff_pred.get("next_version", 1))
+	var eff_reuse: Dictionary = reuse if not reuse.is_empty() else (cross_category_reuse_preview(state, category_id) if next_ver == 1 else {})
+	return minf(45.0, float(eff_pred.get("init_progress", 0.0)) + float(ag_exp.get("init_progress", 0.0)) + sv_add + float(int(eff_reuse.get("init_prog", 0))))
+
+
+static func format_eta_launch_date(state: GameState, months_left: int) -> String:
+	var target_turn: int = (state.turn_index if state != null else 0) + maxi(1, months_left)
+	return "%d年%02d月" % [1984 + target_turn / 12, target_turn % 12 + 1]
 
 
 static func _calc_project_monthly_gain(
@@ -1507,10 +1527,11 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 	if has_cliff and not has_pred:
 		badge = "技术断崖跨品类继承：继承口碑 %d 分 · 研发 +20%% · 4月换机潮 +%d%%" % [prev_best_q, int(round(wave_boost * 100.0))]
 	elif has_pred:
+		var cut_txt: String = "工期7折" if next_ver >= 3 else "工期75折"
 		if q_floor > 0:
-			badge = "V%d 代际继承：起步 +%d%% · 保底 %d 分 · 4月换机潮 +%d%%" % [next_ver, int(init_prog), q_floor, int(round(wave_boost * 100.0))]
+			badge = "V%d 代际继承：%s · 起步 +%d%% · 保底 %d 分 · 4月换机潮 +%d%%" % [next_ver, cut_txt, int(init_prog), q_floor, int(round(wave_boost * 100.0))]
 		else:
-			badge = "V%d 代际迭代：起步 +%d%% · 4月换机潮 +%d%%" % [next_ver, int(init_prog), int(round(wave_boost * 100.0))]
+			badge = "V%d 代际迭代：%s · 起步 +%d%% · 4月换机潮 +%d%%" % [next_ver, cut_txt, int(init_prog), int(round(wave_boost * 100.0))]
 		if has_cliff:
 			badge += " · 断崖研发 +20%"
 	return {
@@ -1677,7 +1698,7 @@ static func start_project(
 		"version": next_ver,
 		"focus": [f0, f1, f2],
 		"progress": init_prog_total,
-		"total_months": effective_base_dev_months(cat),
+		"total_months": effective_base_dev_months(cat, next_ver, bool(pred.get("has_predecessor", false))),
 		"budget": dev_cost,
 		"pilot_limit": floori(float(dev_cost) * 0.60),
 		"budget_tier": tier_clamped,
@@ -1715,6 +1736,11 @@ static func start_project(
 	state.next_project_id += 1
 	state.active_projects.append(proj)
 	ProgressionSim.unlock_feature(state, "research")
+	var eta_live: Dictionary = estimate_project_monthly_step(state, data, proj)
+	var est_m_live: int = int(eta_live.get("months_left", int(proj["total_months"])))
+	if est_m_live >= 99:
+		est_m_live = int(proj["total_months"])
+	var launch_date_s: String = format_eta_launch_date(state, est_m_live)
 	var fac_hint: String = ""
 	if kind == "hardware" and ProgressionSim.unlock_feature(state, "factory"):
 		fac_hint = " 硬件赛道同步解锁顶部【工厂】！"
@@ -1722,7 +1748,7 @@ static func start_project(
 	var tier_lbl: String = String((BUDGET_TIERS[tier_clamped] as Dictionary)["name"])
 	var inherit_hint: String = " 继承前代底蕴起步 +%d%%！" % int(proj["progress"]) if float(proj["progress"]) > 0.0 else ""
 	state.record_decision("start_rd", proj_name, "自研立项", {"proj_id": int(proj["id"]), "cost": dev_cost, "prog_after": float(proj["progress"])})
-	return {"ok": true, "msg": "已立项自研【%s】%s（%s ¥%d），预计 %d 个月完成。%s%s" % [proj_name, lead_hint, tier_lbl, dev_cost, int(proj["total_months"]), inherit_hint, fac_hint], "project": proj}
+	return {"ok": true, "msg": "已立项自研【%s】%s（%s ¥%d），预计约 %d 个月（%s）上市。%s%s" % [proj_name, lead_hint, tier_lbl, dev_cost, est_m_live, launch_date_s, inherit_hint, fac_hint], "project": proj, "est_months": est_m_live, "est_launch_date": launch_date_s}
 
 
 static func set_priority_project(state: GameState, proj_id: int) -> Dictionary:

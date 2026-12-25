@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v3.8.0_source",
   "file_count": 544,
-  "uncompressed_bytes": 134757852,
+  "uncompressed_bytes": 134792117,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1900,8 +1900,8 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 102888,
-      "sha256": "86d2102fb11874072ec7f65502cfe19a3e9e40c6820f4da45d122db605fa3d0b"
+      "size": 117649,
+      "sha256": "61f99542be035df37778a83b80938f960c4f383f8067dfb17d3cc87a9f360a50"
     },
     {
       "path": "godot_v2/core/exec_brief_sim.gd",
@@ -1975,8 +1975,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 169612,
-      "sha256": "e51ed3e0eba4304581ef20971883bd5a21e5333e1a430c33fb1e9d3b4a0dd99c"
+      "size": 171587,
+      "sha256": "db26d4aa2765f3319d38fe0c24a8c5b0becd73decbb4c27a6521f5a661fc3d93"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1991,7 +1991,7 @@
     {
       "path": "godot_v2/core/progression_sim.gd",
       "size": 62597,
-      "sha256": "8715603ba8bb1d0b5fc8f2b578a744762d803d31db66f5c68681ba3b17c50f5a"
+      "sha256": "8ebf30510ab6bc8a5ff518425a154b3b0b5d8b2694ad67873fd7c8a48e0f31fd"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
@@ -2005,8 +2005,8 @@
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 53890,
-      "sha256": "7e6af13f1bfccf8f6816de22bb3b8e8aa1d5ccc13b9d3e7b14a51a9c4d03b318"
+      "size": 53909,
+      "sha256": "8abaa5aaca34ac277f0a960e6b148dd6c939845e33279414c31cee27703386d3"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
@@ -2040,8 +2040,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 67866,
-      "sha256": "31326f2e0887c380323afe788503c5dd06546231abe50386ba753b608bb60845"
+      "size": 67913,
+      "sha256": "cad138e8ff19d7c69341de8c8f5d10a2f657272238eba96a54161730c063425c"
     },
     {
       "path": "godot_v2/core/v38_strategy_sim.gd",
@@ -2390,8 +2390,8 @@
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 191821,
-      "sha256": "394321614d1d79e68b08207642471c6d2860166191f91b7cd7e20e8cb6a93a95"
+      "size": 192099,
+      "sha256": "587da801adec0cf14cf2c3d683fbbd60e3095a797f8ecc382c14c612528ff177"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",
@@ -2405,8 +2405,8 @@
     },
     {
       "path": "godot_v2/tests/v38_iteration_test.gd",
-      "size": 73075,
-      "sha256": "4984f437a36654098d619e1687c1d72045c594e69732ee079331ea0b571a2714"
+      "size": 82569,
+      "sha256": "e17f4c748f7e93af0bd875b8e6ecb8f2f255a122a564f1462bcc1794c61538c8"
     },
     {
       "path": "godot_v2/ui/art_sheets.gd",
@@ -2440,8 +2440,8 @@
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
-      "size": 47440,
-      "sha256": "a5f6d307ae068b29cba7d90c9e792d3c41c56561382faefcdc4fdaa411892c2e"
+      "size": 49514,
+      "sha256": "23ed8366c44ad99fd664912b48ef593c275ce46fd0a64c9d832679ef02b13560"
     },
     {
       "path": "godot_v2/ui/panels/event_dialog_panel.gd",
@@ -2485,8 +2485,8 @@
     },
     {
       "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
-      "size": 52427,
-      "sha256": "4a9b79b9b7073c6fc56fe48afce7a5e0a27de39e942ac73ddf0dd4f79754c7b8"
+      "size": 57017,
+      "sha256": "89f5905ade5ec55ab7374229bbe12358ff69e294fab7c1de600bf3892a4468da"
     },
     {
       "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
@@ -2540,8 +2540,8 @@
     },
     {
       "path": "godot_v2/ui/panels/report_curtain_view.gd",
-      "size": 29382,
-      "sha256": "f0f1a76ddb901dc5f299f9d5420dad01f024e0dde88215cb2c633969db596480"
+      "size": 29868,
+      "sha256": "a4238e0ebc3cf2807d28e9fd3ebc47e2e64716d8a55754b7c312e61004174eef"
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
@@ -2565,13 +2565,13 @@
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 48463,
-      "sha256": "a173bd414b2194c2fe82cd0e41350a4ddd88f3e085a66d6c091393a72e257f49"
+      "size": 48809,
+      "sha256": "8c8a5875fe700aff7cd9fdfd9780f2a747f1e831838c82d252f3eea0da926c9b"
     },
     {
       "path": "godot_v2/ui/panels/research_wizard_view.gd",
-      "size": 49346,
-      "sha256": "b070436061d32ae727a0020950f875123d0ce877b604c1815e67caffcc1b262b"
+      "size": 49541,
+      "sha256": "c63fb87bfaedf08f7e3b2f9323f7358d01441148e2edc504ff889c57f47b99d8"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_industry_view.gd",

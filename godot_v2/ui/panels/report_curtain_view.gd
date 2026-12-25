@@ -245,8 +245,11 @@ static func render_replacement(body: VBoxContainer, state: GameState, data: Data
 	var cat: Dictionary = data.categories_by_id.get(int(expiring.get("category_id", -1)), {})
 	if unlocked and not cat.is_empty() and OperationsSim.category_lifecycle(state, cat).phase != "sunset":
 		var cost := OperationsSim.estimate_project_cost(state, data, int(cat.id))
-		var estimate := OperationsSim.estimate_project_monthly_step(state, data, {"kind": cat.kind, "category_id": cat.id, "total_months": OperationsSim.effective_base_dev_months(cat)}, 1)
-		var eta := "约 %d 个月" % int(estimate.months_left) if estimate.months_left < 99 else "需研发员"
+		var pred_c: Dictionary = OperationsSim.predecessor_preview(state, int(cat.id))
+		var base_c: int = OperationsSim.effective_base_dev_months(cat, int(pred_c.get("next_version", 1)), bool(pred_c.get("has_predecessor", false)))
+		var prog_c: float = OperationsSim.preview_project_init_progress(state, int(cat.id), pred_c)
+		var estimate := OperationsSim.estimate_project_monthly_step(state, data, {"kind": cat.kind, "category_id": cat.id, "version": int(pred_c.get("next_version", 1)), "progress": prog_c, "total_months": base_c, "cliff_pivot": bool(pred_c.get("cliff_pivot", false))}, 1)
+		var eta := "约 %d 个月（%s）" % [int(estimate.months_left), OperationsSim.format_eta_launch_date(state, int(estimate.months_left))] if estimate.months_left < 99 else "需研发员"
 		research.text = "看研发方案 · 同类标准预算 %s · %s · 立项后现金可撑 %.1f 个月" % [ThemeFactory.fmt_money(cost), eta, float(maxi(0, state.cash - cost)) / fixed]
 	research.custom_minimum_size.y = ThemeFactory.eff_btn_height(32)
 	ThemeFactory.style_ghost_button(research, ThemeFactory.COL_PRIMARY, 6)

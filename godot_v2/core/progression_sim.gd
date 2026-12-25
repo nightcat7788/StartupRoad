@@ -819,7 +819,7 @@ static func milestone_score(done_count: int) -> int:
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
 const GRADE_SSS: int = 93
 const GRADE_SS: int = 84
-const GRADE_S: int = 73
+const GRADE_S: int = 75
 const GRADE_A: int = 60
 const GRADE_B: int = 42
 const SSS_PILLARS_NEED: int = 2
