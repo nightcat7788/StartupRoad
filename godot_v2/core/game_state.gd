@@ -273,9 +273,7 @@ var domestic_tender_active: Dictionary = {}
 var sv_relay_launches: int = 0
 var sv_bubble_deals: int = 0
 var sv_bubble_dealt_ids: Dictionary = {}
-var active_tenders: Array = []
 var tender_wins_count: int = 0
-var tender_institute_bonus: int = 0
 var offshore_structure: bool = false
 var offshore_setup_until: int = 0
 var strategic_vc: Dictionary = {}
@@ -559,6 +557,10 @@ static func rep_gain_rate(rep: int) -> float:
 
 static func _scaled_rep_delta(delta: float, rep: int) -> float:
 	return delta * rep_gain_rate(rep) if delta > 0.0 else delta
+
+
+func has_completed_scenario() -> bool:
+	return completed_43_years or hof_43y_recorded or (endless_mode and year > TurnEngine.scenario_end_year(self))
 
 
 func record_owned_landmark(lm_id: int) -> void:
@@ -1014,9 +1016,7 @@ func to_dict() -> Dictionary:
 		"sv_relay_launches": sv_relay_launches,
 		"sv_bubble_deals": sv_bubble_deals,
 		"sv_bubble_dealt_ids": sv_bubble_dealt_ids.duplicate(true),
-		"active_tenders": active_tenders.duplicate(true),
 		"tender_wins_count": tender_wins_count,
-		"tender_institute_bonus": tender_institute_bonus,
 		"offshore_structure": offshore_structure,
 		"offshore_setup_until": offshore_setup_until,
 		"strategic_vc": strategic_vc.duplicate(true),
@@ -1318,7 +1318,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.ever_owned_landmarks = _dup_dict(d, "ever_owned_landmarks")
 	for os_eo in st.owned_sites:
 		var os_d: Dictionary = os_eo as Dictionary
-		if String(os_d.get("mode", "")) == "owned":
+		if String(os_d.get("mode", "")) == "owned" and String(os_d.get("city", "zgc")) != "sv":
 			st.record_owned_landmark(int(os_d.get("landmark_id", -1)))
 	st.hardcore_mode = bool(d.get("hardcore_mode", false))
 	st.endless_mode = bool(d.get("endless_mode", false))
@@ -1457,9 +1457,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.sv_relay_launches = _safe_int(d.get("sv_relay_launches", 0), 0, 0, 10000)
 	st.sv_bubble_deals = _safe_int(d.get("sv_bubble_deals", 0), 0, 0, 1000)
 	st.sv_bubble_dealt_ids = _dup_dict(d, "sv_bubble_dealt_ids")
-	st.active_tenders = _dup_record_array(d, "active_tenders")
 	st.tender_wins_count = _safe_int(d.get("tender_wins_count", 0), 0, 0, 10000)
-	st.tender_institute_bonus = _safe_int(d.get("tender_institute_bonus", 0), 0, 0, 20)
 	st.offshore_structure = bool(d.get("offshore_structure", false))
 	st.offshore_setup_until = _safe_int(d.get("offshore_setup_until", 0), 0, 0, 1000000)
 	st.strategic_vc = _dup_dict(d, "strategic_vc")

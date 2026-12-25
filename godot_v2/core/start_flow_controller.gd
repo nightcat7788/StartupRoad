@@ -10,6 +10,7 @@ var protagonist_id: String = "speculator"
 var talent_override: String = ""
 var starter_landmark_id: int = 1
 var scenario_id: String = "1984"
+var npc_difficulty: String = "standard"
 var hardcore_mode: bool = false
 var endless_mode: bool = false
 var challenge_mode: String = ""
@@ -21,6 +22,7 @@ func reset() -> void:
 	talent_override = ""
 	starter_landmark_id = 1
 	scenario_id = "1984"
+	npc_difficulty = "standard"
 	hardcore_mode = false
 	endless_mode = false
 	challenge_mode = ""
@@ -50,9 +52,10 @@ func select_scenario(scen_id: String) -> String:
 	return scenario_id
 
 
-func toggle_hardcore() -> bool:
-	hardcore_mode = not hardcore_mode
-	return hardcore_mode
+func select_difficulty(did: String) -> String:
+	npc_difficulty = did if did in ["easy", "standard", "challenge", "hardcore"] else "standard"
+	hardcore_mode = false
+	return npc_difficulty
 
 
 func toggle_endless() -> bool:

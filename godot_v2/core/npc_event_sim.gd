@@ -1565,8 +1565,9 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"salary_approve":
 			var ask_s: int = int(ev.get("ask_salary", 0))
 			if not member.is_empty():
-				var cur_ms2: int = int(member.get("monthly_salary", 600))
-				member["monthly_salary"] = maxi(cur_ms2 + 100, ask_s if ask_s > cur_ms2 else int(round(float(cur_ms2) * 1.18)))
+				var cur_ms2: int = TalentSim.current_base_salary(state, member)
+				var tgt_ms2: int = maxi(cur_ms2 + 100, ask_s if ask_s > cur_ms2 else int(round(float(cur_ms2) * 1.18)))
+				TalentSim.apply_member_base_salary(state, member, tgt_ms2)
 				member["mood"] = mini(100, int(member.get("mood", 70)) + 28)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 14)
 				member["needs_raise"] = false
@@ -1583,8 +1584,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": msg_sd}
 		"retain_paid":
 			if not member.is_empty():
-				var old_s: int = int(member.get("monthly_salary", 600))
-				member["monthly_salary"] = maxi(old_s + 100, int(round(float(old_s) * 1.2)))
+				var old_s: int = TalentSim.current_base_salary(state, member)
+				TalentSim.apply_member_base_salary(state, member, maxi(old_s + 100, int(round(float(old_s) * 1.2))))
 				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 22)
 				member["mood"] = mini(100, int(member.get("mood", 70)) + 24)
 				member["needs_raise"] = false
@@ -1961,7 +1962,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"crisis_spinoff_retain":
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 24)
-				member["monthly_salary"] = int(round(float(int(member.get("monthly_salary", 600))) * 1.15))
+				var old_sp: int = TalentSim.current_base_salary(state, member)
+				TalentSim.apply_member_base_salary(state, member, maxi(old_sp + 100, int(round(float(old_sp) * 1.15))))
 			for m_sr in state.staff:
 				m_sr["loyalty"] = mini(100, int(m_sr.get("loyalty", 75)) + 6)
 			state.add_reputation(2)

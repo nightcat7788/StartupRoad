@@ -1421,7 +1421,7 @@ static func focus_grade_label(dims: Array, focus_alloc: Array, ver: int = -1, st
 	return "A级·精准切入" if deficit <= 1 else "B级·差异定位"
 
 
-static func _find_active_cliff_pivot(state: GameState, successor_cat_id: int) -> Dictionary:
+static func _find_active_cliff_pivot(state: GameState, successor_cat_id: int, include_consumed: bool = false) -> Dictionary:
 	if state == null:
 		return {}
 	var cd_v: Variant = state.get("cliff_decisions")
@@ -1439,7 +1439,7 @@ static func _find_active_cliff_pivot(state: GameState, successor_cat_id: int) ->
 			continue
 		if int(entry.get("successor_id", -1)) != successor_cat_id:
 			continue
-		if bool(entry.get("resolved", false)) or bool(entry.get("inherit_consumed", false)):
+		if bool(entry.get("resolved", false)) or (not include_consumed and bool(entry.get("inherit_consumed", false))):
 			continue
 		var obq: int = int(entry.get("old_best_q", 0))
 		if best_entry.is_empty() or obq > best_q:
@@ -1939,12 +1939,11 @@ static func project_launch_forecast(
 	var est_low: int = clampi(maxi(q_floor, mid_score - 3), 35, 97)
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
-	var base_p: int = int(cat.get("base_unit_price", 800))
 	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver, cat, state, fc_budget)
 	var perf_m: float = float(tb_fc.get("perf_price_mult", 1.0))
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
-	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
-	var est_price: int = maxi(280, int(round(float(base_p) * cpi_price_m_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
+	var anchor_p_fc: float = EstateSim.category_anchor_price(cat, state.year)
+	var est_price: int = maxi(280, int(round(anchor_p_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
 	var hw_m_fc: float = float(strat_fc.get("hw_cost_mult", 1.0)) if kind == "hardware" else 1.0
 	var est_cost: int = _launch_unit_cost(state.year, cat, est_price, rt_d, hw_m_fc)
 	var est_margin: int = maxi(0, est_price - est_cost)
@@ -2028,7 +2027,7 @@ static func cancel_project(state: GameState, proj_id: int) -> Dictionary:
 		var rem_ratio: float = maxf(0.0, (100.0 - prog) / 100.0)
 		var refund: int = int(round(float(int(proj.get("budget", 0))) * rem_ratio * 0.40 / 100.0)) * 100
 		if bool(proj.get("cliff_pivot", false)):
-			var cliff_rst: Dictionary = _find_active_cliff_pivot(state, int(proj.get("category_id", -1)))
+			var cliff_rst: Dictionary = _find_active_cliff_pivot(state, int(proj.get("category_id", -1)), true)
 			if not cliff_rst.is_empty():
 				cliff_rst["inherit_consumed"] = false
 		state.active_projects.remove_at(i)
@@ -2548,8 +2547,9 @@ static func restock_unit_cost(state: GameState, prod: Dictionary, fab_override: 
 		var src_disc: float = GlobalTradeSim.active_sourcing_discount(state, true)
 		var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0)) + (fab_override if fab_override >= 0.0 else IndustrySim.wonder_hw_discount(state))
 		var mod_hw_disc: float = 0.05 if bool(state.story_flags.get("v38_module_discount", false)) else 0.0
-		# 合并工厂良率、海外淘货、传奇与科技树全部降本，仍严守自有工厂 >= 0.50 底线
-		mult = maxf(0.50, (mult - leg_hw_disc - plat_hw_disc - yield_disc - src_disc - cto_hw_disc - mod_hw_disc) * hw_doc_ratio)
+		var sc_p_own: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(prod.get("category_id", -1)))
+		# 合并工厂良率、海外淘货、传奇与科技树全部降本，严守自有工厂 >= 0.50 底线后叠加 2018-2023 供应链压力
+		mult = maxf(0.50, (mult - leg_hw_disc - plat_hw_disc - yield_disc - src_disc - cto_hw_disc - mod_hw_disc) * hw_doc_ratio) * float(sc_p_own.get("cost_mult", 1.0))
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
@@ -2595,10 +2595,14 @@ static func frontline_staffing(state: GameState) -> Dictionary:
 		return {"headcount": 0, "wage_per_head": w0, "monthly_cost": 0, "eff": eff0, "rev_avg": roundi(avg_tot)}
 	var mgmt_lv: int = EstateSim.facility_level(state, "mgmt")
 	var has_coo: bool = int(state.executives.get("coo", -1)) >= 0
+	var eff_d_fl: DataLoader = EstateSim.resolve_data(null)
 	var has_tall_hq: bool = false
 	for s_e in state.owned_sites:
 		var sd_e: Dictionary = s_e as Dictionary
-		if String(sd_e.get("role", "")) == "hq" and int(sd_e.get("floors", 0)) >= 12:
+		if String(sd_e.get("role", "")) != "hq" or EstateSim.is_site_inactive(String(sd_e.get("mode", ""))):
+			continue
+		var lm_fl: Dictionary = eff_d_fl.landmarks_by_id.get(int(sd_e.get("landmark_id", -1)), {}) as Dictionary if eff_d_fl != null else {}
+		if int(sd_e.get("floors", lm_fl.get("floors", 0))) >= 12:
 			has_tall_hq = true
 			break
 	var eff: float = minf(1.40, 1.0 + 0.06 * float(mgmt_lv) + (0.10 if has_coo else 0.0) + (0.05 if has_tall_hq else 0.0) + (0.06 if state.strategic_mandate == "cash_discipline" else 0.0))
@@ -2654,9 +2658,11 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 					return {"ok": false, "msg": "本月无厂外协加工配额（%d台/月）已用尽，请下月再补或租建自有工厂！" % out_mcap}
 				eff_qty = mini(eff_qty, mini(out_bcap, out_rem))
 			elif is_hw and fcap > 0:
-				var fac_rem: int = FactorySim.available_capacity(state)
+				var sc_cap_own: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(p.get("category_id", -1)))
+				var fac_rem: int = int(round(float(FactorySim.available_capacity(state)) * float(sc_cap_own.get("cap_mult", 1.0))))
 				if fac_rem < eff_qty:
-					return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台），请调小批量或扩建工厂。" % [eff_qty, fac_rem]}
+					var sc_note_own: String = "（2018-2023 供应链限产 %.0f%%）" % [float(sc_cap_own.get("cap_mult", 1.0)) * 100.0] if bool(sc_cap_own.get("active", false)) else ""
+					return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台）%s，请调小批量或扩建工厂。" % [eff_qty, fac_rem, sc_note_own]}
 			# 统一走 restock_unit_cost 计算软硬件单件生产成本（工厂与研发室传奇硬件名将折扣完全对齐）
 			var cost_info: Dictionary = restock_unit_cost(state, p)
 			var mult: float = float(cost_info["mult"])

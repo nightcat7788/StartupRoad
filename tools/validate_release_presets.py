@@ -142,7 +142,7 @@ def main() -> int:
                     errors.append(
                         f"preset.{idx} ({pname}) non-Gradle Android preset must leave min_sdk/target_sdk empty for Godot 4.3 template export"
                     )
-            if use_gradle and exp_fmt == "1" and pkg_signed:
+            if use_gradle and exp_fmt == "1" and not pkg_signed:
                 aab_preset_found = True
                 if not exp_path.endswith(".aab"):
                     errors.append(f"preset.{idx} ({pname}) AAB export_path='{exp_path}' must end with .aab")
@@ -152,7 +152,7 @@ def main() -> int:
     if not aab_preset_found:
         errors.append(
             "Missing Google Play AAB preset (Android with gradle_build/use_gradle_build=true, "
-            "gradle_build/export_format=1, package/signed=true)"
+            "gradle_build/export_format=1, package/signed=false for external jarsigner signing)"
         )
 
     # 2. GDScript version fallback consistency

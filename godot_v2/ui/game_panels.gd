@@ -15,7 +15,7 @@ signal settings_changed()
 signal replay_intro_requested()
 signal quit_app_requested()
 signal product_launched_in_ui(product_dict: Dictionary, early_ship: bool)
-signal ipo_completed_in_ui(raised_cash: int)
+signal ipo_completed_in_ui(raised_cash: int, venue: String)
 
 var data: DataLoader = null
 var _layout_columns := 0
@@ -119,7 +119,7 @@ func _build_guide_goal_strip() -> Control:
 			var pmap: Dictionary = {"market": "前往卖场 →", "research": "前往研发 →", "talent": "前往人才 →"}
 			btn_lbl = String(pmap.get(_guide_goal_panel, "前往下一步 →"))
 	return UiWidgets.make_guide_goal_strip({
-		"is_handoff": is_ho, "is_narrow": _current_panel == "landmark",
+		"is_handoff": is_ho, "is_narrow": _is_drawer_panel(_current_panel),
 		"label": ("起步完成！关闭窗口点「推进1月」结算首月" if (is_ho and _guide_goal_label.is_empty()) else (("下一步：" + _guide_goal_label) if is_ho else _guide_goal_label)),
 		"why": _guide_goal_why, "hint": _guide_goal_hint,
 		"step_idx": _guide_step_idx, "step_total": _guide_step_total, "action_label": btn_lbl,
@@ -138,7 +138,7 @@ func _guide_pulse(b: Button, key: String) -> void:
 
 func _sync_guide_goal_strip() -> void:
 	if not visible: return
-	var host: VBoxContainer = _drawer_body if _current_panel == "landmark" else _modal_body
+	var host: VBoxContainer = _drawer_body if _is_drawer_panel(_current_panel) else _modal_body
 	if host == null: return
 	for ch in host.get_children():
 		if ch.has_meta("guide_goal_strip"):
@@ -326,6 +326,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _is_drawer_panel(pid: String) -> bool: return pid == "landmark" or V37PanelRegistry.is_v37_drawer(pid)
+func is_drawer_open() -> bool: return visible and _is_drawer_panel(_current_panel)
 func _fit_master_detail_layout() -> void:
 	if _modal_body == null or _is_drawer_panel(_current_panel): return
 	var has_action := _modal_action_margin != null and _modal_action_margin.visible
@@ -411,7 +412,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	ReportPanel.reset_view_state()
 	RivalryPanel.reset_view_state()
 	ResearchSetupView.reset_view_state()
-	EstatePanel.reset_view_state(); V2Panels.reset_inbox_view_state(); V37PanelRegistry.reset_view_state()
+	EstatePanel.reset_view_state(); V2Panels.reset_inbox_view_state(); V37PanelRegistry.reset_view_state(); V38StrategyWidgets.reset_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0
@@ -619,8 +620,8 @@ func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 			product_launched_in_ui.emit(res["product"] as Dictionary, is_early_ui)
 			return
 		var ipo_r_ui: int = int(res.get("raised", res.get("net_raise", 0)))
-		if ipo_r_ui > 0 and (_current_panel == "stocks" or _current_panel == "global_trade"):
-			ipo_completed_in_ui.emit(ipo_r_ui)
+		if ipo_r_ui > 0 and res.has("ipo_venue") and (_current_panel == "stocks" or _current_panel == "global_trade"):
+			ipo_completed_in_ui.emit(ipo_r_ui, String(res.get("ipo_venue", "zgc")))
 			return
 	refresh()
 func _reset_modal_action() -> void:

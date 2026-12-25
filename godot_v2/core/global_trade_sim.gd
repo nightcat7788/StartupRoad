@@ -256,6 +256,10 @@ static func node_effective_tariff(state: GameState, node_id: String, lane: Strin
 	if state != null and node_id == "na" and String(state.strategic_vc.get("id", "")) == "vc_pacific" and String(state.strategic_vc.get("status", "")) in ["active", "extended"]:
 		# 太平洋产业资本年度关税游说对冲：北美关税减免 30%
 		t *= 0.70
+	if state != null and node_id == "sea" and bool(state.story_flags.get("late_sea_direct", false)):
+		t *= 0.85
+	if state != null and node_id == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
+		t *= 0.80
 	if lane == "bonded":
 		t *= 0.50
 		if state != null and state.legal_shield_active:
@@ -586,10 +590,14 @@ static func _overseas_rival_pressure_mult(state: GameState, node_id: String) -> 
 	var active_cnt: int = 0
 	for co_v in eff_data.overseas_companies:
 		var co: Dictionary = co_v as Dictionary
-		if String(co.get("region", "")) != node_id:
+		if String(co.get("node", co.get("region", ""))) != node_id:
 			continue
-		var fy: int = int(co.get("founded_year", 1984))
-		var ey: int = int(co.get("exit_year", 9999))
+		var fy: int = int(co.get("found_year", co.get("founded_year", 1984)))
+		var ey: int = int(co.get("exit_year", 0))
+		if ey <= 0:
+			var ex_note: String = String(co.get("exit_note", "")).strip_edges()
+			if ex_note.length() >= 4 and ex_note.substr(0, 4).is_valid_int():
+				ey = int(ex_note.substr(0, 4))
 		if state.year >= fy and (ey <= 0 or state.year <= ey):
 			active_cnt += 1
 	return clampf(1.0 - float(mini(active_cnt, 5)) * 0.015, 0.90, 1.0)
@@ -620,6 +628,8 @@ static func _node_saturation_cap(state: GameState, node_id: String, prod: Dictio
 		mu *= 1.15
 	if bool(prod.get("sv_joint_signed", false)) and (node_id in ["na", "eu"]):
 		mu *= 1.10
+	if node_id == "na" and int(state.story_flags.get("bubble_na_net_until", 0)) > state.turn_index and int(prod.get("age_months", 99)) <= 3 and String(prod.get("kind", "software")) == "software":
+		mu *= 1.18
 	mu *= float(V38StrategySim.mandate_modifiers(state).get("export_sat_mult", 1.0))
 	mu *= _overseas_rival_pressure_mult(state, node_id)
 	return maxf(6.0, mu * tier_m * _domestic_3m_avg_units(prod))
@@ -680,6 +690,13 @@ static func quote_all_lanes(state: GameState, prod_id: int, node_id: String, qty
 				pi_m *= 1.05
 	if kind == "software" and (node_id == "eu" or node_id == "na") and state.rd_tech_platforms.has("sv_global_cloud"):
 		pi_m *= 1.06
+	if node_id == "sea" and bool(state.story_flags.get("late_sea_direct", false)):
+		pi_m *= 1.03
+	elif node_id == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
+		pi_m *= 1.02
+	var w_ov_q: float = IndustrySim.wonder_overseas_bonus(state)
+	if w_ov_q > 0.0:
+		pi_m *= (1.0 + w_ov_q)
 	var loan_r: float = StockSim.effective_bank_loan_monthly_rate(state)
 	var lic: String = effective_export_license(state)
 	var proxy_comm: float = 0.08 if lic == "proxy" else 0.0
@@ -787,10 +804,11 @@ static func quote_all_lanes(state: GameState, prod_id: int, node_id: String, qty
 		var rho: float = clampf(capped_unit_m / dom_unit_gp, -1.0, MAX_UNIT_RHO)
 
 		var freight_total: int = int(round(unit_freight * float(eff_qty)))
+		var unsold_freight: int = int(round(unit_freight * float(maxi(0, eff_qty - est_sold))))
 		var tariff_total: int = int(round(unit_tariff * float(est_sold)))
 		var lock_total: int = int(round(unit_lock * float(eff_qty)))
 		var est_gross: int = int(round(capped_unit_m * float(est_sold)))
-		var est_net: int = est_gross - fixed_fee
+		var est_net: int = est_gross - fixed_fee - unsold_freight
 
 		var entry: Dictionary = {
 			"lane": lid,
@@ -861,6 +879,21 @@ static func dispatch_shipment(state: GameState, prod_id: int, node_id: String, l
 			break
 	var eff_qty: int = int(chosen["qty"])
 	var kind: String = String(q["kind"])
+	var eta: int = int(chosen["eta_months"])
+	if lane == "digital":
+		var dig_key: String = "%d:%s" % [prod_id, node_id]
+		var dig_t: int = int(state.story_flags.get("trade_turn_digital_t", -1))
+		var dig_map: Dictionary = (state.story_flags.get("trade_turn_digital_keys", {}) as Dictionary) if dig_t == state.turn_index else {}
+		if dig_map.has(dig_key):
+			return {"ok": false, "msg": "【%s】本月已向%s完成数字发行，请下月再发。" % [String(prod.get("name", "")), String(q["node_name"])]}
+	if eta <= 0 and not is_autopilot:
+		var dom_gp_pre: int = _domestic_own_monthly_gp(state)
+		if dom_gp_pre <= 0:
+			return {"ok": false, "msg": "需先在国内产生自研产品月度毛利基数后，方可开启当月直结海外数字发行。"}
+		var same_t_pre: int = int(state.story_flags.get("trade_turn_gp_v", 0)) if int(state.story_flags.get("trade_turn_gp_t", -1)) == state.turn_index else 0
+		var cap_pre: int = maxi(0, int(round(float(dom_gp_pre) * MAX_COMPANY_EXPORT_GP_RATIO)))
+		if same_t_pre >= cap_pre:
+			return {"ok": false, "msg": "本月海外出口毛利已达国内自研基数 85%% 上限，请下月再发。"}
 	if kind == "hardware" and int(prod.get("stock", 0)) < eff_qty:
 		return {"ok": false, "msg": "国内成品库存不足（需 %d 台，当前仅 %d 台），请先在工厂排产备货。" % [eff_qty, int(prod.get("stock", 0))]}
 
@@ -878,7 +911,6 @@ static func dispatch_shipment(state: GameState, prod_id: int, node_id: String, l
 	state.trade_next_batch_id += 1
 	var label_str: String = "%02d-%02d 第 %d 批" % [state.year % 100, state.month, bid]
 	var u_cost: int = maxi(40, int(prod.get("unit_cost", 100)))
-	var eta: int = int(chosen["eta_months"])
 	var batch: Dictionary = {
 		"id": bid,
 		"label": label_str,
@@ -919,9 +951,8 @@ static func dispatch_shipment(state: GameState, prod_id: int, node_id: String, l
 		if not is_autopilot:
 			var same_t_gp: int = int(state.story_flags.get("trade_turn_gp_v", 0)) if int(state.story_flags.get("trade_turn_gp_t", -1)) == state.turn_index else 0
 			var dom_gp_im: int = _domestic_own_monthly_gp(state)
-			if dom_gp_im > 0:
-				var rem_cap: int = maxi(0, int(round(float(dom_gp_im) * MAX_COMPANY_EXPORT_GP_RATIO)) - same_t_gp)
-				pg = mini(pg, rem_cap)
+			var rem_cap: int = maxi(0, int(round(float(dom_gp_im) * MAX_COMPANY_EXPORT_GP_RATIO)) - same_t_gp)
+			pg = mini(pg, rem_cap)
 			var cash_in: int = pg + rc
 			if cash_in > 0:
 				state.cash += cash_in
@@ -938,6 +969,11 @@ static func dispatch_shipment(state: GameState, prod_id: int, node_id: String, l
 			var other_in: int = pg + maxi(0, rc - cr)
 			if other_in > 0:
 				state.record_ledger("other_operating_rev", other_in)
+		if lane == "digital":
+			var dk_save: Dictionary = (state.story_flags.get("trade_turn_digital_keys", {}) as Dictionary).duplicate() if int(state.story_flags.get("trade_turn_digital_t", -1)) == state.turn_index else {}
+			dk_save["%d:%s" % [prod_id, node_id]] = true
+			state.story_flags["trade_turn_digital_t"] = state.turn_index
+			state.story_flags["trade_turn_digital_keys"] = dk_save
 		var net_show: int = pg - int(chosen["fixed_fee"])
 		return {
 			"ok": true,
@@ -1014,15 +1050,31 @@ static func _settle_single_batch(state: GameState, batch: Dictionary, events: Ar
 			base_g *= 0.82
 		elif bool(batch.get("force_no_q4", false)):
 			base_g *= 0.82
-		# 2018-05+ 欧洲数据保护条例未做定制且未点亮 open_platform_kit 扣合规折损
-		if nid == "eu" and (state.year * 100 + state.month) >= 201805 and not bool(nd.get("custom_done", false)) and not state.rd_tech_platforms.has("open_platform_kit"):
+		# 2018-05+ 欧洲数据保护条例未做定制且未点亮 open_platform_kit / 欧洲合规中心扣合规折损
+		if nid == "eu" and (state.year * 100 + state.month) >= 201805 and not bool(nd.get("custom_done", false)) and not state.rd_tech_platforms.has("open_platform_kit") and not bool(state.story_flags.get("late_eu_compliance", false)):
 			base_g *= 0.86
 		gross_settle = maxi(0, int(round(base_g)))
 		if kind == "hardware":
-			var sold_ratio: float = clampf(float(int(batch.get("est_units_sold", eff_qty))) / maxf(1.0, float(int(batch.get("qty", 1)))), 0.0, 1.0) * q_ratio
-			cogs_reimb = int(round(float(int(batch.get("consumed_cogs", int(batch.get("cost_value", 0))))) * sold_ratio))
-			var freight_reimb: int = int(round(float(int(batch.get("freight_cost", 0))) * q_ratio))
+			var batch_qty: int = maxi(1, int(batch.get("qty", 1)))
+			var est_sold_b: int = clampi(int(round(float(int(batch.get("est_units_sold", eff_qty))) * q_ratio)), 0, eff_qty)
+			var sold_ratio: float = clampf(float(est_sold_b) / float(batch_qty), 0.0, 1.0)
+			var total_cogs_b: int = int(batch.get("consumed_cogs", int(batch.get("cost_value", 0))))
+			var eff_cogs_b: int = int(round(float(total_cogs_b) * q_ratio))
+			cogs_reimb = int(round(float(total_cogs_b) * sold_ratio))
+			var freight_reimb: int = int(round(float(int(batch.get("freight_cost", 0))) * sold_ratio))
 			reimb_cash = cogs_reimb + freight_reimb
+			var unsold_qty: int = maxi(0, eff_qty - est_sold_b)
+			var unsold_cogs: int = maxi(0, eff_cogs_b - cogs_reimb)
+			if unsold_qty > 0:
+				if not prod.is_empty():
+					GameState.add_stock_with_cost(prod, false, unsold_qty, unsold_cogs)
+				else:
+					var salv_u: int = maxi(1, int(round(float(int(batch.get("unit_cost", 100))) * 0.50)))
+					var salv_cash: int = unsold_qty * salv_u
+					state.cash += salv_cash
+					state.total_revenue += salv_cash
+					state.record_ledger("sales_revenue", salv_cash)
+					state.record_ledger("sales_cogs", unsold_cogs)
 
 	if kind == "hardware":
 		state.trade_settled_batches += 1
@@ -1128,12 +1180,14 @@ static func step_monthly(state: GameState, data: DataLoader, rng: RandomNumberGe
 		var fx_m: float = export_fx_mult(state.year, state.month, state)
 		var br_fee_add: float = float(V38StrategySim.mandate_modifiers(state).get("overseas_fee_add", 0.0))
 		var br_sat_m: float = float(V38StrategySim.mandate_modifiers(state).get("export_sat_mult", 1.0))
+		var w_ov_br: float = IndustrySim.wonder_overseas_bonus(state)
 		for nid_b in NODE_ORDER:
 			var nd_br: Dictionary = nodes_d[nid_b] as Dictionary
 			if String(nd_br.get("tier", "")) != "brand" or int(nd_br.get("last_gross", 0)) > 0:
 				continue
 			var def_br: Dictionary = NODES[nid_b] as Dictionary
-			var base_br: int = roundi(float(dom_gp) * float(def_br.get("mu", 0.15)) * br_sat_m * 0.40 * fx_m * (1.0 - br_fee_add))
+			var late_br_b: float = (0.03 if bool(state.story_flags.get("late_sea_direct", false)) else 0.0) if nid_b == "sea" else ((0.02 if bool(state.story_flags.get("late_eu_compliance", false)) else 0.0) if nid_b == "eu" else 0.0)
+			var base_br: int = roundi(float(dom_gp) * float(def_br.get("mu", 0.15)) * br_sat_m * 0.40 * fx_m * (1.0 - br_fee_add) * (1.0 + w_ov_br + late_br_b))
 			if base_br > 0:
 				nd_br["last_gross"] = base_br
 				nd_br["last_net"] = base_br
@@ -1143,7 +1197,7 @@ static func step_monthly(state: GameState, data: DataLoader, rng: RandomNumberGe
 	var manual_same_t_gp: int = int(state.story_flags.get("trade_turn_gp_v", 0)) if int(state.story_flags.get("trade_turn_gp_t", -1)) == state.turn_index else 0
 	var cap_total: int = maxi(0, int(round(float(dom_gp) * MAX_COMPANY_EXPORT_GP_RATIO)))
 	var rem_step_cap: int = maxi(0, cap_total - manual_same_t_gp)
-	if dom_gp > 0 and month_gross > rem_step_cap:
+	if month_gross > rem_step_cap:
 		month_gross = rem_step_cap
 
 	var total_cash_in: int = month_gross + month_reimb_cash
@@ -1247,6 +1301,12 @@ static func _maybe_spawn_batch_incident(state: GameState, batch: Dictionary, rng
 	var v_cost: int = int(batch.get("cost_value", 10000))
 	var b_lbl: String = String(batch.get("label", "本批"))
 	var p_nm: String = String(batch.get("product_name", "自研品"))
+	var b_pid: int = int(batch.get("product_id", -1))
+	var b_chip_immune: bool = false
+	for op_ic in state.own_products:
+		if int((op_ic as Dictionary).get("id", -1)) == b_pid:
+			b_chip_immune = bool((op_ic as Dictionary).get("chip_control_immune", false))
+			break
 	var inc: Dictionary = {}
 
 	# I-1 台风绕不过去（7-10 月经港深/东南亚）
@@ -1309,7 +1369,7 @@ static func _maybe_spawn_batch_incident(state: GameState, batch: Dictionary, rng
 				"choices": ch_eu,
 			}
 	# I-4 2018-07+ 出口管制退运
-	elif inc.is_empty() and ym >= 201807 and (nid == "na" or nid == "eu") and (int(batch.get("category_id", -1)) in [9, 15, 16, 20]) and not state.rd_tech_platforms.has("domestic_silicon") and not _on_cooldown(state, "inc_v37_us_chip_control_return") and rng.randf() < 0.05:
+	elif inc.is_empty() and ym >= 201807 and (nid == "na" or nid == "eu") and (int(batch.get("category_id", -1)) in [9, 15, 16, 20]) and not state.rd_tech_platforms.has("domestic_silicon") and not b_chip_immune and not _on_cooldown(state, "inc_v37_us_chip_control_return") and rng.randf() < 0.05:
 		inc = {
 			"id": "inc_%d_%d" % [state.turn_index, int(batch["id"])],
 			"kind": "inc_v37_us_chip_control_return",

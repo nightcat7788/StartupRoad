@@ -208,7 +208,7 @@ static func max_concurrent_blueprints(state: GameState) -> int:
 static func estimate_blueprint_cost(state: GameState, data: DataLoader, category_id: int) -> Dictionary:
 	var eff_data: DataLoader = EstateSim.resolve_data(data)
 	var cat: Dictionary = eff_data.categories_by_id.get(category_id, {}) as Dictionary if eff_data != null else {}
-	var base_rd: int = int(cat.get("rd_base_cost", 36000))
+	var base_rd: int = int(cat.get("dev_cost", 36000))
 	var cost: int = maxi(15000, int(round(float(base_rd) * EstateSim.era_rd_cost_mult(state.year) * 0.55 / 1000.0)) * 1000)
 	var has_voucher: bool = int(state.story_flags.get("sv_free_bp_vouchers", 0)) > 0
 	if has_voucher:

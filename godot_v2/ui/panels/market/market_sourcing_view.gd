@@ -88,14 +88,6 @@ static func _short_vendor_label(vendor_s: String) -> String:
 	return s.left(6)
 
 
-static func _fmt_foot(v: int) -> String:
-	if v >= 100000:
-		return ThemeFactory.fmt_compact_money(v)
-	if v >= 10000:
-		return "¥%.1f万" % (float(v) / 10000.0)
-	return ThemeFactory.fmt_money(v)
-
-
 static func compact_layout(body: Control) -> bool:
 	if not body.is_inside_tree():
 		return false

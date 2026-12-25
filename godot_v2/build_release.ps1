@@ -32,9 +32,7 @@ if ($env:GODOT_BIN) {
 }
 $godotCandidates += @(
     (Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64_console.exe'),
-    (Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64.exe'),
-    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64_console.exe',
-    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64.exe'
+    (Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64.exe')
 )
 $godot = $null
 foreach ($cand in $godotCandidates) {
@@ -44,17 +42,13 @@ foreach ($cand in $godotCandidates) {
     }
 }
 if (-not $godot) {
-    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN, $repoRoot\.tools\godot\, and C:\YQwork\zgcv2\.tools\godot\)"
+    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN and $repoRoot\.tools\godot\)"
     exit 1
 }
 Write-Host ">>> Using Godot binary: $godot" -ForegroundColor Cyan
 
 # Sync local cached 4.3.stable templates to %APPDATA%\Godot\export_templates\4.3.stable if present
 $localTpl = Join-Path $repoRoot '.tools\godot-export-templates\4.3.stable'
-if (-not (Test-Path $localTpl)) {
-    $fallbackTpl = 'C:\YQwork\zgcv2\.tools\godot-export-templates\4.3.stable'
-    if (Test-Path $fallbackTpl) { $localTpl = $fallbackTpl }
-}
 $appdataTpl = Join-Path $env:APPDATA 'Godot\export_templates\4.3.stable'
 $buildWin = ($Platform -eq 'Windows' -or $Platform -eq 'All')
 $buildAnd = ($Platform -eq 'Android' -or $Platform -eq 'All')
@@ -149,8 +143,7 @@ if ($buildWin) {
 
     # Stamp Windows native .ico & PE version metadata via rcedit if available (safe with embed_pck=false)
     $rceditCandidates = @(
-        (Join-Path $repoRoot '.tools\rcedit\rcedit-x64.exe'),
-        'C:\YQwork\zgcv2\.tools\rcedit\rcedit-x64.exe'
+        (Join-Path $repoRoot '.tools\rcedit\rcedit-x64.exe')
     )
     $rcedit = $null
     foreach ($rcCand in $rceditCandidates) {
@@ -193,6 +186,10 @@ if ($buildWin) {
             exit 1
         }
         if ($SignCertPfxPath) {
+            if ($RequireStoreSigning) {
+                Write-Error "RequireStoreSigning disallows signtool PFX /p on argv; configure SignCertThumbprint / ZGC_WIN_SIGN_THUMBPRINT in the certificate store instead."
+                exit 1
+            }
             Write-Warning "signtool PFX mode passes /p on argv; prefer certificate store thumbprint (/sha1) in shared CI environments."
             Write-Host ">>> Code-signing $outExe with PFX certificate ($SignCertPfxPath)..." -ForegroundColor Cyan
             & $signtool.Source sign /f $SignCertPfxPath /p $SignCertPfxPass /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
@@ -214,6 +211,9 @@ if ($buildWin) {
     }
     if (Test-Path $fontLicenseSrc) {
         Copy-Item -Force -Path $fontLicenseSrc -Destination (Join-Path $outDir 'LICENSE-OFL-1.1.txt')
+    }
+    if ($Target -eq 'Steam' -and $SteamAppId -gt 0) {
+        [System.IO.File]::WriteAllText((Join-Path $outDir 'steam_appid.txt'), "$SteamAppId", [System.Text.Encoding]::ASCII)
     }
 
     $shaOutPath = Join-Path $outDir 'SHA256SUMS.txt'
@@ -276,7 +276,7 @@ if ($buildAnd) {
     New-Item -ItemType Directory -Path $andDir -Force | Out-Null
 
     # Locate JDK 17 (keytool/jarsigner) and Android SDK build-tools (zipalign/apksigner)
-    $jdkCandidates = @($env:JAVA_HOME, (Join-Path $repoRoot '.tools\android\jdk17'), 'C:\YQwork\zgcv2\.tools\android\jdk17')
+    $jdkCandidates = @($env:JAVA_HOME, (Join-Path $repoRoot '.tools\android\jdk17'))
     $jdkHome = $null
     foreach ($jc in $jdkCandidates) {
         if ($jc -and (Test-Path (Join-Path $jc 'bin\keytool.exe'))) { $jdkHome = $jc; break }
@@ -290,7 +290,7 @@ if ($buildAnd) {
         exit 1
     }
 
-    $sdkCandidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $repoRoot '.tools\android\sdk'), 'C:\YQwork\zgcv2\.tools\android\sdk', "$env:LOCALAPPDATA\Android\Sdk")
+    $sdkCandidates = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $repoRoot '.tools\android\sdk'), "$env:LOCALAPPDATA\Android\Sdk")
     $sdkHome = $null
     $btDir = $null
     foreach ($sc in $sdkCandidates) {
@@ -308,19 +308,22 @@ if ($buildAnd) {
         exit 1
     }
 
-    # Ensure Godot 4.3 editor_settings-4.3.tres has valid Java & Android SDK paths for headless export
+    # Back up global editor_settings-4.3.tres before temporarily setting headless Java/Android SDK paths
     $godotCfgDir = Join-Path $env:APPDATA 'Godot'
     New-Item -ItemType Directory -Path $godotCfgDir -Force | Out-Null
     $editorSettings = Join-Path $godotCfgDir 'editor_settings-4.3.tres'
+    $editorSettingsHadOrig = Test-Path -LiteralPath $editorSettings
+    $editorSettingsBackup = if ($editorSettingsHadOrig) { [System.IO.File]::ReadAllText($editorSettings, [System.Text.Encoding]::UTF8) } else { $null }
     $jdkFwd = ($jdkHome -replace '\\', '/')
     $sdkFwd = ($sdkHome -replace '\\', '/')
     $jdkEsc = $jdkFwd.Replace('$', '$$')
     $sdkEsc = $sdkFwd.Replace('$', '$$')
-    if (-not (Test-Path $editorSettings)) {
+    try {
+    if (-not $editorSettingsHadOrig) {
         $esBody = "[gd_resource type=`"EditorSettings`" format=3]`n`n[resource]`nexport/android/java_sdk_path = `"$jdkFwd`"`nexport/android/android_sdk_path = `"$sdkFwd`"`n"
         [System.IO.File]::WriteAllText($editorSettings, $esBody, (New-Object System.Text.UTF8Encoding($false)))
     } else {
-        $esText = [System.IO.File]::ReadAllText($editorSettings, [System.Text.Encoding]::UTF8)
+        $esText = $editorSettingsBackup
         if ($esText -match '(?m)^export/android/java_sdk_path\s*=.*$') {
             $esText = [regex]::Replace($esText, '(?m)^export/android/java_sdk_path\s*=.*$', "export/android/java_sdk_path = `"$jdkEsc`"")
         } else {
@@ -357,8 +360,7 @@ if ($buildAnd) {
         exit 1
     }
     if (-not $ksPath) {
-        $localKsDir = Join-Path $repoRoot '.tools\android'
-        $ksDir = if (Test-Path $localKsDir) { $localKsDir } elseif (Test-Path 'C:\YQwork\zgcv2\.tools\android') { 'C:\YQwork\zgcv2\.tools\android' } else { $localKsDir }
+        $ksDir = Join-Path $repoRoot '.tools\android'
         New-Item -ItemType Directory -Path $ksDir -Force | Out-Null
         $ksPath = Join-Path $ksDir 'startuproad-release.keystore'
     }
@@ -397,30 +399,19 @@ if ($buildAnd) {
             exit 1
         }
 
-        # Check if Godot already signed the AAB via export preset; otherwise sign via jarsigner
-        # Note: jarsigner -verify exits 0 even for unsigned archives ("jar is unsigned."), so inspect output text.
-        $alreadySigned = $false
-        $rawVerifyOut = (& $jarsigner -verify $rawAab 2>&1) | Out-String
-        if ($LASTEXITCODE -eq 0 -and $rawVerifyOut -match 'jar verified\.' -and $rawVerifyOut -notmatch 'jar is unsigned') {
-            $alreadySigned = $true
+        Write-Host ">>> Signing Android AAB via jarsigner (SHA256withRSA / SHA-256)..." -ForegroundColor Cyan
+        $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
+        try {
+            & $jarsigner -sigalg SHA256withRSA -digestalg SHA-256 `
+                -keystore $ksPath -storepass:env ZGC_SIGN_PASS_INTERNAL -keypass:env ZGC_SIGN_PASS_INTERNAL `
+                -signedjar $signedPkg $rawAab $AndroidKeyAlias
+            $jarExitCode = $LASTEXITCODE
+        } finally {
+            Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
         }
-        if ($alreadySigned) {
-            Copy-Item -Force -Path $rawAab -Destination $signedPkg
-        } else {
-            Write-Host ">>> Signing Android AAB via jarsigner (SHA256withRSA / SHA-256)..." -ForegroundColor Cyan
-            $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
-            try {
-                & $jarsigner -sigalg SHA256withRSA -digestalg SHA-256 `
-                    -keystore $ksPath -storepass:env ZGC_SIGN_PASS_INTERNAL -keypass:env ZGC_SIGN_PASS_INTERNAL `
-                    -signedjar $signedPkg $rawAab $AndroidKeyAlias
-                $jarExitCode = $LASTEXITCODE
-            } finally {
-                Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
-            }
-            if ($jarExitCode -ne 0) {
-                Write-Error "jarsigner failed with exit code $jarExitCode"
-                exit 1
-            }
+        if ($jarExitCode -ne 0) {
+            Write-Error "jarsigner failed with exit code $jarExitCode"
+            exit 1
         }
 
         Write-Host ">>> Verifying Android AAB signature..." -ForegroundColor Cyan
@@ -475,6 +466,13 @@ if ($buildAnd) {
         }
         Remove-Item -Path $unsignedApk, $alignedApk, "$signedPkg.idsig" -Force -ErrorAction SilentlyContinue
     }
+    } finally {
+        if ($editorSettingsHadOrig) {
+            [System.IO.File]::WriteAllText($editorSettings, $editorSettingsBackup, (New-Object System.Text.UTF8Encoding($false)))
+        } elseif (Test-Path -LiteralPath $editorSettings) {
+            Remove-Item -LiteralPath $editorSettings -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     if (Test-Path $licenseSrc) {
         Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $andDir 'THIRD_PARTY_LICENSES.txt')
@@ -521,7 +519,7 @@ if ($buildMac) {
 
     # Godot 4.3 built-in lipo/code-sign may produce a zero-byte executable on Windows.
     # Export unsigned, then ad-hoc sign the valid Universal app with portable rcodesign.
-    $rcodesignCandidates = @($env:RCODESIGN_BIN, (Join-Path $repoRoot '.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe'), 'C:\YQwork\zgcv2\.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe')
+    $rcodesignCandidates = @($env:RCODESIGN_BIN, (Join-Path $repoRoot '.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe'))
     $rcodesign = $null
     foreach ($rc in $rcodesignCandidates) {
         if ($rc -and (Test-Path $rc)) { $rcodesign = $rc; break }
@@ -597,9 +595,15 @@ if ($buildWin -and ($Target -eq 'Steam' -or $Target -eq 'Both')) {
     if ($Target -eq 'Both') {
         if (Test-Path $steamOut) { Remove-Item -Path $steamOut -Recurse -Force }
         Copy-Item -Path $outDir -Destination $steamOut -Recurse -Force
-    }
-    if ($SteamAppId -gt 0) {
-        [System.IO.File]::WriteAllText((Join-Path $steamOut 'steam_appid.txt'), "$SteamAppId", [System.Text.Encoding]::ASCII)
+        if ($SteamAppId -gt 0) {
+            [System.IO.File]::WriteAllText((Join-Path $steamOut 'steam_appid.txt'), "$SteamAppId", [System.Text.Encoding]::ASCII)
+            $steamShaLines = @()
+            Get-ChildItem -Path $steamOut -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
+                $sh = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                $steamShaLines += "$sh  $($_.Name)"
+            }
+            [System.IO.File]::WriteAllText((Join-Path $steamOut 'SHA256SUMS.txt'), ($steamShaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
     }
     Write-Host ">>> Steamworks build track ready at: $steamOut" -ForegroundColor Green
 }

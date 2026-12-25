@@ -52,12 +52,6 @@ static func capsule_accent(diff_id: String) -> Color:
 			return ThemeFactory.COL_AGENCY_DARK
 
 
-static func next_difficulty_id(cur_id: String) -> String:
-	var order: Array[String] = ["easy", "standard", "challenge", "hardcore"]
-	var idx: int = order.find(cur_id)
-	return order[(idx + 1) % order.size()] if idx >= 0 else "standard"
-
-
 static func build_popover(cur_id: String, vp_w: float, on_select: Callable, on_close: Callable) -> PanelContainer:
 	var pop: PanelContainer = PanelContainer.new()
 	pop.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER, 14, 2, 14, 12))

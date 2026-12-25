@@ -2011,10 +2011,18 @@ static func withdraw_overseas_market(state: GameState, region_id: String) -> Dic
 		return {"ok": false, "msg": "当前未在【%s】开展海外业务，无需撤出。" % region_id}
 	var rdef: Dictionary = _region_def_by_id(region_id)
 	var r_name: String = String(rdef.get("name", region_id))
+	for odm_v in state.global_odm_active:
+		if String((odm_v as Dictionary).get("node_id", "")) == region_id:
+			return {"ok": false, "msg": "【%s】尚有履约中的跨境 ODM 合同，须待合同完结后再撤出该节点。" % r_name}
+	for tb_v in state.trade_batches:
+		if String((tb_v as Dictionary).get("node_id", "")) == region_id:
+			return {"ok": false, "msg": "【%s】尚有在途外贸货批未到港，请待批次结算完毕后再撤出。" % r_name}
 	state.overseas_markets.remove_at(idx)
 	if GlobalTradeSim.NODES.has(region_id):
 		var gnd_w: Dictionary = GlobalTradeSim.ensure_nodes(state)[region_id] as Dictionary
 		gnd_w["export_open"] = false
+		gnd_w["warehouse"] = false
+		gnd_w["contract_ocean"] = false
 		gnd_w["tier"] = "import" if bool(gnd_w.get("import_open", false)) else "none"
 	var last_pnl_raw: Variant = state.story_flags.get("overseas_last_pnl", {})
 	if last_pnl_raw is Dictionary:

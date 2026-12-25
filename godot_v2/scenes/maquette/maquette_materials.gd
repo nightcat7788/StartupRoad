@@ -824,36 +824,6 @@ func _make_lamp_pool_material() -> StandardMaterial3D:
 # 灯光、天空与相机
 # ==============================================================================
 
-func _make_poster_material() -> StandardMaterial3D:
-	# 2003 年前的手绘电脑广告牌（红色眉头 + 蓝色电脑插画块 + 抽象文案条，无乱码文字）
-	if _mat_poster != null:
-		return _mat_poster
-	var img: Image = Image.create(512, 256, false, Image.FORMAT_RGBA8)
-	img.fill(Color("#E9DFC8"))
-	img.fill_rect(Rect2i(0, 0, 512, 54), Color("#B8322A"))
-	for i in range(6):
-		img.fill_rect(Rect2i(30 + i * 78, 20, 48, 14), Color("#F3E6C8"))
-	img.fill_rect(Rect2i(24, 76, 210, 150), Color("#2F5D8A"))
-	img.fill_rect(Rect2i(44, 94, 170, 98), Color("#C9DDEB"))
-	img.fill_rect(Rect2i(56, 106, 146, 74), Color("#7FA6C6"))
-	img.fill_rect(Rect2i(96, 196, 66, 14), Color("#24425F"))
-	for i in range(5):
-		img.fill_rect(Rect2i(262, 84 + i * 28, 220 - i * 22, 14), Color("#3A3530"))
-	img.fill_rect(Rect2i(262, 226, 140, 18), Color("#B8322A"))
-	img.fill_rect(Rect2i(0, 248, 512, 8), Color("#8E7C62"))
-	var tex: ImageTexture = _create_hd_texture(img, true)
-	_mat_poster = StandardMaterial3D.new()
-	_mat_poster.albedo_texture = tex
-	_mat_poster.roughness = 0.82
-	_mat_poster.emission_enabled = true
-	_mat_poster.emission_texture = tex
-	_mat_poster.emission = Color.WHITE
-	_mat_poster.emission_energy_multiplier = 0.32 * smoothstep(0.24, 0.80, maxf(0.0, _last_night_val))
-	_mat_poster.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return _mat_poster
-
-
-
 func _make_curved_led_material() -> ShaderMaterial:
 	# 现代曲面环绕 LED 电子幕墙着色器（青蓝科技底色 + 琥珀金流光扫描带 + 暗金属上下边框，gl_compatibility 安全）
 	var sh: Shader = Shader.new()

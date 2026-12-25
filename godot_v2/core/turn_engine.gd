@@ -384,10 +384,10 @@ static func _settle_annual_income_tax(state: GameState, events: Array) -> Dictio
 			final_buckets.append(b_f)
 	state.tax_loss_buckets = final_buckets
 	var base_rate: float = 0.33 if state.year <= 2007 else 0.25
-	# 高新技术企业 15%（1991-03 起，近 12 月自研营收占比 >= 30% 且历史自研 >= 2 款）
-	var own_12m: int = 0
-	var tot_12m: int = 0
-	var n_h: int = mini(12, state.history.size())
+	# 高新技术企业 15%（1991-03 起，近 12 月自研营收占比 >= 30% 且历史自研 >= 2 款；计入当月 12 月自身实绩）
+	var own_12m: int = int(state.last_turn_breakdown.get("own_rev", 0))
+	var tot_12m: int = int(state.month_ledger.get("sales_revenue", 0))
+	var n_h: int = mini(11, state.history.size())
 	for hi in range(state.history.size() - n_h, state.history.size()):
 		var hrow: Dictionary = state.history[hi] as Dictionary
 		own_12m += int(hrow.get("own_rev", 0))
@@ -519,6 +519,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	state.last_turn_breakdown = {
 		"revenue": int(mkt.get("revenue", 0)),
+		"own_rev": int(mkt.get("own_rev", 0)),
 		"sales_revenue": int(state.month_ledger.get("sales_revenue", 0)),
 		"dist_rev": int(mkt.get("dist_rev", 0)),
 		"dist_units": int(mkt.get("dist_units", 0)),
@@ -554,7 +555,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"title": "月度固定支出",
 		"amount": -fixed_cost,
 		"cost_saved": cost_saved,
-		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d + 地产持有 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, holding_cost, fixed_cost, save_note],
+		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d + 地产持有 ¥%d = -¥%d%s" % [payroll + frontline_payroll, rent, ad_spend, interest + shield_cost, holding_cost, fixed_cost, save_note],
 	})
 
 	# 5. 结算本月在约跨境 ODM（必须在重置 factory_used_this_month 前执行以竞争同一工厂物理产能）与产能复位
@@ -695,6 +696,10 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			var plan_desc_line: String = "、".join(list_parts) if not list_parts.is_empty() else "名下暂无可售非总部物业（可申请抵押过桥贷）"
 			var after_cash_est: int = int(liq_plan.get("after_cash", state.cash))
 			var bridge_label: String = ("资产抵押过桥贷（额度 %s · 月息 1.6%% · 冻结银行新贷 12 月 · 声望 −4）" % ThemeFactory.fmt_compact_money(bridge_cap_bk)) if bridge_cap_bk > 0 else "资产抵押过桥贷（当前无可抵押不动产或受零借贷限制）"
+			if not state.pending_era_event.is_empty():
+				var displaced_id: String = String(state.pending_era_event.get("id", ""))
+				if not displaced_id.is_empty() and not displaced_id.begins_with("liquidity_crisis_"):
+					state.triggered_event_ids.erase(displaced_id)
 			state.pending_era_event = {
 				"id": "liquidity_crisis_%d" % state.turn_index,
 				"year": state.year,
@@ -1159,8 +1164,8 @@ static func _settle_decision_receipts(state: GameState, events: Array) -> void:
 		return
 	var launched_names: Dictionary = {}
 	for ev_raw in events:
-		if ev_raw is Dictionary and String((ev_raw as Dictionary).get("type", "")) == "product_launched":
-			var pnm: String = String((ev_raw as Dictionary).get("name", ""))
+		if ev_raw is Dictionary and String((ev_raw as Dictionary).get("type", "")) == "research_completed":
+			var pnm: String = String((ev_raw as Dictionary).get("product_name", ""))
 			if not pnm.is_empty():
 				launched_names[pnm] = true
 	var start_idx: int = maxi(0, state.pending_decisions.size() - 3)
@@ -1215,9 +1220,6 @@ static func _settle_decision_receipts(state: GameState, events: Array) -> void:
 					tone = "good"
 				else:
 					outcome = "项目已结项/变更，请查看自研产品列表"
-			"lawsuit", "buyout":
-				outcome = String(meta.get("summary", "已于上月落地执行"))
-				tone = String(meta.get("tone", "neutral"))
 			"expand_estate":
 				var role_e: String = String(meta.get("role", "store"))
 				if role_e == "store" or role_e == "hq":
@@ -1228,7 +1230,8 @@ static func _settle_decision_receipts(state: GameState, events: Array) -> void:
 					outcome = "设施已投入运营（投入 %s），团队与产能上限同步生效" % ThemeFactory.fmt_compact_money(int(meta.get("cost", 0)))
 					tone = "good"
 			_:
-				outcome = "决策已落地执行"
+				outcome = String(meta.get("summary", "决策已落地执行"))
+				tone = String(meta.get("tone", "neutral"))
 		receipts.append({
 			"kind": dk,
 			"target": target,

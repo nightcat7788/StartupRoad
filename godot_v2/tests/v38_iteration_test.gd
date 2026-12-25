@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_global_odm_contracts()
 	_test_events_flags_and_achievements()
 	_test_save_roundtrip_and_compat()
+	_test_audit_regressions()
 	await _test_art_3d_and_responsive_ui()
 
 	print("V38_ITERATION_RESULTS: passed=%d failed=%d" % [_passed, _failed])
@@ -391,7 +392,7 @@ func _test_service_pack_and_sv_joint() -> void:
 		"version": 1, "weighted_score": 85, "unit_cost": 100, "sell_price": 1500,
 		"stock": 0, "age_months": 20, "bug_risk": 4, "hype": 60, "obsolete": false,
 		"acquired_from_rival": false, "last_patch_turn": st.turn_index - 22, "sp_count": 0, "sp_life_bonus": 0,
-		"saas_cohorts": [{"subs": 100.0, "months_left": 10}], "saas_paying_subs": 100.0,
+		"saas_cohorts": [{"subs": 100.0, "age": 1}], "saas_paying_subs": 100.0,
 	})
 	var sp_saas: Dictionary = V38StrategySim.release_service_pack(st, _data, 804)
 	_assert(bool(sp_saas.get("ok", false)) and int((st.own_products[3] as Dictionary).get("last_patch_turn", -1)) == st.turn_index, "SP resets SaaS last_patch_turn to current turn_index, clearing >18m churn penalty")
@@ -675,12 +676,12 @@ func _test_events_flags_and_achievements() -> void:
 		"id": 890, "name": "智能体云", "category_id": 0, "kind": "software", "business_model": "saas",
 		"version": 1, "weighted_score": 88, "unit_cost": 100, "sell_price": 2000, "stock": 0,
 		"age_months": 5, "bug_risk": 2, "hype": 80, "obsolete": false, "last_patch_turn": st_cop.turn_index,
-		"saas_cohorts": [{"subs": 1000.0, "months_left": 10}], "saas_paying_subs": 1000.0,
+		"saas_cohorts": [{"subs": 1000.0, "age": 1}], "saas_paying_subs": 1000.0,
 	})
 	var m_e: Array = []
 	MarketSim.settle_monthly_market(st_cop, _data, RandomNumberGenerator.new(), m_e)
 	var subs_no_cop: float = float((st_cop.own_products[0] as Dictionary).get("saas_paying_subs", 0.0))
-	(st_cop.own_products[0] as Dictionary)["saas_cohorts"] = [{"subs": 1000.0, "months_left": 10}]
+	(st_cop.own_products[0] as Dictionary)["saas_cohorts"] = [{"subs": 1000.0, "age": 1}]
 	(st_cop.own_products[0] as Dictionary)["saas_paying_subs"] = 1000.0
 	(st_cop.own_products[0] as Dictionary)["last_patch_turn"] = st_cop.turn_index
 	st_cop.story_flags["v38_copilot_saas"] = true
@@ -785,6 +786,190 @@ func _test_save_roundtrip_and_compat() -> void:
 	bad_d["strategic_mandate"] = "nonexistent_mandate_xyz"
 	var rt_bad: GameState = GameState.from_dict(bad_d)
 	_assert(rt_bad.strategic_mandate == "balanced", "Unknown strategic_mandate falls back to 'balanced'")
+
+
+func _test_audit_regressions() -> void:
+	print("--- 5b. Testing Deep-Audit Bug-Fix Regressions ---")
+	# 1. StartFlowController.select_difficulty & no legacy hardcore cash cut
+	var sf := StartFlowController.new()
+	sf.select_difficulty("hardcore")
+	_assert(sf.npc_difficulty == "hardcore" and not sf.hardcore_mode, "Audit #1: select_difficulty sets npc_difficulty without enabling legacy hardcore_mode")
+
+	# 2. ProfileStore .old recovery when primary file missing
+	var p_base: String = "user://audit_prof_rec_%d.cfg" % Time.get_ticks_msec()
+	var abs_p: String = ProjectSettings.globalize_path(p_base)
+	var abs_old: String = abs_p + ".old"
+	var seed_prof: Dictionary = {"achievements": {"ach_first_million": {"unlocked_at": "1990-01"}}, "hall_of_fame": [], "completed_protags": {}, "runs_completed": 1}
+	ProfileStore.save_profile(seed_prof, p_base)
+	DirAccess.rename_absolute(abs_p, abs_old)
+	var rec_prof: Dictionary = ProfileStore.load_profile(p_base)
+	_assert((rec_prof.get("achievements", {}) as Dictionary).has("ach_first_million"), "Audit #6: ProfileStore.load_profile recovers backup .old file cleanly")
+	for fp_rm in [abs_p, abs_old]:
+		if FileAccess.file_exists(fp_rm):
+			DirAccess.remove_absolute(fp_rm)
+
+	# 3. Endless mode scenario completion helper (1984 -> 2027)
+	var st_end: GameState = TurnEngine.create_new_game(_data, "tsinghua", "无尽通关测", 4101, 1, "1984")
+	st_end.endless_mode = true
+	st_end.completed_43_years = false
+	st_end.hof_43y_recorded = true
+	st_end.year = 2027
+	st_end.month = 2
+	_assert(st_end.has_completed_scenario(), "Audit #7: Endless mode past 2026 reports has_completed_scenario() == true")
+	var sv_eo_d: Dictionary = st_end.to_dict()
+	sv_eo_d["ever_owned_landmarks"] = {}
+	sv_eo_d["owned_sites"] = [
+		{"landmark_id": 100, "city": "sv", "mode": "owned", "role": "lab", "name": "车库"},
+		{"landmark_id": 1, "city": "zgc", "mode": "owned", "role": "hq", "name": "中关村总部"},
+	]
+	var st_sv_eo: GameState = GameState.from_dict(sv_eo_d)
+	_assert(st_sv_eo != null and st_sv_eo.ever_owned_landmarks.has("1") and not st_sv_eo.ever_owned_landmarks.has("100"), "Audit #7b: SV owned site does NOT leak into ever_owned_landmarks on load")
+
+	# 4. Annual income tax includes Dec own_rev (hi-tech 15% vs 33%) + loss carryforward
+	var st_tax: GameState = TurnEngine.create_new_game(_data, "heir", "税务测试", 4102, 1, "1984")
+	st_tax.year = 2005
+	st_tax.month = 12
+	st_tax.turn_index = (2005 - 1984) * 12 + 11
+	st_tax.cash = 2000000
+	st_tax.total_own_products_launched = 2
+	st_tax.tax_year_profit = 500000
+	st_tax.tax_loss_buckets = [{"year": 2004, "loss": 100000}]
+	st_tax.history = []
+	for mi in range(11):
+		st_tax.history.append({"year": 2005, "month": mi + 1, "own_rev": 0, "sales_revenue": 60000})
+	st_tax.reset_month_ledger()
+	st_tax.last_turn_breakdown = {"own_rev": 400000}
+	st_tax.record_ledger("sales_revenue", 400000)
+	var tax_evs: Array = []
+	var cash_pre_tax: int = st_tax.cash
+	var tax_res: Dictionary = TurnEngine._settle_annual_income_tax(st_tax, tax_evs)
+	_assert(bool(tax_res.get("hitech", false)) and int(tax_res.get("taxable", 0)) == 400000 and int(tax_res.get("tax", 0)) == 60000 and st_tax.cash == cash_pre_tax - 60000, "Audit #11: Annual income tax includes Dec own_rev for 15%% hi-tech rate and deducts loss carryforward (res=%s)" % [str(tax_res)])
+
+	# 5. VC buyback under overdraft (cash < 0 -> converts shortfall to debt, other_cash_net == 0)
+	var st_vc: GameState = _new_game_at("tsinghua", "回购测试", 4103, 2006, 6)
+	st_vc.cash = -50000
+	st_vc.reset_month_ledger()
+	st_vc.strategic_vc = {"id": "vc_pacific", "name": "太平洋资本", "status": "active", "buyback_amount": 600000, "equity_pct": 0.10, "due_turn": st_vc.turn_index}
+	var debt_pre_vc: int = st_vc.debt
+	var vc_res: Dictionary = CapitalShortSim.resolve_vc_buyback(st_vc, "buyback")
+	_assert(bool(vc_res.get("ok", false)) and st_vc.cash == -50000 and st_vc.debt == debt_pre_vc + 600000 and int(st_vc.month_ledger.get("financing_out", -1)) == 0, "Audit #4: VC buyback under overdraft converts full shortfall to debt with 0 cash/ledger drift")
+
+	# 6. GlobalTradeSim: digital same-turn/dom_gp==0 cap, hardware inventory conservation, rival pressure, wonder/late flags, withdraw guard
+	var st_gt: GameState = _new_game_at("heir", "外贸守恒", 4104, 2018, 5)
+	_give_factory_and_node(st_gt, "na")
+	_give_factory_and_node(st_gt, "eu")
+	_give_factory_and_node(st_gt, "sea")
+	st_gt.own_products.append({"id": 701, "name": "零销软件", "category_id": 0, "kind": "software", "weighted_score": 88, "base_price": 2000, "sell_price": 2000, "unit_cost": 100, "stock": 500, "stock_cost": 0, "last_month_sold": 0, "last_month_gross_profit": 0, "total_sold": 0, "age_months": 1, "obsolete": false})
+	var r_zero_gp: Dictionary = GlobalTradeSim.dispatch_shipment(st_gt, 701, "na", "digital", 40, false)
+	_assert(not bool(r_zero_gp.get("ok", true)), "Audit #2: 0-ETA digital dispatch blocked when domestic monthly GP == 0")
+	(st_gt.own_products[0] as Dictionary)["last_month_sold"] = 100
+	(st_gt.own_products[0] as Dictionary)["last_month_gross_profit"] = 190000
+	var r_dig1: Dictionary = GlobalTradeSim.dispatch_shipment(st_gt, 701, "na", "digital", 40, false)
+	var r_dig2: Dictionary = GlobalTradeSim.dispatch_shipment(st_gt, 701, "na", "digital", 40, false)
+	_assert(bool(r_dig1.get("ok", false)) and not bool(r_dig2.get("ok", true)), "Audit #2: 0-ETA digital dispatch allowed once per (prod, node) per turn")
+	# Hardware saturation inventory conservation
+	st_gt.own_products.append({"id": 702, "name": "饱和硬件", "category_id": 18, "kind": "hardware", "weighted_score": 88, "base_price": 3000, "sell_price": 3000, "unit_cost": 1000, "stock": 300, "stock_cost": 300000, "last_month_sold": 100, "last_month_gross_profit": 200000, "total_sold": 400, "age_months": 4, "obsolete": false})
+	var q_hw_c: Dictionary = GlobalTradeSim.quote_all_lanes(st_gt, 702, "eu", 200)
+	var ocean_q: Dictionary = (q_hw_c["lanes"] as Array)[0] as Dictionary
+	var est_sold_hw: int = int(ocean_q["est_units_sold"])
+	var disp_hw: Dictionary = GlobalTradeSim.dispatch_shipment(st_gt, 702, "eu", "ocean", 200, false)
+	_assert(bool(disp_hw.get("ok", false)) and st_gt.trade_batches.size() == 1, "Audit #3: Hardware batch dispatched")
+	var wd_blocked: Dictionary = IndustrySim.withdraw_overseas_market(st_gt, "eu")
+	_assert(not bool(wd_blocked.get("ok", true)), "Audit #12: withdraw_overseas_market blocked while trade_batches in transit")
+	var hw_b: Dictionary = st_gt.trade_batches[0] as Dictionary
+	GlobalTradeSim._settle_single_batch(st_gt, hw_b, [])
+	var hw_p: Dictionary = st_gt.own_products[1] as Dictionary
+	_assert(int(hw_p["stock"]) == 300 - est_sold_hw and int(hw_p["stock_cost"]) == (300 - est_sold_hw) * 1000, "Audit #3: Unsold hardware returns to warehouse stock & stock_cost without destruction (stock=%d expected=%d)" % [int(hw_p["stock"]), 300 - est_sold_hw])
+	_assert(GlobalTradeSim._overseas_rival_pressure_mult(st_gt, "na") < 1.0, "Audit #13a: _overseas_rival_pressure_mult matches overseas_companies node/found_year")
+	var t_eu_pre: float = GlobalTradeSim.node_effective_tariff(st_gt, "eu", "ocean")
+	st_gt.story_flags["late_eu_compliance"] = true
+	_assert(GlobalTradeSim.node_effective_tariff(st_gt, "eu", "ocean") < t_eu_pre, "Audit #12: late_eu_compliance lowers EU effective tariff")
+
+	# 7. MarketSim: SaaS MRR price cap, SaaS COGS, no_renew agency
+	var st_mk: GameState = _new_game_at("tsinghua", "SaaS守恒", 4105, 2020, 4)
+	st_mk.own_products.append({
+		"id": 710, "name": "云协同", "category_id": 0, "kind": "software", "business_model": "saas",
+		"version": 1, "weighted_score": 88, "unit_cost": 100, "base_price": 1000, "sell_price": 2500,
+		"stock": 50, "stock_cost": 5000, "age_months": 14, "bug_risk": 2, "hype": 80, "obsolete": false,
+		"last_patch_turn": st_mk.turn_index, "saas_cohorts": [], "saas_paying_subs": 200.0,
+	})
+	st_mk.agencies.append({"pid": 99901, "name": "停续代理", "category_id": 0, "vendor": "测试厂", "months_left": 1, "stock": 5, "cost": 100, "no_renew": true})
+	var rn_blk: Dictionary = MarketSim.renew_agency(st_mk, _data, 99901)
+	_assert(not bool(rn_blk.get("ok", true)), "Audit #13d: renew_agency rejects no_renew agency")
+	st_mk.reset_month_ledger()
+	var mk_evs: Array = []
+	MarketSim.settle_monthly_market(st_mk, _data, RandomNumberGenerator.new(), mk_evs)
+	var saas_p: Dictionary = st_mk.own_products[0] as Dictionary
+	var max_mrr_exp: int = int(round(200.0 * 0.050 * 1000.0))
+	_assert(int(saas_p.get("saas_mrr_last", 999999)) <= max_mrr_exp, "Audit #5a: SaaS MRR anchored to base_price (%d <= %d)" % [int(saas_p.get("saas_mrr_last", 0)), max_mrr_exp])
+	_assert(int(st_mk.month_ledger.get("sales_cogs", 0)) > 0, "Audit #5b: SaaS store sales record consumed inventory COGS")
+
+	# 8. TalentSim SV/expat raise + age>=62 guard + acquire_rival tenant/royalty cleanup
+	var st_tl: GameState = _new_game_at("heir", "薪酬审计", 4106, 2015, 6)
+	st_tl.cash = 50000000
+	st_tl.sv_opened = true
+	st_tl.staff.clear()
+	var sv_m: Dictionary = {"id": 201, "name": "湾区架构师", "role": "software", "room": "lab", "tech_skill": 90, "biz_skill": 70, "loyalty": 70, "monthly_salary": 4000, "region": "sv", "sv_base_salary": 900, "sv_salary_mult": 1.0}
+	var ex_m: Dictionary = {"id": 9801, "name": "外派老将", "role": "software", "room": "lab", "tech_skill": 85, "biz_skill": 70, "loyalty": 80, "monthly_salary": 5000, "region": "zgc", "expat_sv": true}
+	st_tl.staff.append(sv_m)
+	st_tl.staff.append(ex_m)
+	var sv_eff0: int = TalentSim.effective_monthly_salary(st_tl, sv_m)
+	var r_sv: Dictionary = TalentSim.raise_salary(st_tl, 201, 0.20)
+	var sv_eff1: int = TalentSim.effective_monthly_salary(st_tl, sv_m)
+	_assert(bool(r_sv.get("ok", false)) and sv_eff1 > sv_eff0 and int(r_sv.get("delta", 0)) == sv_eff1 - sv_eff0, "Audit #8: SV talent raise_salary increases effective_monthly_salary accurately (%d -> %d)" % [sv_eff0, sv_eff1])
+	var ex_eff0: int = TalentSim.effective_monthly_salary(st_tl, ex_m)
+	var ex_prev: Dictionary = TalentSim.salary_raise_preview(st_tl, ex_m, 0.20)
+	var r_ex: Dictionary = TalentSim.raise_salary(st_tl, 9801, 0.20)
+	var ex_eff1: int = TalentSim.effective_monthly_salary(st_tl, ex_m)
+	_assert(bool(r_ex.get("ok", false)) and int(ex_prev.get("delta", -1)) == ex_eff1 - ex_eff0 and int(ex_prev.get("delta", 0)) > 0, "Audit #8: expat_sv raise preview delta matches real 1.15x payroll delta")
+	var old_tid: int = -1
+	for t_v in _data.talents:
+		var td: Dictionary = t_v as Dictionary
+		if TalentSim.current_talent_age(st_tl, td) >= 62 and int(td.get("appear_year", 1984)) <= st_tl.year:
+			old_tid = int(td["id"])
+			break
+	if old_tid >= 0:
+		var r_old_h: Dictionary = TalentSim.hire_talent(st_tl, _data, old_tid, "lab")
+		_assert(not bool(r_old_h.get("ok", true)), "Audit #18: hire_talent rejects retired talent (age >= 62)")
+	# acquire_rival clears tenants, pending_tenant_offers, active_patent_royalties
+	if not st_tl.rivals.is_empty():
+		var rv_t: Dictionary = st_tl.rivals[0] as Dictionary
+		var rv_id: int = int(rv_t["id"])
+		(st_tl.owned_sites[0] as Dictionary)["tenants"] = [{"rival_id": rv_id, "name": String(rv_t["name"]), "monthly_rent": 2000, "months_left": 10}]
+		st_tl.pending_tenant_offers.append({"landmark_id": 0, "rival_id": rv_id, "monthly_rent": 2000, "expires_turn": st_tl.turn_index + 3})
+		st_tl.active_patent_royalties.append({"product_id": 1, "rival_id": rv_id, "monthly_fee": 1000, "months_left": 6})
+		st_tl.reputation = 95
+		st_tl.cash = 900000000
+		var acq_r: Dictionary = RivalrySim.acquire_rival(st_tl, _data, rv_id)
+		_assert(bool(acq_r.get("ok", false)) and ((st_tl.owned_sites[0] as Dictionary).get("tenants", []) as Array).is_empty() and st_tl.pending_tenant_offers.is_empty() and st_tl.active_patent_royalties.is_empty(), "Audit #18: acquire_rival immediately purges tenants, tenant offers & patent royalties")
+
+	# 9. Cliff pivot cancel, SV dev_cost, endless tender & standard_wars, SV half rent
+	var st_misc: GameState = _new_game_at("tsinghua", "综合回归", 4107, 2002, 4)
+	st_misc.cliff_decisions["0"] = {"choice": 1, "successor_id": 17, "old_best_q": 85, "resolved": false, "inherit_consumed": true}
+	st_misc.active_projects.append({"id": 501, "name": "转轨测试", "category_id": 17, "cliff_pivot": true, "budget": 50000, "progress": 20.0})
+	OperationsSim.cancel_project(st_misc, 501)
+	_assert(not bool((st_misc.cliff_decisions["0"] as Dictionary).get("inherit_consumed", true)), "Audit #13f: cancel_project resets cliff_decisions inherit_consumed to false")
+	var bp_a: Dictionary = SiliconValleySim.estimate_blueprint_cost(st_misc, _data, 0)
+	var bp_b: Dictionary = SiliconValleySim.estimate_blueprint_cost(st_misc, _data, 16)
+	_assert(int(bp_a.get("cost", 0)) != int(bp_b.get("cost", 0)), "Audit #13b: SiliconValleySim.estimate_blueprint_cost reads category dev_cost instead of flat 36000")
+	_assert(not DomesticSimExt.pick_tender_for_date(_data, 2028, 4).is_empty(), "Audit #13c: pick_tender_for_date returns tenders in endless mode (2028)")
+	st_misc.owned_sites.append({"landmark_id": 101, "city": "sv", "mode": "rent", "role": "lab", "monthly_rent": 10000, "staff_capacity": 20})
+	var r_full: int = EstateSim.total_monthly_rent(st_misc)
+	st_misc.story_flags["bubble_sv_rent_half_until"] = st_misc.turn_index + 24
+	var r_half: int = EstateSim.total_monthly_rent(st_misc)
+	_assert(r_half == r_full - 5000, "Audit #13e: bubble_sv_rent_half_until halves SV landmark 101 rent (%d vs %d)" % [r_half, r_full])
+
+	# 10. V38StrategyWidgets.reset_view_state & IPO venue tag parity
+	V38StrategyWidgets._pending_confirm_mandate = "global_blitz"
+	V38StrategyWidgets.reset_view_state()
+	_assert(V38StrategyWidgets._pending_confirm_mandate.is_empty(), "Audit #14: V38StrategyWidgets.reset_view_state clears pending confirmation")
+	var st_sec: GameState = _new_game_at("heir", "增发测试", 4108, 2012, 5)
+	st_sec.ipo_completed = true
+	st_sec.listing_venue = "zgc"
+	st_sec.reputation = 80
+	st_sec.stocks.append({"id": 999, "name": "增发测试", "code": "ZGC8888", "price": 50.0, "base_price": 40.0, "held_shares": 0})
+	var sec_res: Dictionary = StockSim.execute_secondary_offering(st_sec, _data)
+	_assert(bool(sec_res.get("ok", false)) and not sec_res.has("ipo_venue"), "Audit #10: execute_secondary_offering does NOT set ipo_venue")
 
 
 func _check_ui_panel(panels: GamePanels, key: String, tab: int, touch_mode: bool, label: String) -> void:

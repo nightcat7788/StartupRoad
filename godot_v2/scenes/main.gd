@@ -9,7 +9,6 @@ const INTRO_FLAG_PATH: String = "user://zgc_v2_intro_seen.flag"
 const CelebrationOverlayScript := preload("res://ui/celebration_overlay.gd")
 const SaveFlowControllerScript := preload("res://core/save_flow_controller.gd")
 const StartFlowControllerScript := preload("res://core/start_flow_controller.gd")
-const NoticeFlowControllerScript := preload("res://core/notice_flow_controller.gd")
 const HudFlowControllerScript := preload("res://core/hud_flow_controller.gd")
 
 var data: DataLoader = null
@@ -263,7 +262,6 @@ var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
 var _save_flow: SaveFlowController = null
 var _start_flow: StartFlowController = null
-var _notice_flow: NoticeFlowController = null
 var _hud_flow: HudFlowController = null
 var _notice_queue: Array = []
 var _seen_ipo_celebration: bool = false
@@ -299,7 +297,6 @@ func _ready() -> void:
 	add_child(_audio)
 	_save_flow = SaveFlowControllerScript.new()
 	_start_flow = StartFlowControllerScript.new()
-	_notice_flow = NoticeFlowControllerScript.new()
 	_hud_flow = HudFlowControllerScript.new()
 	# 触屏模式兜底：AudioSynth 只在音频开启时才会跑 load_settings（那里顺带设置触屏模式），
 	# 这里统一再设一次，保证关掉声音的机器上触控布局同样生效。
@@ -467,6 +464,10 @@ func _handle_mobile_back() -> void:
 		_set_diorama_mode(false)
 		return
 	if _start_screen != null and _start_screen.visible:
+		var diff_ov: Node = _start_screen.get_node_or_null("DifficultyPopoverOverlay")
+		if diff_ov != null:
+			diff_ov.queue_free()
+			return
 		if _start_wizard_step == 2:
 			_set_start_wizard_step(1, true)
 		elif _start_wizard_step == 1:
@@ -599,7 +600,7 @@ func _layout_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 			entry.add_theme_font_size_override("font_size", 15 if is_touch else 12)
 	var narrow_map_top: bool = vp_w_sa < 840.0
 	if _map_district_bar != null:
-		var drawer_shift: int = 452 if (_panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark" and not is_touch and get_viewport_rect().size.x >= 1220.0) else 0
+		var drawer_shift: int = 452 if (_panels != null and _panels.is_drawer_open() and not is_touch and get_viewport_rect().size.x >= 1220.0) else 0
 		if narrow_map_top:
 			_map_district_bar.offset_left = 14 + pl - get_viewport_rect().size.x
 			_map_district_bar.offset_right = -14 - pr
@@ -780,7 +781,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_on_start_new_game()
 				get_viewport().set_input_as_handled()
 		elif kc == KEY_ESCAPE:
-			if _start_wizard_step == 2:
+			var diff_ov_k: Node = _start_screen.get_node_or_null("DifficultyPopoverOverlay")
+			if diff_ov_k != null:
+				diff_ov_k.queue_free()
+				get_viewport().set_input_as_handled()
+			elif _start_wizard_step == 2:
 				_set_start_wizard_step(1, true)
 				get_viewport().set_input_as_handled()
 			elif _start_wizard_step == 1:
@@ -1596,9 +1601,10 @@ func _build_wizard_step1_subview() -> void:
 			selected_difficulty, vp_w_d,
 			func(did: String) -> void:
 				selected_difficulty = did
-				selected_hardcore = (did == "hardcore")
+				# v3.7 四档难度仅调节 NPC 与市场外部压力，不再启用旧版 hardcore_mode 玩家现金/破产惩罚
+				selected_hardcore = false
 				if _start_flow != null:
-					_start_flow.selected_hardcore = selected_hardcore
+					_start_flow.select_difficulty(did)
 				if _audio != null:
 					_audio.play_sfx("click")
 				_refresh_start_wizard_styles()
@@ -2356,18 +2362,15 @@ func _current_preview_start_cash() -> int:
 	var p_rec: Dictionary = _protag_cards.get(selected_protagonist, {}) as Dictionary
 	var base_c: int = int(p_rec.get("base_cash", 25000))
 	var sdef: Dictionary = TurnEngine.SCENARIO_DEFS.get(selected_scenario, TurnEngine.SCENARIO_DEFS["1984"]) as Dictionary
-	var scaled_c: int = int(round(float(base_c) * float(sdef.get("cash_mult", 1.0))))
-	if selected_hardcore:
-		scaled_c = maxi(15000, int(round(float(scaled_c) * 0.80)))
-	return scaled_c
+	return int(round(float(base_c) * float(sdef.get("cash_mult", 1.0))))
 
 
 func _preview_company() -> GameState:
 	var talent_id: String = _start_flow.selected_talent_id()
-	var settings := [selected_protagonist, selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless, selected_challenge, talent_id]
+	var settings := [selected_protagonist, selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless, selected_challenge, talent_id, selected_difficulty]
 	if _opening_preview == null or settings != _opening_settings:
 		_opening_settings = settings
-		_opening_preview = TurnEngine.create_new_game(data, selected_protagonist, "中关村预览", _opening_seed, selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless, selected_challenge, _founder_name(), talent_id, true)
+		_opening_preview = TurnEngine.create_new_game(data, selected_protagonist, "中关村预览", _opening_seed, selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless, selected_challenge, _founder_name(), talent_id, true, selected_difficulty)
 	return _opening_preview
 
 
@@ -3972,25 +3975,43 @@ func _build_modal_panels_layer() -> void:
 		if is_heavy_launch:
 			_trigger_office_celebration("★ 新品首发 · %s ★" % pname_fx)
 	)
-	_panels.ipo_completed_in_ui.connect(func(raised_cash: int) -> void:
+	_panels.ipo_completed_in_ui.connect(func(raised_cash: int, venue: String) -> void:
 		_seen_ipo_celebration = true
+		var cname_ipo: String = state.company_name if state != null else "本公司"
+		var v_title: String = "恭喜！%s 成功登陆科创板 IPO" % cname_ipo
+		var v_text: String = "股票代码 ZGC8888 正式挂牌交易，募集发展资金 %s，公司声望 +15，迈入资本领航时代！" % ThemeFactory.fmt_money(raised_cash)
+		var v_btn: String = "查看科创股市 →"
+		var v_panel: String = "stocks"
+		var v_arg: int = -1
+		if venue == "na":
+			v_title = "%s 登陆北美科技板 IPO" % cname_ipo
+			v_text = "太平洋交易所代码 NA8888 挂牌交易，实收募资 %s，公司声望 +12，机构信任起点 60。" % ThemeFactory.fmt_money(raised_cash)
+			v_btn = "查看国际资本 →"
+			v_panel = "global_trade"
+			v_arg = 3
+		elif venue == "hk":
+			v_title = "%s 完成香港主板二次上市" % cname_ipo
+			v_text = "双地挂牌落地，二次发行募资 %s，公司声望 +6，估值上限拓宽 25%%。" % ThemeFactory.fmt_money(raised_cash)
+			v_btn = "查看国际资本 →"
+			v_panel = "global_trade"
+			v_arg = 3
 		var ipo_payload: Dictionary = {
 			"date": state.date_string() if state != null else "",
 			"items": [{
 				"type": "ipo_completed",
 				"severity": "gold",
 				"category_tag": "敲钟上市",
-				"title": "恭喜！%s 成功登陆科创板 IPO" % (state.company_name if state != null else "本公司"),
-				"text": "股票代码 ZGC8888 正式挂牌交易，募集发展资金 %s，公司声望 +15，迈入资本领航时代！" % ThemeFactory.fmt_money(raised_cash),
-				"action_label": "查看科创股市 →",
-				"action_panel": "stocks",
-				"action_arg": -1,
+				"title": v_title,
+				"text": v_text,
+				"action_label": v_btn,
+				"action_panel": v_panel,
+				"action_arg": v_arg,
 			}],
 		}
 		_panels.open_notice_panel("important_notice", ipo_payload, _notice_queue.size())
 		_play_ipo_celebration(raised_cash)
 		_trigger_active_floating_gain("★ 敲钟上市 +%s" % ThemeFactory.fmt_compact_money(raised_cash), ThemeFactory.COL_GOLD_LIGHT, "boss")
-		_trigger_office_celebration("★ 敲钟上市 · %s ★" % (state.company_name if state != null else "本公司"))
+		_trigger_office_celebration("★ 敲钟上市 · %s ★" % cname_ipo)
 	)
 	_panels.office_view_requested.connect(func() -> void:
 		_panels.close_panel()
@@ -4280,7 +4301,7 @@ func _should_show_map_ad_card(vp_sz: Vector2) -> bool:
 
 
 func _sync_map_overlay_visibility() -> void:
-	var is_lm_drawer: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
+	var is_lm_drawer: bool = _panels != null and _panels.is_drawer_open()
 	var any_panel: bool = _panels != null and _panels.visible
 	var show_map_tools: bool = (active_view == "city") and (not _diorama_mode) and (not is_lm_drawer)
 	var vp_sz_now: Vector2 = get_viewport_rect().size if is_inside_tree() else Vector2(1366.0, 820.0)
@@ -4715,7 +4736,7 @@ func _sync_panel_overlay_state() -> void:
 			_city_view.keyboard_nav_enabled = false
 			_city_view.set_modal_paused(_panels.visible)
 		return
-	var is_lm_drawer: bool = _panels.visible and String(_panels.get("_current_panel")) == "landmark"
+	var is_lm_drawer: bool = _panels.is_drawer_open()
 	if _office_view != null:
 		_office_view.set_overlay_dimmed(_panels.visible and not is_lm_drawer)
 		_office_view.set_side_panel_suppressed(is_lm_drawer)
@@ -4736,7 +4757,7 @@ func _sync_panel_overlay_state() -> void:
 func _record_hof_if_eligible() -> void:
 	if state == null or data == null:
 		return
-	var is_terminal: bool = state.bankrupt or state.completed_43_years
+	var is_terminal: bool = state.bankrupt or state.has_completed_scenario()
 	# 提前结算与正式终局分开去重：提前看过评价后，真正通关/破产仍须更新最终战绩。
 	if is_terminal:
 		if state.hof_terminal_recorded:
@@ -4793,7 +4814,7 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 
 func _refresh_hub_pills() -> void:
 	var cur_p: String = String(_panels.get("_current_panel")) if (_panels != null and _panels.visible) else ""
-	var show_view_active: bool = cur_p.is_empty() or cur_p == "landmark"
+	var show_view_active: bool = cur_p.is_empty() or (_panels != null and _panels.is_drawer_open())
 	ThemeFactory.style_hud_pill_tab(_btn_city, show_view_active and active_view == "city")
 	ThemeFactory.style_hud_pill_tab(_btn_office, show_view_active and active_view == "office")
 	# v3.0 底部工作台同步高亮：打开任意 L2 工作台时，底栏对应中枢亮电光蓝，支持一键直切
@@ -4818,14 +4839,6 @@ func _refresh_hub_pills() -> void:
 			ThemeFactory.style_hud_button(db, ThemeFactory.COL_GOLD, 6, 8, 5)
 		else:
 			ThemeFactory.style_hud_button(db, ThemeFactory.COL_PRIMARY, 9, 10, 5)
-
-
-func _open_map_ad_from_dock() -> void:
-	# 底部指挥坞「品牌广宣」：切到地图视图并展开全城广宣投放浮卡
-	if _panels != null and _panels.visible:
-		_panels.close_panel()
-	_switch_main_view("city")
-	_toggle_map_ad_popover(true)
 
 
 func _perform_autosave(rotate_backup: bool = true) -> bool:
@@ -5235,20 +5248,6 @@ func _play_ending_celebration() -> void:
 	_celebration.play_ending_hall(end_payload)
 
 
-func _play_era_headline_celebration() -> void:
-	# ④ 时代号外历史抉择（0.5s 轻量）：标题 / 年份 / 导语全部取自 pending_era_event
-	if _celebration == null or state == null:
-		return
-	var ev: Dictionary = state.pending_era_event
-	if ev.is_empty():
-		return
-	_celebration.play_era_headline({
-		"title": String(ev.get("title", "")),
-		"year": int(ev.get("year", state.year)),
-		"desc": String(ev.get("desc", "")),
-	})
-
-
 func _play_milestone_celebration(ev: Dictionary) -> void:
 	# ⑤ 时代目标达成 / 里程碑（0.6s 轻量）：标题与正文取自事件，称号优先读 badge/label 或从「」/【】提取
 	if _celebration == null:
@@ -5544,8 +5543,6 @@ func _reset_session_ui_state() -> void:
 	_pending_grade_banner.clear()
 	_pending_era_transition.clear()
 	_clear_routine_toasts()
-	if _notice_flow != null:
-		_notice_flow.clear()
 	_guide_first_pulse_done = false
 	_hof_recorded_for_run = false
 	if _autopilot_popover != null:
@@ -5648,7 +5645,7 @@ func _switch_main_view(v: String) -> void:
 	if v == "office":
 		if _city_view != null:
 			_office_view.set_atmosphere_night(_city_view.get_night_intensity())
-		var is_lm_now: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
+		var is_lm_now: bool = _panels != null and _panels.is_drawer_open()
 		_office_view.set_overlay_dimmed(_panels != null and _panels.visible and not is_lm_now, true)
 		_office_sync_dirty = true
 	else:
@@ -5870,8 +5867,6 @@ func _enqueue_monthly_gazette(quarter_steps: int = 1) -> bool:
 func _drain_notice_queue() -> bool:
 	if state == null or state.bankrupt or state.completed_43_years:
 		_notice_queue.clear()
-		if _notice_flow != null:
-			_notice_flow.clear()
 		return false
 	if _start_screen != null and _start_screen.visible:
 		return false
@@ -5881,8 +5876,6 @@ func _drain_notice_queue() -> bool:
 		return false
 	while not _notice_queue.is_empty():
 		var front: Dictionary = _notice_queue.pop_front() as Dictionary
-		if _notice_flow != null:
-			_notice_flow.pop_front()
 		var pid: String = String(front.get("panel", ""))
 		if pid.is_empty():
 			continue
@@ -6001,10 +5994,12 @@ func _on_advance_month() -> void:
 			if banner_ev.is_empty():
 				banner_ev = ev
 			_trigger_office_celebration("★ 现象级爆款 · %s ★" % String(ev.get("title", "畅销大卖")))
-		elif et in ["research_completed", "milestone_reached", "era_complete", "annual_award"]:
+		elif et in ["research_completed", "milestone_reached", "era_complete", "annual_award", "endless_milestone"]:
 			has_fanfare = true
 			if banner_ev.is_empty():
 				banner_ev = ev
+			if et == "endless_milestone" and DisplayServer.get_name() != "headless":
+				_record_hof_if_eligible()
 		elif et == "grade_promoted":
 			has_fanfare = true
 			grade_promo_ev = ev as Dictionary
@@ -6579,7 +6574,7 @@ func _sync_all_views() -> void:
 		PlatformBridge.update_game_rich_presence(state, data)
 
 	_refresh_guide_card()
-	var modal_covers_city: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) != "landmark"
+	var modal_covers_city: bool = _panels != null and _panels.visible and not _panels.is_drawer_open()
 	if active_view == "city" and not modal_covers_city:
 		_city_3d_sync_dirty = false
 		_city_view.refresh_3d_buildings()

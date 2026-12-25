@@ -289,7 +289,6 @@ var _canopy_near: ArrayMesh = null
 var _canopy_instances: Array[MultiMeshInstance3D] = []
 var _mat_foliage_vc: StandardMaterial3D = null
 var _shadow_fit_far: float = -1.0
-var _mat_poster: StandardMaterial3D = null
 
 # 相机轨道状态（支持平滑阻尼与预设镜头）
 var cam_target: Vector3 = Vector3(0.0, 20.0, -14.0)

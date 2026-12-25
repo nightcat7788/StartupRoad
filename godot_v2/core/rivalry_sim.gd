@@ -144,7 +144,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			var emp_cid_t: int = int(t.get("employer_cid", 0))
 			if emp_cid_t > 0 and state.acquired_rival_ids.has(str(emp_cid_t)):
 				continue
-			if int(t.get("appear_year", 1984)) <= state.year and not bool(t.get("free_agent", true)) and not state.hired_talent_ids.has(str(tid)) and not state.poach_discount_ids.has(str(tid)):
+			if int(t.get("appear_year", 1984)) <= state.year and TalentSim.current_talent_age(state, t) < 62 and not bool(t.get("free_agent", true)) and not state.hired_talent_ids.has(str(tid)) and not state.poach_discount_ids.has(str(tid)):
 				locked.append(t)
 		if locked.is_empty():
 			return {"ok": false, "msg": "暂无可渗透的友商在职高管。"}
@@ -786,6 +786,25 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		if int(rp.get("rival_id", -1)) != rival_id:
 			kept_rp.append(rp)
 	state.rival_products = kept_rp
+	for os_t in state.owned_sites:
+		var os_td: Dictionary = os_t as Dictionary
+		var tn_v: Variant = os_td.get("tenants", [])
+		if tn_v is Array and not (tn_v as Array).is_empty():
+			var kept_tn: Array = []
+			for tn_v_item in (tn_v as Array):
+				if int((tn_v_item as Dictionary).get("rival_id", -1)) != rival_id:
+					kept_tn.append(tn_v_item)
+			os_td["tenants"] = kept_tn
+	var kept_to: Array = []
+	for to_v in state.pending_tenant_offers:
+		if int((to_v as Dictionary).get("rival_id", -1)) != rival_id:
+			kept_to.append(to_v)
+	state.pending_tenant_offers = kept_to
+	var kept_roy_ma: Array = []
+	for roy_ma in state.active_patent_royalties:
+		if int((roy_ma as Dictionary).get("rival_id", -1)) != rival_id:
+			kept_roy_ma.append(roy_ma)
+	state.active_patent_royalties = kept_roy_ma
 	var rd_boost: float = float(pv["rd_boost"])
 	var rd_ma_res: Dictionary = state.add_rd_bonus(rd_boost)
 	var actual_rd_gain: float = maxf(0.0, float(rd_ma_res.get("added", 0.0)))

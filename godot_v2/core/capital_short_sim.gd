@@ -315,14 +315,13 @@ static func resolve_vc_buyback(state: GameState, action: String) -> Dictionary:
 	var def: Dictionary = VC_DEFS.get(String(vc.get("id", "vc_redpine")), VC_DEFS["vc_redpine"]) as Dictionary
 	var buyback_amt: int = int(vc.get("buyback_amount", 0))
 	if action == "buyback":
-		var pay: int = mini(state.cash, buyback_amt)
+		var pay: int = mini(maxi(0, state.cash), buyback_amt)
 		var shortfall: int = maxi(0, buyback_amt - pay)
 		state.cash -= pay
 		if pay > 0:
 			state.record_ledger("financing_out", pay)
 		if shortfall > 0:
-			state.debt += shortfall
-			state.debt_monthly_rate = maxf(state.debt_monthly_rate, StockSim.effective_bank_loan_monthly_rate(state))
+			state.add_debt(shortfall, StockSim.effective_bank_loan_monthly_rate(state))
 		state.ipo_external_equity_pct = maxf(0.0, state.ipo_external_equity_pct - float(vc.get("equity_pct", 0.06)))
 		var vnm: String = String(vc.get("name", "战略 VC"))
 		state.strategic_vc = {}
@@ -442,7 +441,7 @@ static func execute_na_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.add_chronicle("太平洋交易所敲钟", "登陆北美科技板（估值 %s，实收募资 %s，机构信任起点 60）。" % [
 		ThemeFactory.fmt_compact_money(val), ThemeFactory.fmt_compact_money(net_raise)
 	])
-	return {"ok": true, "net_raise": net_raise, "msg": "北美科技板敲钟完成，到账募资 %s（估值 %s）。" % [ThemeFactory.fmt_compact_money(net_raise), ThemeFactory.fmt_compact_money(val)]}
+	return {"ok": true, "net_raise": net_raise, "ipo_venue": "na", "msg": "北美科技板敲钟完成，到账募资 %s（估值 %s）。" % [ThemeFactory.fmt_compact_money(net_raise), ThemeFactory.fmt_compact_money(val)]}
 
 
 static func execute_hk_secondary_listing(state: GameState, data: DataLoader) -> Dictionary:
@@ -467,7 +466,7 @@ static func execute_hk_secondary_listing(state: GameState, data: DataLoader) -> 
 		ps["high"] = snappedf(float(ps.get("high", 200.0)) * 1.25, 0.01)
 	state.add_reputation(6)
 	state.add_chronicle("香港主板二次上市", "完成北美与香港双地挂牌，募资 %s，估值上限拓宽 25%%。" % ThemeFactory.fmt_compact_money(raise_amt))
-	return {"ok": true, "net_raise": raise_amt, "msg": "香港主板二次上市完成，募资 %s，双地估值上限提升 25%%。" % ThemeFactory.fmt_compact_money(raise_amt)}
+	return {"ok": true, "net_raise": raise_amt, "ipo_venue": "hk", "msg": "香港主板二次上市完成，募资 %s，双地估值上限提升 25%%。" % ThemeFactory.fmt_compact_money(raise_amt)}
 
 
 static func privatize_delist(state: GameState, data: DataLoader) -> Dictionary:

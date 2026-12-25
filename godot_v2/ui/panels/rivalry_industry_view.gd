@@ -163,11 +163,12 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(desc_l)
 
-		var est_maint: int = int(r.get("est_monthly_maint", 0))
+		var gnd_ov: Dictionary = GlobalTradeSim.ensure_nodes(state).get(rid, {}) as Dictionary
 		var aff_hint: String = String(r.get("affinity_hint", ""))
-		if est_maint > 0:
-			var maint_l: Label = UiWidgets.make_label("月合规运维 %s" % ThemeFactory.fmt_compact_money(est_maint), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
-			vb.add_child(maint_l)
+		var trade_stat_txt: String = ("全球贸易节点运行中 · 上月净结 %s%s" % [ThemeFactory.fmt_compact_money(int(gnd_ov.get("last_net", 0))), " · 海外仓已建" if bool(gnd_ov.get("warehouse", false)) else ""]) if expanded else "落地即开通【全球贸易】品牌直营通道（无月度固定合规费）"
+		var maint_l: Label = UiWidgets.make_label(trade_stat_txt, ThemeFactory.FONT_META, ThemeFactory.COL_PRIMARY if expanded else ThemeFactory.COL_TEXT_SUB)
+		maint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(maint_l)
 		if not aff_hint.is_empty():
 			var aff_l: Label = UiWidgets.make_label("适配赛道：%s" % aff_hint, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 			aff_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -198,7 +199,7 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 					if on_action.is_valid():
 						on_action.call(w_res, "click" if bool(w_res.get("ok", false)) else "alert"),
 				"danger", 3.0, ThemeFactory.eff_btn_height(34.0))
-			btn_wd.tooltip_text = "撤出【%s】海外市场停止月度合规运维支出（保留历史营收，日后可重新开拓）" % String(r.get("name", rid))
+			btn_wd.tooltip_text = "撤出【%s】海外市场与全球贸易品牌节点（保留历史营收，日后可重新开拓）" % String(r.get("name", rid))
 			btn_wd.custom_minimum_size = Vector2(104, ThemeFactory.eff_btn_height(34.0))
 			act_row.add_child(btn_wd)
 		else:

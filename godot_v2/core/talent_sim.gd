@@ -450,6 +450,8 @@ static func approach_poach_target(state: GameState, data: DataLoader, talent_id:
 		return {"ok": false, "msg": "该人才为在野专才，可直接招募无需挖角谈判。"}
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村。" % String(t.get("name", ""))}
+	if current_talent_age(state, t) >= 62:
+		return {"ok": false, "msg": "%s 已年满 62 岁退隐江湖，不再出山应聘。" % String(t.get("name", ""))}
 	var ps: Dictionary = get_poach_state(state, data, talent_id)
 	var min_r: int = int(ps["min_rep"])
 	var emp: Dictionary = ps["employer"] as Dictionary
@@ -619,6 +621,7 @@ static func poach_offer_preview(state: GameState, data: DataLoader, talent_id: i
 		"fee": fee,
 		"deposit_if_fail": deposit,
 		"new_salary": new_sal,
+		"sal_mult": sal_mult,
 		"init_loyalty": init_loy,
 		"success_pct": chance,
 		"can_offer": can_offer,
@@ -639,6 +642,8 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		return hire_talent(state, data, talent_id, room)
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村。" % String(t.get("name", ""))}
+	if current_talent_age(state, t) >= 62:
+		return {"ok": false, "msg": "%s 已年满 62 岁退隐江湖，不再出山应聘。" % String(t.get("name", ""))}
 	var cap: int = EstateSim.total_staff_capacity(state)
 	if state.staff.size() >= cap:
 		return {"ok": false, "msg": "办公工位已满（%d/%d），请先扩建写字楼。" % [state.staff.size(), cap]}
@@ -713,6 +718,7 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		"region": "sv" if _is_sv_talent(t) else "zgc",
 		"city": "sv" if _is_sv_talent(t) else "zgc",
 		"sv_base_salary": int(t.get("sv_base_salary", t.get("monthly_salary", 0))) if _is_sv_talent(t) else 0,
+		"sv_salary_mult": float(prev.get("sal_mult", 1.0)) if _is_sv_talent(t) else 1.0,
 	}
 	if _is_sv_talent(t):
 		SiliconValleySim.record_bubble_deal(state, "talent_%d" % talent_id)
@@ -789,7 +795,7 @@ static func expected_fair_salary(state: GameState, m: Dictionary) -> int:
 
 static func staff_mood_info(state: GameState, m: Dictionary) -> Dictionary:
 	var mood_v: int = clampi(int(m.get("mood", 78)), 0, 100)
-	var cur_s: int = int(m.get("monthly_salary", 600))
+	var cur_s: int = current_base_salary(state, m)
 	var fair_s: int = expected_fair_salary(state, m)
 	var underpaid: bool = cur_s < int(round(float(fair_s) * 0.85))
 	var needs_r: bool = bool(m.get("needs_raise", false)) or (underpaid and mood_v < 68)
@@ -920,6 +926,8 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 		return {"ok": false, "msg": "请先开通硅谷据点后再招募湾区人才。"}
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村（预计 %d 年登场）。" % [String(t.get("name", "")), int(t.get("appear_year", 1985))]}
+	if current_talent_age(state, t) >= 62:
+		return {"ok": false, "msg": "%s 已年满 62 岁退隐江湖，不再出山应聘。" % String(t.get("name", ""))}
 	var is_free: bool = bool(t.get("free_agent", true))
 	var sal: int = _poach_scaled_salary(state, t)
 	var emp_name: String = String(t.get("employer_name", "中关村友商"))
@@ -1002,10 +1010,10 @@ static func underpaid_staff_summary(state: GameState) -> Dictionary:
 			continue
 		var mi: Dictionary = staff_mood_info(state, m)
 		if bool(mi["needs_raise"]):
-			var cur_s: int = int(m.get("monthly_salary", 600))
+			var cur_s: int = current_base_salary(state, m)
 			var tgt_s: int = maxi(cur_s + 100, int(mi["fair_salary"]))
 			var tid := int(m.get("id", -1))
-			var delta := _salary_with_stipend(state, tid, tgt_s) - effective_monthly_salary(state, m)
+			var delta := _effective_salary_for_base(state, m, tgt_s) - effective_monthly_salary(state, m)
 			list.append({"id": tid, "index": i, "target": tgt_s, "delta": delta})
 			add_sum += delta
 	return {"list": list, "count": list.size(), "add_payroll": add_sum}
@@ -1018,7 +1026,7 @@ static func raise_underpaid_to_market(state: GameState) -> Dictionary:
 		return {"ok": false, "msg": "本月暂无待处理的加薪诉求。"}
 	for item in list:
 		var m: Dictionary = state.staff[item.index]
-		m["monthly_salary"] = item.target
+		apply_member_base_salary(state, m, int(item.target))
 		m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
 		m["mood"] = mini(100, int(m.get("mood", 70)) + 24)
 		m["needs_raise"] = false
@@ -1028,9 +1036,9 @@ static func raise_underpaid_to_market(state: GameState) -> Dictionary:
 
 
 static func salary_raise_preview(state: GameState, member: Dictionary, pct: float) -> Dictionary:
-	var base := int(member.get("monthly_salary", 600))
+	var base := current_base_salary(state, member)
 	var target := maxi(base + 100, roundi(base * (1.0 + pct)))
-	var delta := _salary_with_stipend(state, int(member.get("id", -1)), target) - effective_monthly_salary(state, member)
+	var delta := _effective_salary_for_base(state, member, target) - effective_monthly_salary(state, member)
 	return {"target": target, "delta": delta}
 
 
@@ -1066,13 +1074,15 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 			if int(m.get("last_raise_turn", -99)) == state.turn_index:
 				return {"ok": false, "msg": "%s 本月已调过薪，请下月再议。" % String(m["name"])}
 			var preview := salary_raise_preview(state, m, pct)
-			var new_s := int(preview.target)
-			m["monthly_salary"] = new_s
+			var before_eff := effective_monthly_salary(state, m)
+			apply_member_base_salary(state, m, int(preview.target))
+			var new_s := current_base_salary(state, m)
+			var real_delta := effective_monthly_salary(state, m) - before_eff
 			m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
 			m["mood"] = mini(100, int(m.get("mood", 78)) + 24)
 			m["needs_raise"] = false
 			m["last_raise_turn"] = state.turn_index
-			return {"ok": true, "delta": preview.delta, "msg": "%s 底薪调至 ¥%d/月，含津贴月支出增加 ¥%d。忠诚 %d，情绪 %d。" % [String(m["name"]), new_s, preview.delta, int(m["loyalty"]), int(m["mood"])]}
+			return {"ok": true, "delta": real_delta, "msg": "%s 底薪调至 ¥%d/月，含津贴月支出增加 ¥%d。忠诚 %d，情绪 %d。" % [String(m["name"]), new_s, real_delta, int(m["loyalty"]), int(m["mood"])]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
 
@@ -1395,17 +1405,43 @@ static func executive_bonus_summary(state: GameState) -> Dictionary:
 	return res
 
 
-static func effective_monthly_salary(state: GameState, member: Dictionary) -> int:
-	var base: int = int(member.get("monthly_salary", 0))
+static func _sv_indexed_base_salary(state: GameState, member: Dictionary, mult_override: float = -1.0) -> int:
+	var sv_b: int = int(member.get("sv_base_salary", 0))
+	var m: float = mult_override if mult_override > 0.0 else maxf(0.5, float(member.get("sv_salary_mult", 1.0)))
+	return maxi(400, int(round(float(sv_b) * m * EstateSim.era_wage_mult(state.year) * SiliconValleySim.sv_wage_conv(state.year) / 100.0)) * 100)
+
+
+static func current_base_salary(state: GameState, member: Dictionary) -> int:
+	if state != null and String(member.get("region", "")) == "sv" and int(member.get("sv_base_salary", 0)) > 0:
+		return _sv_indexed_base_salary(state, member)
+	return int(member.get("monthly_salary", 0))
+
+
+static func _effective_salary_for_base(state: GameState, member: Dictionary, target_base: int) -> int:
 	if state == null or member.is_empty():
-		return base
-	if String(member.get("region", "")) == "sv" and int(member.get("sv_base_salary", 0)) > 0:
-		base = int(round(float(int(member["sv_base_salary"])) * EstateSim.era_wage_mult(state.year) * SiliconValleySim.sv_wage_conv(state.year) / 100.0)) * 100
+		return target_base
 	var tid: int = int(member.get("id", -1))
-	var eff: int = _salary_with_stipend(state, tid, base)
+	var eff: int = _salary_with_stipend(state, tid, target_base)
 	if bool(member.get("expat_sv", false)):
 		eff = int(round(float(eff) * 1.15))
 	return eff
+
+
+static func apply_member_base_salary(state: GameState, member: Dictionary, new_base: int) -> void:
+	var old_base: int = maxi(100, current_base_salary(state, member))
+	var tgt: int = maxi(old_base, new_base)
+	if state != null and String(member.get("region", "")) == "sv" and int(member.get("sv_base_salary", 0)) > 0:
+		var old_m: float = maxf(0.5, float(member.get("sv_salary_mult", 1.0)))
+		member["sv_salary_mult"] = clampf(old_m * (float(tgt) / float(old_base)), 0.5, 4.0)
+		member["monthly_salary"] = _sv_indexed_base_salary(state, member)
+	else:
+		member["monthly_salary"] = tgt
+
+
+static func effective_monthly_salary(state: GameState, member: Dictionary) -> int:
+	if state == null or member.is_empty():
+		return int(member.get("monthly_salary", 0))
+	return _effective_salary_for_base(state, member, current_base_salary(state, member))
 
 
 static func _salary_with_stipend(state: GameState, tid: int, base: int) -> int:

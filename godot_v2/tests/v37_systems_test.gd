@@ -383,6 +383,7 @@ func _test_tech_tree_reuse_tenders_supply_and_save(data: DataLoader) -> void:
 		st_arb.domestic_tender_offer = t_off.duplicate(true)
 		var sub_sp: Dictionary = DomesticSimExt.submit_tender_bid(st_arb, data, 950, 0.35)
 		st_arb.own_products[0]["sell_price"] = 3000
+		st_arb.domestic_tender_active = {}
 		st_arb.domestic_tender_offer = t_off.duplicate(true)
 		var sub_bs: Dictionary = DomesticSimExt.submit_tender_bid(st_arb, data, 950, 0.35)
 		_assert(int(sub_sp.get("monthly_net", -1)) == int(sub_bs.get("monthly_net", -2)), "Anti-exploit: 2.5x price spike yields identical tender monthly_net")

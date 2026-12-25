@@ -2331,22 +2331,6 @@ func _draw_ambient_role_tag(feet_pos: Vector2, role_s: String, is_vip: bool, bol
 	draw_string(bold_font, Vector2(tr.position.x + 6.0, tr.position.y + 11.0), role_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, tc)
 
 
-func _draw_dashed_rect(r: Rect2, col: Color, width: float = 1.2, dash: float = 5.0, gap: float = 3.5) -> void:
-	var step: float = dash + gap
-	var x: float = r.position.x
-	while x < r.end.x:
-		var x2: float = minf(x + dash, r.end.x)
-		draw_line(Vector2(x, r.position.y), Vector2(x2, r.position.y), col, width, true)
-		draw_line(Vector2(x, r.end.y), Vector2(x2, r.end.y), col, width, true)
-		x += step
-	var y: float = r.position.y
-	while y < r.end.y:
-		var y2: float = minf(y + dash, r.end.y)
-		draw_line(Vector2(r.position.x, y), Vector2(r.position.x, y2), col, width, true)
-		draw_line(Vector2(r.end.x, y), Vector2(r.end.x, y2), col, width, true)
-		y += step
-
-
 func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: int, bold_font: Font, exec_code: String = "") -> Rect2:
 	var has_bar: bool = loy >= 0
 	var has_exec: bool = not exec_code.is_empty() and _draw_exec_tag_box != null

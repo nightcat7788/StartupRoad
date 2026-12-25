@@ -331,7 +331,13 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("display", "frame_limit", frame_limit)
 	cfg.set_value("display", "sky_mode", sky_mode)
 	cfg.set_value("display", "touch_ui_mode", touch_ui_mode)
-	cfg.save(cfg_path)
+	var tmp_cfg: String = cfg_path + ".tmp"
+	if cfg.save(tmp_cfg) == OK:
+		if not GameState._atomic_replace_file(tmp_cfg, cfg_path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg))
+			cfg.save(cfg_path)
+	else:
+		cfg.save(cfg_path)
 
 
 static func is_mobile_platform() -> bool:

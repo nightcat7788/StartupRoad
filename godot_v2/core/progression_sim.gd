@@ -647,7 +647,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 		"ms_spy_law": (state.spy_ops_done >= 1 or state.lawsuits_won >= 1),
 		"ms_ipo": state.ipo_completed,
 		"ms_ten_million": nw >= 10000000,
-		"ms_empire": (nw >= 100000000 or (state.completed_43_years and state.start_year <= 1984)),
+		"ms_empire": (nw >= 100000000 or (state.has_completed_scenario() and state.start_year <= 1984)),
 		"ms_oem_master": state.total_oem_profit >= 100000,
 		"ms_patent_lord": has_patent_lic,
 		"ms_ma_tycoon": state.ma_deals_done >= 1,

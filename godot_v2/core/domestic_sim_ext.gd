@@ -96,10 +96,11 @@ static func building_synergy(state: GameState, data: DataLoader = null) -> Dicti
 static func pick_tender_for_date(data: DataLoader, year: int, month: int) -> Dictionary:
 	if data == null or year < 1990 or not (month in [4, 10]):
 		return {}
+	var eff_y: int = mini(year, 2026)
 	var pool: Array = []
 	for t_v in data.domestic_tenders:
 		var td: Dictionary = t_v as Dictionary
-		if int(td.get("month", 0)) == month and year >= int(td.get("year_start", 1990)) and year <= int(td.get("year_end", 2026)):
+		if int(td.get("month", 0)) == month and eff_y >= int(td.get("year_start", 1990)) and eff_y <= int(td.get("year_end", 2026)):
 			pool.append(td)
 	if pool.is_empty():
 		return {}
@@ -211,6 +212,8 @@ static func score_tender_bid(state: GameState, tender: Dictionary, prod: Diction
 static func submit_tender_bid(state: GameState, data: DataLoader, product_id: int, bid_discount_pct: float = 0.10) -> Dictionary:
 	if state == null or state.domestic_tender_offer.is_empty():
 		return {"ok": false, "msg": "当前无在开期的年度政企框架集采标段。"}
+	if not state.domestic_tender_active.is_empty():
+		return {"ok": false, "msg": "当前尚有履约中的政企框架集采协议（余 %d 月），请待结案后再投新标。" % int(state.domestic_tender_active.get("months_left", 1))}
 	var tender: Dictionary = state.domestic_tender_offer
 	var target_cat: int = int(tender.get("category_id", -1))
 	var prod: Dictionary = {}
@@ -245,7 +248,11 @@ static func submit_tender_bid(state: GameState, data: DataLoader, product_id: in
 	for sw in state.standard_wars:
 		var swd: Dictionary = sw as Dictionary
 		if String(swd.get("status", "")) == "active":
-			swd["progress"] = minf(100.0, float(swd.get("progress", 0.0)) + 8.0)
+			var p_sc: float = float(swd.get("p_score", 0.0))
+			var r_sc: float = float(swd.get("r_score", 0.0))
+			p_sc += maxf(12.0, (p_sc + r_sc) * 0.10)
+			swd["p_score"] = snappedf(p_sc, 0.01)
+			swd["share"] = snappedf(clampf(p_sc / maxf(1.0, p_sc + r_sc), 0.0, 1.0), 0.001)
 			break
 	state.add_chronicle("框架集采中标", "%s中标【%s】6个月框架协议（综合分 %.1f），月稳定净利 %s。" % [String(prod.get("name", "")), String(tender.get("buyer", "")), float(eval["score"]), ThemeFactory.fmt_compact_money(monthly_net)])
 	return {"ok": true, "won": true, "score": eval["score"], "monthly_net": monthly_net, "msg": "%s 锁定 6 个月供货（月净利 %s，标准进度 +8%%，声望 +3）。" % [String(tender.get("win_news", "中标成功。")), ThemeFactory.fmt_compact_money(monthly_net)]}

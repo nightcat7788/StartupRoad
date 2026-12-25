@@ -15,10 +15,6 @@ static func reset_view_state() -> void:
 	_pending_confirm_mandate = ""
 
 
-static func render_mandate_compact(parent: VBoxContainer, state: GameState, data: DataLoader, on_notify: Callable) -> void:
-	render_mandate_strip(parent, state, data, on_notify, true)
-
-
 static func render_mandate_strip(parent: VBoxContainer, state: GameState, data: DataLoader, on_notify: Callable, compact: bool = false) -> void:
 	if parent == null or state == null:
 		return
@@ -112,7 +108,7 @@ static func render_mandate_strip(parent: VBoxContainer, state: GameState, data: 
 		, CONNECT_DEFERRED)
 		opts_flow.add_child(btn)
 
-	if not _pending_confirm_mandate.is_empty() and can_switch and V38StrategySim.MANDATE_DEFS.has(_pending_confirm_mandate) and _pending_confirm_mandate != cur_id:
+	if not _pending_confirm_mandate.is_empty() and can_switch and V38StrategySim.MANDATE_DEFS.has(_pending_confirm_mandate) and _pending_confirm_mandate != cur_id and bool(V38StrategySim.is_mandate_unlocked(state, _pending_confirm_mandate).get("unlocked", false)):
 		var pend_id: String = _pending_confirm_mandate
 		var pdef: Dictionary = V38StrategySim.MANDATE_DEFS[pend_id] as Dictionary
 		var cf_bar: PanelContainer = _make_panel_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 8, 9, 5)

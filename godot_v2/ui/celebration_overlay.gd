@@ -19,7 +19,6 @@ extends Control
 const SHOW_GALA: float = 2.5
 const SHOW_IPO: float = 2.5
 const SHOW_ENDING: float = 3.0
-const SHOW_HEADLINE: float = 0.5
 const SHOW_MILESTONE: float = 0.6
 const SHOW_ERA_TRANSITION: float = 3.4
 const MAX_SHOW_SECONDS: float = 3.4
@@ -531,64 +530,6 @@ func play_ending_hall(payload: Dictionary) -> void:
 	else:
 		elapsed += 0.14
 	tw.tween_interval(maxf(0.0, minf(SHOW_ENDING, MAX_SHOW_SECONDS) - elapsed))
-	tw.tween_callback(_finish_show)
-
-
-## ④ 时代号外历史抉择（轻量顶部非阻塞横幅）：不遮挡弹窗正文、不拦截点击
-func play_era_headline(payload: Dictionary) -> void:
-	if not _begin_show():
-		return
-	_non_blocking = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_scrim.visible = false
-	var vs: Vector2 = _vp()
-
-	var title_s: String = String(payload.get("title", ""))
-	var year_v: int = int(payload.get("year", 0))
-	var desc_s: String = String(payload.get("desc", ""))
-
-	var card: Control = Control.new()
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var card_w: float = minf(vs.x - 140.0, 620.0)
-	var target_x: float = (vs.x - card_w) * 0.5
-	card.size = Vector2(card_w, 72)
-	card.position = Vector2(target_x, -86.0)
-	_stage.add_child(card)
-
-	var bg: Panel = Panel.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_RULE, 6, 2, 16, 8, 4))
-	card.add_child(bg)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.size = Vector2(card_w - 110.0, 56.0)
-	vb.position = Vector2(16.0, 8.0)
-	card.add_child(vb)
-
-	var tag: Label = _mk_label("【时代号外 · %d】 %s" % [year_v, _trim(title_s, 22)], ThemeFactory.FONT_BODY, ThemeFactory.COL_NEWSPRINT_SEAL, true)
-	vb.add_child(tag)
-	var dl: Label = _mk_label(_trim(desc_s, 34), ThemeFactory.FONT_META, ThemeFactory.COL_NEWSPRINT_SUB, false)
-	vb.add_child(dl)
-
-	var stamp: UiWidgets.AngledClearStamp = UiWidgets.AngledClearStamp.new("★ 号外", ThemeFactory.COL_NEWSPRINT_SEAL)
-	stamp.size = Vector2(74, 30)
-	stamp.position = Vector2(card_w - 90.0, 20.0)
-	stamp.pivot_offset = stamp.size * 0.5
-	stamp.rotation = -0.55
-	stamp.scale = Vector2(1.5, 1.5)
-	stamp.modulate.a = 0.0
-	card.add_child(stamp)
-
-	var tw: Tween = _new_tween()
-	tw.tween_callback(_play_sfx.bind("era_headline"))
-	tw.tween_property(card, "position:y", 10.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(stamp, "modulate:a", 1.0, 0.10)
-	tw.parallel().tween_property(stamp, "scale", Vector2(1.0, 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(stamp, "rotation", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(maxf(0.0, minf(SHOW_HEADLINE, MAX_SHOW_SECONDS) - 0.20))
 	tw.tween_callback(_finish_show)
 
 

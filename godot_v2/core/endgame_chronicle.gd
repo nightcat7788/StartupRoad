@@ -64,7 +64,7 @@ static func evaluate_ex_tag(state: GameState, grade: String, archetype_tag: Stri
 	var ex_tag: String = ""
 	var ex_line: String = ""
 	if state != null and not state.bankrupt:
-		if state.npc_difficulty == "hardcore" and state.start_year <= 1984 and state.completed_43_years and grade in ["SS", "SSS"]:
+		if state.npc_difficulty == "hardcore" and state.start_year <= 1984 and state.has_completed_scenario() and grade in ["SS", "SSS"]:
 			ex_tag = "硬核传奇开山人"
 			ex_line = "对手从 1986 年起就没有让过你。四十三年后，名人堂这一页写的是你的名字。"
 		elif state.short_wars_won >= 1 and state.listing_venue in ["na", "dual"]:
@@ -91,7 +91,7 @@ static func build_chronicle_closers(state: GameState, grade: String) -> String:
 	if state == null or state.bankrupt:
 		return ""
 	var paras: Array[String] = []
-	if state.npc_difficulty in ["challenge", "hardcore"] and state.completed_43_years:
+	if state.npc_difficulty in ["challenge", "hardcore"] and state.has_completed_scenario():
 		var dlbl: String = "硬核" if state.npc_difficulty == "hardcore" else "挑战"
 		paras.append("这一局开在%s难度。银行的利息高一档，对手的新品好一截。四十三年下来，公司还在，评级 %s。" % [dlbl, grade])
 	if state.short_wars_won >= 1 and paras.size() < 3:
@@ -150,7 +150,7 @@ static func step_monthly_narrative(state: GameState, events: Array) -> void:
 			state.add_reputation(1)
 			body_l += "\n（附赠：在研科技攻关进度 +10%，行业声望 +1。）"
 		elif fk == "letter_thu_1994" or fk == "letter_thu_2000" or fk == "letter_thu_2018":
-			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+			state.add_rd_bonus(0.01)
 			body_l += "\n（附赠：研发团队协作提速 +1%。）"
 		elif fk == "letter_cb_2011" or fk == "letter_spec_2011":
 			state.inst_trust = mini(100, state.inst_trust + 3)

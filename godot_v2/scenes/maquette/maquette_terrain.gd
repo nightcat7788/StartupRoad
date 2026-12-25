@@ -360,8 +360,6 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_bm_lit.set_shader_parameter("u_glow", night_glow)
 	if _bm_glass != null:
 		_bm_glass.emission_energy_multiplier = 0.55 * night_glow
-	if _mat_poster != null:
-		_mat_poster.emission_energy_multiplier = 0.32 * night_glow
 	_mat_led_gold.emission_energy_multiplier = lerpf(0.18 if era_idx == 2 else 0.0, 1.02 if era_idx == 2 else 0.94, night_glow)
 	_mat_hq_gold.emission_energy_multiplier = lerpf(0.10 if era_idx == 2 else 0.0, 0.46, night_glow)
 	if _mat_skylight_glass != null:

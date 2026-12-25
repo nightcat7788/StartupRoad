@@ -821,35 +821,6 @@ static func attach_brass_rivets(panel: Control, _accent: Color = COL_GOLD) -> vo
 	)
 
 
-static func make_linen_hud_box(radius: int = 14, pad_x: int = 8, pad_y: int = 5) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_CARD_BORDER, maxi(radius, 11), 1, pad_x, pad_y, 10)
-	sb.border_width_bottom = 1
-	sb.shadow_color = COL_SHADOW
-	sb.shadow_offset = Vector2(0, 4)
-	return sb
-
-
-static func style_linen_pill_tab(btn: Button, active: bool, accent: Color = COL_PRIMARY) -> void:
-	btn.focus_mode = Control.FOCUS_NONE
-	var py: int = 7 if touch_mode_active else 4
-	if active:
-		var sb_a: StyleBoxFlat = make_box(accent, accent.darkened(0.22), 13, 1, 12, py, 2)
-		sb_a.border_width_bottom = 1
-		btn.add_theme_stylebox_override("normal", sb_a)
-		btn.add_theme_stylebox_override("hover", make_box(accent.lightened(0.06), accent.darkened(0.18), 13, 1, 12, py, 1))
-		btn.add_theme_stylebox_override("pressed", sb_a)
-		btn.add_theme_color_override("font_color", Color.WHITE)
-		btn.add_theme_color_override("font_hover_color", Color.WHITE)
-		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-	else:
-		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0.0), Color(0, 0, 0, 0), 13, 0, 10, py, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE_ALT, COL_BORDER_LIGHT, 13, 1, 10, py, 0))
-		btn.add_theme_stylebox_override("pressed", make_box(COL_PRIMARY_SOFT, accent, 13, 1, 10, py, 0))
-		btn.add_theme_color_override("font_color", COL_TEXT)
-		btn.add_theme_color_override("font_hover_color", COL_BRAND_NAVY)
-		btn.add_theme_color_override("font_pressed_color", accent)
-
-
 static func make_bevel_box(
 	bg: Color,
 	border: Color,
@@ -1181,22 +1152,6 @@ static func apply_disabled_state(btn: Button, reason: String = "") -> void:
 	btn.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	if not reason.is_empty():
 		btn.tooltip_text = reason
-
-
-static var _opt1_daylight_shader: Shader = null
-
-
-static func make_opt1_daylight_material(strength: float = 0.72, warm_desat: float = 0.58, lift: float = 0.03) -> ShaderMaterial:
-	if _opt1_daylight_shader == null:
-		_opt1_daylight_shader = load("res://assets/shaders/opt1_daylight_grade.gdshader") as Shader
-	if _opt1_daylight_shader == null:
-		return null
-	var mat: ShaderMaterial = ShaderMaterial.new()
-	mat.shader = _opt1_daylight_shader
-	mat.set_shader_parameter("u_strength", strength)
-	mat.set_shader_parameter("u_warm_desat", warm_desat)
-	mat.set_shader_parameter("u_lift", lift)
-	return mat
 
 
 static func fmt_money(val: int) -> String:

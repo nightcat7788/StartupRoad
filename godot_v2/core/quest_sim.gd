@@ -349,8 +349,8 @@ static func claim_era_reward(state: GameState, data: DataLoader, era_id: String)
 	if not state.completed_era_quests.has(era_id):
 		state.completed_era_quests[era_id] = state.date_string()
 	var badge: String = String(q.get("badge_title", "时代先锋"))
-	state.add_chronicle("时代主线", "圆满达成【%s】主线，荣膺「%s」（声望 +%d，阶段奖金 %s）！" % [
-		String(q.get("era_label", "")), badge, rep_add, ThemeFactory.fmt_compact_money(tot_cash)
+	state.add_chronicle("时代主线", "圆满达成【%s】主线，荣膺「%s」（声望 %s，阶段奖金 %s）！" % [
+		String(q.get("era_label", "")), badge, GameState.fmt_rep_delta(state.rep_last_delta), ThemeFactory.fmt_compact_money(tot_cash)
 	])
 	var expo_s: String = "，并重置展销订货会冷却" if bool(q.get("reward_free_expo", false)) else ""
 	return {

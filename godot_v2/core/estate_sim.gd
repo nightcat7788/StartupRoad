@@ -1162,8 +1162,9 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		var zlbl: String = String(lm.get("zone_label", ZONE_LABELS.get(String(lm.get("zone_type", "mixed")), "写字楼")))
 		return {"ok": false, "msg": "【%s】属于「%s」，按规划不可开设【%s】！" % [String(lm.get("name", "")), zlbl, String(ROLE_LABELS.get(role, role))]}
 	var monthly_rent: int = current_rent(lm, state.year, state.month)
+	var eff_first_rent: int = int(round(float(monthly_rent) * 0.50)) if (landmark_id == 101 and int(state.story_flags.get("bubble_sv_rent_half_until", 0)) > state.turn_index) else monthly_rent
 	# 仅预收 1 个月可退押金，首月租金统一交由月末固定支出结算，避免签约当月被重复扣租
-	var deposit: int = monthly_rent
+	var deposit: int = eff_first_rent
 	if state.cash < deposit:
 		return {"ok": false, "msg": "现金不足，入驻押金需 ¥%d。" % deposit}
 	state.cash -= deposit
@@ -1631,7 +1632,10 @@ static func total_monthly_rent(state: GameState) -> int:
 		if String(s.get("mode", "rent")) == "rent":
 			if int(s.get("free_rent_until", -1)) > state.turn_index:
 				continue
-			total += int(s.get("monthly_rent", 0))
+			var s_rent: int = int(s.get("monthly_rent", 0))
+			if int(s.get("landmark_id", -1)) == 101 and int(state.story_flags.get("bubble_sv_rent_half_until", 0)) > state.turn_index:
+				s_rent = int(round(float(s_rent) * 0.50))
+			total += s_rent
 	return total
 
 
@@ -1900,12 +1904,16 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 			var payout: int = maxi(0, int(round(float(base_sale) * sale_factor)))
 			if payout <= 0:
 				continue
+			var rd_contrib: int = 0
+			if String(s.get("city", "zgc")) != "sv" and not is_site_inactive(mode) and String(s.get("role", "")) == "lab":
+				rd_contrib = 2 if (mode == "owned" or int(s.get("level", 1)) >= 3) else 1
 			site_cands.append({
 				"landmark_id": lid,
 				"name": String(s.get("name", "自有物业")),
 				"mode": mode,
 				"role": String(s.get("role", "")),
 				"staff_capacity": int(s.get("staff_capacity", 0)),
+				"rd_contrib": rd_contrib,
 				"market_value": market_val,
 				"base_sale_price": base_sale,
 				"payout": payout,
@@ -1920,6 +1928,12 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 		var remaining_sites: int = state.owned_sites.size()
 		var remaining_hqs: int = sites_by_role(state, "hq").size()
 		var cap_left: int = total_staff_capacity(state)
+		var raw_rd_slots: int = 1 + int(state.founder_talent().get("rd_slot_bonus", 0))
+		for s_rd in state.owned_sites:
+			var srd: Dictionary = s_rd as Dictionary
+			var sm_rd: String = String(srd.get("mode", ""))
+			if String(srd.get("city", "zgc")) != "sv" and not is_site_inactive(sm_rd) and String(srd.get("role", "")) == "lab":
+				raw_rd_slots += 2 if (sm_rd == "owned" or int(srd.get("level", 1)) >= 3) else 1
 		for sc_site_raw in site_cands:
 			if state.cash + proceeds >= target_cash:
 				break
@@ -1928,11 +1942,11 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 				continue
 			var s_mode: String = String(sc_site.get("mode", ""))
 			var s_role: String = String(sc_site.get("role", ""))
-			var s_lid: int = int(sc_site.get("landmark_id", -1))
 			var is_active_hq: bool = (not is_site_inactive(s_mode)) and s_role == "hq"
 			if is_active_hq and remaining_hqs <= 1:
 				continue
-			if not _rd_slot_block_msg(state, s_lid, "变卖").is_empty():
+			var s_rd_c: int = int(sc_site.get("rd_contrib", 0))
+			if s_rd_c > 0 and state.active_projects.size() > clampi(raw_rd_slots - s_rd_c, 1, 5):
 				continue
 			var s_cap: int = int(sc_site.get("staff_capacity", 0))
 			if s_cap > 0 and state.staff.size() > cap_left - s_cap:
@@ -1941,6 +1955,7 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 			proceeds += int(sc_site.get("payout", 0))
 			remaining_sites -= 1
 			cap_left -= s_cap
+			raw_rd_slots -= s_rd_c
 			if is_active_hq:
 				remaining_hqs -= 1
 

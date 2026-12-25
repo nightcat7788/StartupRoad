@@ -340,6 +340,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 			ThemeFactory.fmt_compact_money(founder_equity_val),
 		],
 		"raised": raise_cash,
+		"ipo_venue": "zgc",
 		"dilute_pct": ipo_dilute,
 		"founder_shares": founder_shares,
 		"ipo_price": ipo_price,

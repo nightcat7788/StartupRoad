@@ -1299,44 +1299,6 @@ class SlotPipBar extends Control:
 		draw_string(bf, Vector2(tx, 13.0), "%d/%d" % [used, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_AMBER_HOVER if full else ThemeFactory.COL_TEXT)
 
 
-class GameMilestoneBar extends Control:
-	var pct: float = 0.0
-	var accent: Color = Color("#398365")
-	var _track_sb: StyleBoxFlat
-	var _fill_sb: StyleBoxFlat
-
-	func _init(p_pct: float, p_accent: Color = Color("#398365")) -> void:
-		pct = clampf(p_pct, 0.0, 100.0)
-		accent = p_accent
-		custom_minimum_size = Vector2(160, 22)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 5, 1, 0, 0)
-		_fill_sb = ThemeFactory.make_box(accent, Color(0, 0, 0, 0), 4, 0, 0, 0)
-
-	func _draw() -> void:
-		var bf: Font = ThemeFactory.get_bold_font()
-		var by: float = 6.0
-		var bh: float = 11.0
-		var bw: float = maxf(60.0, size.x)
-		draw_style_box(_track_sb, Rect2(0, by, bw, bh))
-		var fw: float = bw * (pct / 100.0)
-		if fw > 2.0:
-			draw_style_box(_fill_sb, Rect2(1, by + 1, maxf(2.0, fw - 2.0), bh - 2.0))
-			draw_rect(Rect2(2, by + 2, maxf(1.0, fw - 4.0), 2.5), accent.lightened(0.22), true)
-		# 分段刻度线（每 10%）
-		for k in range(1, 10):
-			var kx: float = bw * (float(k) / 10.0)
-			draw_line(Vector2(kx, by + 1), Vector2(kx, by + bh - 1), Color(0.20, 0.18, 0.15, 0.14), 1.0)
-		# 80% RC 评审里程碑菱形标 & 100% 发售标
-		var mx: float = bw * 0.80
-		var m_col: Color = ThemeFactory.COL_AMBER_HOVER if pct >= 80.0 else ThemeFactory.COL_MUTED
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(mx, by - 4.0), Vector2(mx + 4.0, by), Vector2(mx, by + 4.0), Vector2(mx - 4.0, by)
-		]), m_col)
-		draw_string(bf, Vector2(mx - 12.0, by + bh + 9.0), "80%RC", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, m_col)
-		draw_string(bf, Vector2(bw - 40.0, by + bh + 9.0), "100%发售", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
-
-
 static func make_inline_icon(icon_name: String, sz: int = 24) -> TextureRect:
 	return make_icon_badge(icon_name, sz)
 
@@ -1554,22 +1516,6 @@ static func configure_scroll(sc: ScrollContainer, keep_h_mode: int = ScrollConta
 	sc.follow_focus = false
 	update_scroll_threshold(sc)
 	sc.horizontal_scroll_mode = keep_h_mode as ScrollContainer.ScrollMode
-
-
-static func resolve_modal_scroll(node: Node) -> ScrollContainer:
-	# 1) 显式登记的模态滚动容器优先。
-	#    页脚停靠后按钮的祖先链上可能挂着别的 ScrollContainer（例如地标抽屉的 d_scroll，
-	#    它与模态主体同挂在 GamePanels 下），祖先链优先会命中错误容器，模态滚动容器永不归零。
-	if modal_scroll != null and is_instance_valid(modal_scroll):
-		return modal_scroll
-	# 2) 回退：祖先链上直接命中（未停靠的常规控件，或尚未登记的调用场景）
-	if node != null:
-		var cur: Node = node
-		while cur != null:
-			if cur is ScrollContainer:
-				return cur as ScrollContainer
-			cur = cur.get_parent()
-	return null
 
 
 static func make_empty_state(

@@ -1,8 +1,8 @@
 class_name NoticeFlowController
 extends RefCounted
 
-# 月结通知队列：负责通知入队、按面板去重、商报优先级分级与顺序消费。
-# 弹窗具体展示仍由 Main/GamePanels 负责。
+# 月结通知分类器：负责高优事件识别、商报优先级分级与 v3.7 打断预算过滤。
+# 队列调度与弹窗展示由 Main/GamePanels 负责。
 
 const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
 	"research_completed": "product_launch",
@@ -34,36 +34,6 @@ const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
 	"ipo_guidance_settled": "ipo_ma",
 	"stock_ipo": "ipo_ma",
 }
-
-var queue: Array = []
-
-
-func clear() -> void:
-	queue.clear()
-
-
-func append_notice(panel: String, payload: Dictionary, sfx: String = "") -> void:
-	queue.append({"panel": panel, "payload": payload, "sfx": sfx})
-
-
-func remove_panel(panel: String) -> void:
-	queue = queue.filter(func(item: Variant) -> bool:
-		return String((item as Dictionary).get("panel", "")) != panel
-	)
-
-
-func pop_front() -> Dictionary:
-	if queue.is_empty():
-		return {}
-	return queue.pop_front() as Dictionary
-
-
-func is_empty() -> bool:
-	return queue.is_empty()
-
-
-func size() -> int:
-	return queue.size()
 
 
 static func classify_important_event(ev: Dictionary) -> Dictionary:

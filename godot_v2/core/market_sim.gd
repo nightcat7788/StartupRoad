@@ -652,7 +652,7 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 			var cohorts_d: Array = best_op.get("saas_cohorts", []) as Array
 			cohorts_d.append({"age": 0, "subs": float(pulled)})
 			best_op["saas_cohorts"] = cohorts_d
-		var gp_d: int = rev - (cloud_d if is_saas_d else cogs_d)
+		var gp_d: int = rev - ((cloud_d + cogs_d) if is_saas_d else cogs_d)
 		best_op["total_sold"] = int(best_op.get("total_sold", 0)) + pulled
 		best_op["total_revenue"] = int(best_op.get("total_revenue", 0)) + rev
 		best_op["total_gross_profit"] = int(best_op.get("total_gross_profit", 0)) + gp_d
@@ -670,8 +670,7 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 		tot_rev += rev
 		if not best_op.get("acquired_from_rival", false) and int(best_op.get("age_months", 0)) <= 24:
 			recent_sales += rev
-		if not is_saas_d:
-			tot_cogs += cogs_d
+		tot_cogs += cogs_d
 		if active_names.size() < 3:
 			active_names.append(String(dist.get("name", "")))
 		var nxt_inf: Dictionary = distributor_tier_info(dist)
@@ -1037,31 +1036,6 @@ static func seasonal_demand_info(month: int) -> Dictionary:
 	if month in [1, 2]:
 		return {"mult": 0.95, "label": "春节淡季微调 -5%", "code": "low"}
 	return {"mult": 1.00, "label": "常态稳健", "code": "normal"}
-
-
-static func origin_cost_multiplier(state: GameState, p: Dictionary) -> float:
-	# v3.7 代理来源地历史进货乘子（兼容 243 款全目录）
-	if state == null:
-		return 1.0
-	var orig: String = String(p.get("origin", "domestic"))
-	var ym: int = state.year * 100 + state.month
-	var cid: int = int(p.get("category_id", 0))
-	var mult: float = 1.0
-	if orig == "hk_sz" and ym >= 198808:
-		mult *= 0.88
-	elif orig == "jp_kr_tw":
-		if ym < 199208:
-			mult *= 1.08
-		elif ym >= 199708 and ym <= 199812:
-			mult *= 0.82
-		if ym >= 200111:
-			mult *= 0.92
-	elif orig == "us_eu":
-		if ym >= 200111:
-			mult *= 0.88
-		if ym >= 201807 and cid in [9, 15, 16, 20]:
-			mult *= 1.22
-	return mult
 
 
 static func agency_leap_info(state: GameState, category_id: int) -> Dictionary:
@@ -2238,7 +2212,7 @@ static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array
 			var retire_m: int = int(bp_c.get("retire_month", 9999))
 			# 与 is_catalog_retired 同口径：无尽模式下的常青现代货架（retire_month >= 516）不退市，不报「停产退市」积货
 			ret_left = 999 if (state.endless_mode and retire_m >= 516) else (retire_m - state.turn_index)
-		var near_end: bool = is_ret or ret_left <= 3 or (ml <= 2 and not state.auto_renew_active())
+		var near_end: bool = is_ret or ret_left <= 3 or bool(ag.get("no_renew", false)) or (ml <= 2 and not state.auto_renew_active())
 		var slow_bar: int = maxi(25, int(ag.get("last_month_sold", 0)) * 2)
 		if near_end and stk >= slow_bar:
 			var rem_m: int = mini(ml, maxi(1, ret_left)) if not is_ret else maxi(1, ml)
@@ -3197,6 +3171,8 @@ static func agency_renew_fee(base_p: Dictionary, ag: Dictionary = {}, state: Gam
 static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictionary:
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
+			if bool(ag.get("no_renew", false)):
+				return {"ok": false, "msg": "【%s】已因自立门户收回独家代理权，不可继续续约。" % String(ag.get("name", ""))}
 			var is_rv_ag: bool = bool(ag.get("is_rival_agency", false))
 			var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if is_rv_ag else data.catalog_by_pid.get(pid, {})
 			if is_rv_ag:
@@ -3231,14 +3207,26 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		var stock: int = int(target.get("stock", 0))
 		if stock < qty:
 			return {"ok": false, "msg": "库存不足（需 %d / 现存 %d），请先补货再履约！" % [qty, stock]}
-		var od_cogs: int = GameState.consume_stock_cost(target, pkey.begins_with("ag:"), qty)
-		var rev: int = qty * order_net_unit_price(target, pkey.begins_with("ag:"), unit_price, od)
+		var is_ag_od: bool = pkey.begins_with("ag:")
+		var od_cogs: int = GameState.consume_stock_cost(target, is_ag_od, qty)
+		var is_saas_od: bool = (not is_ag_od) and String(target.get("business_model", "buyout")) == "saas"
+		var net_u_od: int = order_net_unit_price(target, is_ag_od, unit_price, od)
+		var rev: int = int(round(float(qty * net_u_od) * 0.55)) if is_saas_od else (qty * net_u_od)
+		var cloud_od: int = 0
+		if is_saas_od:
+			cloud_od = int(round(float(rev) * 0.12))
+			if cloud_od > 0:
+				state.cash -= cloud_od
+				state.record_ledger("operating_expense", cloud_od)
+			var coh_od: Array = target.get("saas_cohorts", []) as Array
+			coh_od.append({"age": 0, "subs": float(qty)})
+			target["saas_cohorts"] = coh_od
 		target["total_sold"] = int(target.get("total_sold", 0)) + qty
 		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
-		if pkey.begins_with("ag:"):
+		if is_ag_od:
 			_record_vendor_sales(state, target, qty)
 		else:
-			target["total_gross_profit"] = int(target.get("total_gross_profit", 0)) + (rev - od_cogs)
+			target["total_gross_profit"] = int(target.get("total_gross_profit", 0)) + (rev - od_cogs - cloud_od)
 		state.cash += rev
 		state.total_revenue += rev
 		state.record_ledger("sales_revenue", rev)
@@ -4069,10 +4057,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var net_unit_p: int = int(round(float(int(op.get("sell_price", 1000))) * (1.0 - fee_r_o)))
 			var is_saas_op: bool = String(op.get("business_model", "buyout")) == "saas"
 			var rev: int = int(round(float(sold * net_unit_p) * 0.55)) if is_saas_op else (sold * net_unit_p)
-			var cogs_o: int = 0
+			var cogs_o: int = GameState.consume_stock_cost(op, false, sold)
 			var cloud_o: int = 0
 			if is_saas_op:
-				GameState.consume_stock_cost(op, false, sold)
 				cloud_o = int(round(float(rev) * 0.12))
 				if cloud_o > 0:
 					state.cash -= cloud_o
@@ -4080,9 +4067,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				var cohorts: Array = op.get("saas_cohorts", []) as Array
 				cohorts.append({"age": 0, "subs": float(sold)})
 				op["saas_cohorts"] = cohorts
-			else:
-				cogs_o = GameState.consume_stock_cost(op, false, sold)
-			var eff_cost_o: int = cloud_o if is_saas_op else cogs_o
+			var eff_cost_o: int = (cloud_o + cogs_o) if is_saas_op else cogs_o
 			if not bool(op.get("acquired_from_rival", false)):
 				original_units += sold
 				if int(op.get("age_months", 0)) <= 24:
@@ -4182,7 +4167,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			h_churn = clampf(h_churn, 0.04, 0.35)
 			paying *= (1.0 - h_churn)
 			op["saas_paying_subs"] = paying
-			var net_mrr: int = int(round(paying * 0.050 * float(int(op.get("sell_price", 1000)))))
+			var mrr_ref_p: int = maxi(100, mini(int(op.get("sell_price", 1000)), int(op.get("base_price", op.get("sell_price", 1000)))))
+			var net_mrr: int = int(round(paying * 0.050 * float(mrr_ref_p)))
 			op["saas_mrr_last"] = net_mrr
 			if net_mrr > 0:
 				state.cash += net_mrr
@@ -4259,7 +4245,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var is_retired_era: bool = bool(ag_rec["retired"])
 		var left: int = int(ag.get("months_left", 0))
 		var ag_key: String = "ag:%d" % int(ag.get("pid", -1))
-		if not is_retired_era and state.auto_renew_active() and renew_managed.has(ag_key) and left <= 1:
+		if not is_retired_era and not bool(ag.get("no_renew", false)) and state.auto_renew_active() and renew_managed.has(ag_key) and left <= 1:
 			var pid := int(ag.pid)
 			var fee := agency_renew_fee(data.catalog_by_pid.get(pid, {}), ag, state)
 			var r_auto := {}

@@ -36,8 +36,9 @@ TAU: float = math.tau
 TARGET_RMS_DB: float = -14.5
 TARGET_RMS_LIN: float = 10.0 ** (TARGET_RMS_DB / 20.0)
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_FFMPEG_PATHS = [
-    r"C:\YQwork\zgcv2\.tools\ffmpeg\ffmpeg-9.1-full_build\bin\ffmpeg.exe",
+    str(REPO_ROOT / ".tools" / "ffmpeg" / "ffmpeg-9.1-full_build" / "bin" / "ffmpeg.exe"),
     "ffmpeg",
 ]
 

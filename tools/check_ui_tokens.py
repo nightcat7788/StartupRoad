@@ -70,6 +70,26 @@ ENTRYPOINT_LINE_BUDGETS = {
 }
 
 
+def strip_gdscript_comment(raw_line: str) -> str:
+    """Strip GDScript '#' comments only outside single/double-quoted strings."""
+    in_str = ""
+    escape = False
+    for i, ch in enumerate(raw_line):
+        if in_str:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == in_str:
+                in_str = ""
+        else:
+            if ch in ('"', "'"):
+                in_str = ch
+            elif ch == "#":
+                return raw_line[:i]
+    return raw_line
+
+
 def extract_make_label_sizes(code: str) -> list[int]:
     """Linear-time O(N) extractor for the 2nd argument of make_label(text, size, ...)."""
     sizes: list[int] = []
@@ -122,6 +142,11 @@ def main() -> int:
         UI_DIR / "game_panels.gd",
         UI_DIR / "v2_panels.gd",
     ]
+    # 0. Self-test comment stripper & hex/font detectors so # inside strings is never swallowed
+    assert HEX_COLOR_RE.search(strip_gdscript_comment('var c := Color("#FF0000") # ok')), "self-test: hex inside string must match"
+    assert not HEX_COLOR_RE.search(strip_gdscript_comment('# Color("#FF0000")')), "self-test: hex in comment must be ignored"
+    assert extract_make_label_sizes(strip_gdscript_comment('UiWidgets.make_label("#1", 10)')) == [10], "self-test: font size after # in string must parse"
+
     for path in token_checked_files:
         if not path.exists():
             errors.append(f"Missing expected UI script: {path.relative_to(REPO_ROOT)}")
@@ -130,7 +155,7 @@ def main() -> int:
         if path.is_relative_to(PANELS_DIR) and len(lines) > 1000:
             errors.append(f"Panel file exceeds 1000-line modular budget ({len(lines)} lines): {path.relative_to(REPO_ROOT)}")
         for lineno, raw_line in enumerate(lines, 1):
-            code = raw_line.split("#", 1)[0]
+            code = strip_gdscript_comment(raw_line)
             if HEX_COLOR_RE.search(code):
                 errors.append(f"Raw hex Color literal forbidden in V2.8 panels ({path.relative_to(REPO_ROOT)}:{lineno}): {raw_line.strip()}")
             if path.is_relative_to(PANELS_DIR):

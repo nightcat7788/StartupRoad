@@ -198,8 +198,8 @@ static func _is_known_achievement(ach_id: String) -> bool:
 
 
 static func is_full_43_year_completion(state: GameState) -> bool:
-	# 2000/2010 短剧本到达 2026 属于完成该剧本，不等于亲历完整 1984—2026 历程。
-	return state != null and not state.bankrupt and state.completed_43_years and state.start_year <= 1984
+	# 2000/2010 短剧本到达 2026 属于完成该剧本，不等于亲历完整 1984—2026 历程；无尽模式跨过收官年仍视为完赛。
+	return state != null and not state.bankrupt and state.has_completed_scenario() and state.start_year <= 1984
 
 
 static func load_profile(path: String = "") -> Dictionary:
@@ -208,7 +208,23 @@ static func load_profile(path: String = "") -> Dictionary:
 		return prof
 	var cfg: ConfigFile = ConfigFile.new()
 	var resolved: String = _resolve_path(path)
-	if cfg.load(resolved) != OK:
+	var loaded_ok: bool = (cfg.load(resolved) == OK)
+	if not loaded_ok:
+		# 原子替换中途断电/强杀时优先从 .old / .tmp 恢复，防止多周目成就与名人堂被空档案覆盖
+		for fb_suffix in [".old", ".tmp"]:
+			var fb_path: String = resolved + fb_suffix
+			if not FileAccess.file_exists(fb_path):
+				continue
+			var fb_cfg: ConfigFile = ConfigFile.new()
+			if fb_cfg.load(fb_path) == OK:
+				cfg = fb_cfg
+				loaded_ok = true
+				var abs_fb: String = ProjectSettings.globalize_path(fb_path)
+				var abs_dst: String = ProjectSettings.globalize_path(resolved)
+				if DirAccess.rename_absolute(abs_fb, abs_dst) != OK:
+					DirAccess.copy_absolute(abs_fb, abs_dst)
+				break
+	if not loaded_ok:
 		if FileAccess.file_exists(resolved):
 			var bak_path: String = resolved + ".corrupt"
 			if not FileAccess.file_exists(bak_path):
@@ -346,7 +362,6 @@ static func _apply_achievement_checks(
 		if bool(checks[ach_id]) and not achs.has(ach_id):
 			achs[ach_id] = stamp
 			newly.append(String(ach_id))
-			PlatformBridge.unlock_achievement(String(ach_id))
 	prof["achievements"] = achs
 	return newly
 
@@ -360,7 +375,11 @@ static func evaluate_run_achievements(
 	var prof: Dictionary = load_profile(path)
 	var newly: Array[String] = _apply_achievement_checks(prof, state, data, eval_res)
 	if not newly.is_empty():
-		save_profile(prof, path)
+		if save_profile(prof, path):
+			for ach_id in newly:
+				PlatformBridge.unlock_achievement(ach_id)
+		else:
+			return []
 	return newly
 
 
@@ -412,14 +431,14 @@ static func record_hall_of_fame_run(
 		"ma_deals": ma_done,
 		"milestones_done": int(eval_res.get("milestones_done", state.achieved_milestones.size())),
 		"end_date": state.date_string(),
-		"completed_43_years": state.completed_43_years,
+		"completed_43_years": state.has_completed_scenario(),
 		"bankrupt": state.bankrupt,
 		"run_seed": state.rng_seed,
-		"early_retirement": not state.bankrupt and not state.completed_43_years,
+		"early_retirement": not state.bankrupt and not state.has_completed_scenario(),
 		"recorded_at": Time.get_date_string_from_system(),
 	}
 	var replaced_early: bool = false
-	if state.bankrupt or state.completed_43_years:
+	if state.bankrupt or state.has_completed_scenario():
 		for hi in range(hof.size()):
 			var old: Dictionary = hof[hi] as Dictionary
 			if int(old.get("run_seed", -1)) == state.rng_seed and bool(old.get("early_retirement", false)):
@@ -442,8 +461,11 @@ static func record_hall_of_fame_run(
 	prof["completed_protags"] = cpro
 
 	var newly: Array[String] = _apply_achievement_checks(prof, state, null, eval_res)
-	save_profile(prof, path)
-	return newly
+	if save_profile(prof, path):
+		for ach_id in newly:
+			PlatformBridge.unlock_achievement(ach_id)
+		return newly
+	return []
 
 
 static func get_hall_of_fame(path: String = "") -> Array:

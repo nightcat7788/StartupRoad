@@ -1673,22 +1673,8 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 		b_node.add_child(b_mi)
 		parent.add_child(b_node)
 		_launch_balloons.append(b_node)
-	# 5. 双束扫射庆祝探照光柱（半透明柔和金光，在 _step_launch_crowd_and_fx 中优雅摇摆）
-	if _mat_launch_beam == null:
-		_mat_launch_beam = StandardMaterial3D.new()
-		_mat_launch_beam.albedo_color = Color(1.0, 0.88, 0.48, 0.16)
-		_mat_launch_beam.emission_enabled = true
-		_mat_launch_beam.emission = Color("#FFE28A")
-		_mat_launch_beam.emission_energy_multiplier = 0.9
-		_mat_launch_beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_mat_launch_beam.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_mat_launch_beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	if _mesh_launch_beam_cone == null:
-		_mesh_launch_beam_cone = CylinderMesh.new()
-		_mesh_launch_beam_cone.top_radius = 2.6
-		_mesh_launch_beam_cone.bottom_radius = 0.35
-		_mesh_launch_beam_cone.height = 28.0
-		_mesh_launch_beam_cone.radial_segments = 10
+	# 5. 双束扫射庆祝探照光柱（复用意向羽化体积光贴图资源，在 _step_launch_crowd_and_fx 中优雅摇摆）
+	_ensure_ad_beam_resources()
 	var beam_mat: StandardMaterial3D = _mat_launch_beam
 	for sbi in range(2):
 		var sx_sp: float = -7.8 if sbi == 0 else 7.8

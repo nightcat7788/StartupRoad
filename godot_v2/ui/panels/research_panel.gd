@@ -575,13 +575,3 @@ static func find_staff_in_list(staff_list: Array, tid: int) -> Dictionary:
 		if int(m.get("id", -1)) == tid:
 			return m
 	return {}
-
-
-static func next_staff_id(staff_list: Array, cur_tid: int) -> int:
-	if staff_list.is_empty():
-		return -1
-	for i in range(staff_list.size()):
-		if int((staff_list[i] as Dictionary).get("id", -1)) == cur_tid:
-			var nxt: Dictionary = staff_list[(i + 1) % staff_list.size()]
-			return int(nxt.get("id", -1))
-	return int((staff_list[0] as Dictionary).get("id", -1))
