@@ -15,10 +15,12 @@ if ($env:GODOT_BIN) {
 }
 $godotCandidates += @(
     (Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64_console.exe'),
-    (Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64.exe'),
-    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64_console.exe',
-    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64.exe'
+    (Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64.exe')
 )
+foreach ($cmdName in @('Godot_v4.3-stable_win64_console.exe', 'godot4.exe', 'godot.exe')) {
+    $cmdHit = Get-Command $cmdName -ErrorAction SilentlyContinue
+    if ($cmdHit) { $godotCandidates += $cmdHit.Source }
+}
 $godot = $null
 foreach ($cand in $godotCandidates) {
     if ($cand -and (Test-Path $cand)) {
@@ -27,7 +29,7 @@ foreach ($cand in $godotCandidates) {
     }
 }
 if (-not $godot) {
-    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN, ..\.tools\godot\, and C:\YQwork\zgcv2\.tools\godot\)"
+    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN, ..\.tools\godot\, and PATH)"
     exit 1
 }
 

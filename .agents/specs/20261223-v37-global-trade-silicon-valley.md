@@ -3,14 +3,14 @@
 > 本文档为 `v3.7` 唯一总契约，已完整吸收 Claude Opus 5.5 专项评审对合理性、UI/UX 文案与经济数学闭环的重构成果，**锁定 A 方案（双城 3D 硅谷 36 地标 + 6 节点贸易 + 18 节点科技树）+ 全合法无玩家走私 + P0 现网四大经济硬伤前置修复**。
 >
 > 配套正式总册（单源、零冲突）：
-> - 经济底座修复与数值公式：[v3.7-numerical-balance-spec.md](file:///C:/YQwork/zgcv2/docs/design/v3.7-numerical-balance-spec.md)
-> - 模拟经营核心（代理 × 研发 × 18 节点科技树 × 资本闭环）：[v3.7-simulation-core-tech-product-spec.md](file:///C:/YQwork/zgcv2/docs/design/v3.7-simulation-core-tech-product-spec.md)
-> - 历史事件、36 硅谷地标、UI/UX 交互与去 AI 味全套文案：[v3.7-content-events-world-spec.md](file:///C:/YQwork/zgcv2/docs/design/v3.7-content-events-world-spec.md)
+> - 经济底座修复与数值公式：[v3.7-numerical-balance-spec.md](../../docs/design/v3.7-numerical-balance-spec.md)
+> - 模拟经营核心（代理 × 研发 × 18 节点科技树 × 资本闭环）：[v3.7-simulation-core-tech-product-spec.md](../../docs/design/v3.7-simulation-core-tech-product-spec.md)
+> - 历史事件、36 硅谷地标、UI/UX 交互与去 AI 味全套文案：[v3.7-content-events-world-spec.md](../../docs/design/v3.7-content-events-world-spec.md)
 >
 > 配套成品级内容资产包（可直接导入开发，已实测零禁词/零感叹号/JSON 可解析）：
-> - 硅谷 36 地标、24 海外友商、18 美系人才、3 VC & 3 做空剧本：[v3.7-sv-world-cast-pack.md](file:///C:/YQwork/zgcv2/docs/design/content/v3.7-sv-world-cast-pack.md)
-> - 28 款补档代理品、18 科技节点叙事、4 媒体点评与国内集采/楼宇/外派：[v3.7-products-tech-tenders-pack.md](file:///C:/YQwork/zgcv2/docs/design/content/v3.7-products-tech-tenders-pack.md)
-> - 23 成就四段线索全量表、26 活世界事件池、15 拐点吹风、5 主角来信与终局/无尽叙事：[v3.7-living-events-achievements-pack.md](file:///C:/YQwork/zgcv2/docs/design/content/v3.7-living-events-achievements-pack.md)
+> - 硅谷 36 地标、24 海外友商、18 美系人才、3 VC & 3 做空剧本：[v3.7-sv-world-cast-pack.md](../../docs/design/content/v3.7-sv-world-cast-pack.md)
+> - 28 款补档代理品、18 科技节点叙事、4 媒体点评与国内集采/楼宇/外派：[v3.7-products-tech-tenders-pack.md](../../docs/design/content/v3.7-products-tech-tenders-pack.md)
+> - 23 成就四段线索全量表、26 活世界事件池、15 拐点吹风、5 主角来信与终局/无尽叙事：[v3.7-living-events-achievements-pack.md](../../docs/design/content/v3.7-living-events-achievements-pack.md)
 
 ---
 

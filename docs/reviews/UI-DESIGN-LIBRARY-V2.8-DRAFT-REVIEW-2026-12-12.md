@@ -2,7 +2,7 @@
 
 > 初审日期：2026-12-12  
 > 工程：`godot_v2`  运行环境：Godot 4.3-stable / GL Compatibility  
-> 输入稿：`C:\Users\FLY\Downloads\StartupRoad_v2.8.0_DesignSystem_UI_Artworks.zip`
+> 输入稿：`<USER_HOME>\Downloads\StartupRoad_v2.8.0_DesignSystem_UI_Artworks.zip`
 
 ## S1｜结论摘要
 
@@ -97,9 +97,9 @@ DEEP_UI_E2E_RESULTS: passed=404 failed=0
 ### 可直接运行的验证命令
 
 ```bat
-"C:\Users\FLY\Downloads\StartupRoad\.tools\godot\Godot_v4.3-stable_win64_console.exe" --headless --path "C:\Users\FLY\Downloads\StartupRoad\godot_v2" --editor --quit
+"<USER_HOME>\Downloads\StartupRoad\.tools\godot\Godot_v4.3-stable_win64_console.exe" --headless --path "<USER_HOME>\Downloads\StartupRoad\godot_v2" --editor --quit
 
-"C:\Users\FLY\Downloads\StartupRoad\.tools\godot\Godot_v4.3-stable_win64_console.exe" --headless --path "C:\Users\FLY\Downloads\StartupRoad\godot_v2" --script "res://tests/deep_ui_e2e.gd"
+"<USER_HOME>\Downloads\StartupRoad\.tools\godot\Godot_v4.3-stable_win64_console.exe" --headless --path "<USER_HOME>\Downloads\StartupRoad\godot_v2" --script "res://tests/deep_ui_e2e.gd"
 ```
 
 预期：第二条命令输出 `steps=21/21`、`failed=0`，并以 `[SUITE_COMPLETE]` 结束。

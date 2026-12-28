@@ -408,14 +408,14 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             )
 
     overseas_cos = ct.get("overseas_companies", [])
-    if not isinstance(overseas_cos, list) or len(overseas_cos) != 24:
+    if not isinstance(overseas_cos, list) or len(overseas_cos) != 32:
         errors.append(
-            f"companies_talent.json:overseas_companies: expected 24 items, got {len(overseas_cos) if isinstance(overseas_cos, list) else 'invalid'}"
+            f"companies_talent.json:overseas_companies: expected 32 items, got {len(overseas_cos) if isinstance(overseas_cos, list) else 'invalid'}"
         )
     else:
         ov_ids = _check_unique_ids(overseas_cos, "id", "overseas_companies", errors)
-        if ov_ids != set(range(101, 125)):
-            errors.append(f"overseas_companies: expected IDs 101..124, got mismatch")
+        if ov_ids != set(range(101, 133)):
+            errors.append(f"overseas_companies: expected IDs 101..132, got mismatch")
         for idx, oco in enumerate(overseas_cos):
             ocid = oco.get("id", f"idx={idx}")
             if oco.get("tech_focus") not in cat_ids:

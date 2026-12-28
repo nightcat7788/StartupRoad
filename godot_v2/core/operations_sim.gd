@@ -227,7 +227,7 @@ const TECH_PLATFORMS: Array = [
 		"unlock_year": 2000, "base_cost": 140000, "kappa": 0.045, "months": 3, "min_lab": 1, "min_tech": 78,
 		"prereq": [], "prereq_any": [], "sv_only": true,
 		"window_start": 200006, "window_end": 200306, "scope": "S · 硅谷前沿",
-		"effect_short": "硅谷蓝图工期 -15% · 回传软件品质上限 +3",
+		"effect_short": "硅谷蓝图工期 -15% · 回传软件品质上限 +2",
 		"pitch": "湾区公司接连关门，做编译器和微内核的老手在找工作，一年前请都请不到。",
 		"done_news": "本报讯 %s硅谷实验室完成自研编译器与微内核，代码已回传国内产品线。",
 		"blocked_line": "湾区同事坚持先写测试再写功能，国内团队嫌慢，头一个月两边几乎没合并过代码。",
@@ -730,9 +730,14 @@ static func set_project_work_pace(state: GameState, proj_id: int, pace: int) -> 
 static func effective_base_dev_months(cat: Dictionary, next_ver: int = 1, has_predecessor: bool = false) -> int:
 	var base_m: int = maxi(6, int(round(float(cat.get("dev_months", 4)) * RD_BASE_MONTH_SCALE)))
 	if has_predecessor and next_ver >= 2:
-		# 迭代升级复用前代架构/图纸：V2 基础工期 75 折、V3+ 约 68 折（底线 4 月防速刷）
-		var iter_mult: float = 0.68 if next_ver >= 3 else 0.75
-		return maxi(4, int(round(float(base_m) * iter_mult)))
+		# V2/V3 享受架构复用提速；V4+ 随历史技术债与兼容回归测试累积，工期逐步回归完整换代周期（防后期3个月速刷到 V30+）
+		if next_ver == 2:
+			return maxi(4, int(round(float(base_m) * 0.75)))
+		if next_ver == 3:
+			return maxi(4, int(round(float(base_m) * 0.68)))
+		var mature_mult: float = lerpf(0.85, 1.45, clampf(float(next_ver - 4) / 8.0, 0.0, 1.0))
+		var floor_m: int = 7 if next_ver >= 6 else 5
+		return maxi(floor_m, int(round(float(base_m) * mature_mult)))
 	return base_m
 
 
@@ -1137,15 +1142,29 @@ static func category_lifecycle(state: GameState, cat: Dictionary) -> Dictionary:
 		return {"phase": "alive", "mult": 1.0, "months_left": -1, "peak_month": -1, "sunset_month": -1, "note": ""}
 	var peak_m: int = int(cat.get("peak_month", sunset_m - 24))
 	var note: String = String(cat.get("sunset_note", ""))
+	var evolves: bool = bool(cat.get("evolves_at_sunset", false))
 	var t: int = state.turn_index if state != null else 0
 	if t >= sunset_m:
+		if evolves:
+			return {"phase": "alive", "mult": 1.0, "reborn": true, "months_left": -1, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
 		return {"phase": "sunset", "mult": 0.25, "months_left": 0, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
 	if t >= peak_m:
 		var span: int = maxi(1, sunset_m - peak_m)
 		var prog: float = clampf(float(t - peak_m) / float(span), 0.0, 1.0)
-		# 线性滑落到余温档 ×0.25（汉卡 1994 峰值 → 1995 腰斩 → 1996 清仓，与史实销量曲线吻合）
-		return {"phase": "decline", "mult": lerpf(1.0, 0.25, prog), "months_left": sunset_m - t, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
+		var floor_m: float = 0.72 if evolves else 0.25
+		# 线性滑落到余温档 ×0.25（汉卡 1994 峰值 → 1995 腰斩 → 1996 清仓）；代际重生硬件温和换代后恢复 ×1.0
+		return {"phase": "decline", "mult": lerpf(1.0, floor_m, prog), "evolves": evolves, "months_left": sunset_m - t, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
 	return {"phase": "alive", "mult": 1.0, "months_left": sunset_m - t, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
+
+
+static func is_own_product_sunset(state: GameState, cat: Dictionary, op: Dictionary) -> bool:
+	var lc: Dictionary = category_lifecycle(state, cat)
+	if String(lc.get("phase", "alive")) == "sunset":
+		return true
+	if bool(lc.get("reborn", false)):
+		var reborn_year: int = 1984 + int(cat.get("sunset_month", 0)) / 12
+		return int(op.get("launch_year", state.year if state != null else reborn_year)) < reborn_year
+	return false
 
 
 # 可立项赛道 = 已解锁且未退市。available_categories 保持「已解锁」语义（科技树计数/历史完整性），
@@ -1195,9 +1214,20 @@ static func _iteration_complexity(ver: int) -> float:
 	return clampf(float(ver - 2) / 7.0, 0.0, 1.0)
 
 
-static func iteration_quality_floor(prev_best_q: int, ver: int = 2) -> int:
-	# 早期招牌作品的历史最高分不能给所有后续版本永久保送精品。
-	return maxi(40, mini(prev_best_q - 6, 88) - roundi(18.0 * _iteration_complexity(ver)))
+static func _foundation_iteration_relief(state: GameState) -> float:
+	if state == null:
+		return 0.0
+	var plat_r: float = minf(7.5, float(state.rd_tech_platforms.size()) * 0.60)
+	var lab_r: float = float(EstateSim.facility_level(state, "lab")) * 0.90
+	var cto_r: float = 1.8 if int(state.executives.get("cto", -1)) >= 0 else 0.0
+	var wonder_r: float = 2.0 if float(IndustrySim.wonder_rd_quality_bonus(state)) > 0.0 else 0.0
+	return clampf(plat_r + lab_r + cto_r + wonder_r, 0.0, 14.0)
+
+
+static func iteration_quality_floor(prev_best_q: int, ver: int = 2, foundation_relief: float = 0.0) -> int:
+	# 早期招牌作品的历史最高分不能给所有后续版本永久保送精品；但真实攻关底层平台与实验室底座可缓释技术债滑坡。
+	var eff_drop: float = maxf(4.0, 18.0 - clampf(foundation_relief, 0.0, 14.0) * 0.75)
+	return maxi(40, mini(prev_best_q - 6, 88) - roundi(eff_drop * _iteration_complexity(ver)))
 
 
 static func focus_trait_threshold(ver: int) -> int:
@@ -1294,7 +1324,7 @@ static func product_grade(score: int) -> String:
 	return "S级精品" if score >= EXCEPTIONAL_SCORE else ("A级力作" if score >= 78 else ("B级良品" if score >= 65 else "C级初版"))
 
 
-static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0, cliff_inherit: bool = false, execution: float = 0.0, specialist: bool = false) -> float:
+static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0, cliff_inherit: bool = false, execution: float = 0.0, specialist: bool = false, foundation_relief: float = 0.0) -> float:
 	# 先算班底与技术传承，避免高预算被算入前代实力或在封顶时失效。
 	var base_q := team_raw - route_budget_mod
 	if (ver >= 2 or cliff_inherit) and prev_best_q > 0:
@@ -1309,8 +1339,8 @@ static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, rou
 	var team := minf(base_q, 76.0) + 4.0 * excess / (4.0 + excess)
 	var planned := team + maxf(0.0, route_budget_mod) + maxf(0.0, execution)
 	var quality := minf(planned, 76.0) + maxf(0.0, planned - 76.0) * 0.44
-	# 成熟产品更依赖品类专长、底层投入与打磨，仍允许精心经营的老品牌冲高分。
-	var relief := (4.0 if specialist else 0.0) + maxf(0.0, route_budget_mod - 5.0) + maxf(0.0, execution - 7.0)
+	# 成熟产品依赖品类专长、底层技术平台/实验室底座、预算与执行打磨对冲架构复杂度，让长线投入的自研旗舰仍能冲击 A+/S 级。
+	var relief := (4.0 if specialist else 0.0) + maxf(0.0, route_budget_mod - 5.0) + maxf(0.0, execution - 7.0) + clampf(foundation_relief, 0.0, 14.0)
 	var complexity_cost := maxf(0.0, 19.0 - relief) * _iteration_complexity(ver)
 	return quality + minf(0.0, route_budget_mod) + minf(0.0, execution) - complexity_cost
 
@@ -1517,7 +1547,8 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 		var old_q_c: int = int(cliff_entry.get("old_best_q", 0))
 		prev_best_q = maxi(prev_best_q, maxi(0, old_q_c - 8))
 	var init_prog: float = (20.0 if next_ver >= 3 else 10.0) if has_pred else 0.0
-	var q_floor: int = iteration_quality_floor(prev_best_q, next_ver) if ((has_pred or has_cliff) and prev_best_q > 0) else 0
+	var f_rel_prev: float = _foundation_iteration_relief(state)
+	var q_floor: int = iteration_quality_floor(prev_best_q, next_ver, f_rel_prev) if ((has_pred or has_cliff) and prev_best_q > 0) else 0
 	var wave_months: int = 4 if (has_pred or has_cliff) else 0
 	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if has_pred else (0.20 if has_cliff else 0.0)
 	if has_cliff:
@@ -1527,7 +1558,7 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 	if has_cliff and not has_pred:
 		badge = "技术断崖跨品类继承：继承口碑 %d 分 · 研发 +20%% · 4月换机潮 +%d%%" % [prev_best_q, int(round(wave_boost * 100.0))]
 	elif has_pred:
-		var cut_txt: String = "工期7折" if next_ver >= 3 else "工期75折"
+		var cut_txt: String = "工期75折" if next_ver == 2 else ("工期7折" if next_ver == 3 else ("工期8折" if next_ver <= 5 else "大版本重构周期"))
 		if q_floor > 0:
 			badge = "V%d 代际继承：%s · 起步 +%d%% · 保底 %d 分 · 4月换机潮 +%d%%" % [next_ver, cut_txt, int(init_prog), q_floor, int(round(wave_boost * 100.0))]
 		else:
@@ -1947,7 +1978,7 @@ static func project_launch_forecast(
 	var strat_q_fc: float = float(int(strat_fc.get("rd_quality_bonus", 0))) + float(strat_fc.get("rd_quality_add", 0.0))
 	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + cto_q_fc + dist_b + fac_b + protag_b + strat_q_fc + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
 	var cliff_fc: bool = bool(pred.get("cliff_pivot", false))
-	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc, cliff_fc, 0.0, spec_b > 0.0)
+	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc, cliff_fc, 0.0, spec_b > 0.0, _foundation_iteration_relief(state))
 
 	var fc_budget: int = int(pred.get("focus_budget", 10))
 	var eff_focus_fc: Array = normalize_focus_alloc(focus_alloc, fc_budget)
@@ -2357,7 +2388,8 @@ static func _finalize_product(
 			cliff_late["inherit_consumed"] = true
 	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + cto_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + strat_q_fin + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
 	var dev_exec_mod := pace_q_mod + extra_fund_q + qa_q_bonus + maxf(0.0, bug_q_mod)
-	var base_q := expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod, has_cliff_fin, dev_exec_mod, spec_q_bonus > 0.0)
+	var f_rel_fin: float = _foundation_iteration_relief(state)
+	var base_q := expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod, has_cliff_fin, dev_exec_mod, spec_q_bonus > 0.0, f_rel_fin)
 	# 抢发和未修复的缺陷按原值扣分，强团队也不能用溢出分抵消。
 	base_q += early_gap_pen + minf(0.0, bug_q_mod)
 	var dim_scores: Array = []
@@ -2390,7 +2422,7 @@ static func _finalize_product(
 
 	# V2+ 或技术断崖跨品类继承：品质保底与 4 个月换机潮
 	if (ver >= 2 or has_cliff_fin) and prev_best_q > 0:
-		var q_floor: int = iteration_quality_floor(prev_best_q, ver)
+		var q_floor: int = iteration_quality_floor(prev_best_q, ver, f_rel_fin)
 		if weighted_score < q_floor:
 			var lift: int = q_floor - weighted_score
 			weighted_score = q_floor
@@ -2407,10 +2439,12 @@ static func _finalize_product(
 	var anchor_p: float = EstateSim.category_anchor_price(cat, state.year)
 	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
 	var sell_price: int = maxi(280, int(round(anchor_p * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
+	var is_saas_fin: bool = String(proj.get("business_model", "buyout")) == "saas"
 	var sv_hw_d: float = clampf(float(proj.get("sv_hw_disc", 0.0)) + float(proj.get("reuse_hw_disc", 0.0)), 0.0, 0.16)
 	var sc_press: Dictionary = DomesticSimExt.supply_chain_pressure(state, cat_id) if kind == "hardware" else {"cost_mult": 1.0}
-	var hw_cost_m_fin: float = maxf(0.50, float(strat_fin.get("hw_cost_mult", 1.0)) * (1.0 - sv_hw_d)) * float(sc_press.get("cost_mult", 1.0)) if kind == "hardware" else 1.0
-	var unit_cost: int = _launch_unit_cost(state.year, cat, sell_price, rt_def_q, hw_cost_m_fin)
+	var noah_chip_d: float = float(TalentSim.team_sv_perks(state).get("compute_chip_cost_disc", 0.0)) if (kind == "hardware" and state.year >= 2020 and cat_id in [16, 20]) else 0.0
+	var hw_cost_m_fin: float = maxf(0.50, float(strat_fin.get("hw_cost_mult", 1.0)) * (1.0 - sv_hw_d - noah_chip_d)) * float(sc_press.get("cost_mult", 1.0)) if kind == "hardware" else 1.0
+	var unit_cost: int = maxi(10, int(round(float(sell_price) * 0.02))) if is_saas_fin else _launch_unit_cost(state.year, cat, sell_price, rt_def_q, hw_cost_m_fin)
 	var init_scale: float = maxf(1.0, EstateSim.era_market_scale(state.year) * 0.75)
 	var raw_init_stock: int = int(round(float(70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)) * init_scale))
 	var mob_stock_m: float = float(plat_fin.get("mobile_stock_mult", 1.0))
@@ -2422,7 +2456,6 @@ static func _finalize_product(
 	var max_pilot := floori(float(budget) * 0.60)
 	var pilot_limit := clampi(int(proj.get("pilot_limit", max_pilot)), 0, max_pilot)
 	init_stock = mini(init_stock, floori(float(pilot_limit) / float(unit_cost)))
-	var is_saas_fin: bool = String(proj.get("business_model", "buyout")) == "saas"
 	extra_life += int(rt_def_q.get("extra_life", 0)) + int(plat_fin.get("extra_life", 0)) + (18 if is_saas_fin else 0)
 
 	var dim_names: Array = []
@@ -2573,10 +2606,12 @@ static func restock_unit_cost(state: GameState, prod: Dictionary, fab_override: 
 		var src_disc: float = GlobalTradeSim.active_sourcing_discount(state, true)
 		var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0)) + (fab_override if fab_override >= 0.0 else IndustrySim.wonder_hw_discount(state))
 		var mod_hw_disc: float = 0.05 if bool(state.story_flags.get("v38_module_discount", false)) else 0.0
+		var noah_disc_r: float = float(TalentSim.team_sv_perks(state).get("compute_chip_cost_disc", 0.0)) if (state.year >= 2020 and int(prod.get("category_id", -1)) in [16, 20]) else 0.0
 		var sc_p_own: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(prod.get("category_id", -1)))
 		# 合并工厂良率、海外淘货、传奇与科技树全部降本，严守自有工厂 >= 0.50 底线后叠加 2018-2023 供应链压力
-		mult = maxf(0.50, (mult - leg_hw_disc - plat_hw_disc - yield_disc - src_disc - cto_hw_disc - mod_hw_disc) * hw_doc_ratio) * float(sc_p_own.get("cost_mult", 1.0))
-	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
+		mult = maxf(0.50, (mult - leg_hw_disc - plat_hw_disc - yield_disc - src_disc - cto_hw_disc - mod_hw_disc - noah_disc_r) * hw_doc_ratio) * float(sc_p_own.get("cost_mult", 1.0))
+	var min_uc: int = 10 if String(prod.get("business_model", "buyout")) == "saas" else 40
+	var unit_c: int = maxi(min_uc, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
 
@@ -2639,6 +2674,9 @@ static func frontline_staffing(state: GameState) -> Dictionary:
 	hc_f += maxf(0.0, avg_sw - r_free * (avg_sw / avg_tot)) / maxf(1.0, p_sw)
 	hc_f += maxf(0.0, avg_hw - r_free * (avg_hw / avg_tot)) / maxf(1.0, p_hw)
 	hc_f += maxf(0.0, avg_ag - r_free * (avg_ag / avg_tot)) / maxf(1.0, p_ag)
+	if hc_f > 55.0:
+		# C1 连续平滑规模效应：55 人以上大型企业信息化与中台共享摊薄边际基层用工，避免后期千万月营收线性膨胀出天价薪酬
+		hc_f = 55.0 + (45.0 / 0.68) * (pow(1.0 + (hc_f - 55.0) / 45.0, 0.68) - 1.0)
 	var hc: int = ceili(hc_f)
 	var wage_per: int = roundi(210.0 * minf(EstateSim.era_wage_mult(state.year), 2.4 * ops_m))
 	return {

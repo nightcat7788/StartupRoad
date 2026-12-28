@@ -768,6 +768,8 @@ static func quote_all_lanes(state: GameState, prod_id: int, node_id: String, qty
 			cap_qty = maxi(5, int(round(dom_avg * 1.6)))
 		if node_id == "hk_sz" and int(state.story_flags.get("hk_waive_until", 0)) > state.turn_index:
 			fixed_fee = 0
+		if lid in ["ocean", "bonded"] and int(state.story_flags.get("overseas_wh_shared_until", 0)) > state.turn_index:
+			var_rate *= 0.85
 
 		var eff_qty: int = clampi(qty if qty > 0 else mini(cap_qty, int(round(m_cap))), 1, cap_qty)
 		var arrive_turn: int = state.turn_index + eta
@@ -1240,21 +1242,18 @@ static func _run_autopilot_monthly(state: GameState, data: DataLoader, events: A
 				if state.cash - int(s_info["cost"]) >= safe_reserve:
 					execute_import_sourcing(state, src_id)
 					break
-	# 选出利润最高的自研在售品自动排船/数字发行（每月最多发 2 批防刷爆）
+	# 选出预期单批净利最高的 (自研在售品 × 已开通出口节点) 组合自动排船/数字发行（每月最多发 2 批防刷爆）
 	var sent_cnt: int = 0
 	var nodes_d: Dictionary = ensure_nodes(state)
+	var candidates: Array = []
 	for op_v in state.own_products:
-		if sent_cnt >= 2:
-			break
 		var op: Dictionary = op_v as Dictionary
 		if bool(op.get("obsolete", false)) or int(op.get("weighted_score", 0)) < 72:
 			continue
-		var kind: String = String(op.get("kind", "software"))
-		if kind == "hardware" and int(op.get("stock", 0)) < 20:
+		var kind_c: String = String(op.get("kind", "software"))
+		if kind_c == "hardware" and int(op.get("stock", 0)) < 20:
 			continue
 		for nid in NODE_ORDER:
-			if sent_cnt >= 2:
-				break
 			if not bool((nodes_d[nid] as Dictionary).get("export_open", false)):
 				continue
 			var q: Dictionary = quote_all_lanes(state, int(op["id"]), nid, 0)
@@ -1266,19 +1265,39 @@ static func _run_autopilot_monthly(state: GameState, data: DataLoader, events: A
 				if String((le_v as Dictionary)["lane"]) == rec_lane:
 					lane_d = le_v as Dictionary
 					break
-			var upfront: int = int(lane_d.get("fixed_fee", 0)) + int(lane_d.get("freight_cost", 0))
 			var est_net: int = int(lane_d.get("est_net", 0))
-			if est_net > 0 and state.cash - upfront >= safe_reserve:
-				var qty_send: int = int(lane_d.get("qty", 10))
-				if kind == "hardware":
-					qty_send = mini(qty_send, maxi(1, int(op.get("stock", 0)) / 2))
-				var res: Dictionary = dispatch_shipment(state, int(op["id"]), nid, rec_lane, qty_send, true)
-				if bool(res.get("ok", false)):
-					sent_cnt += 1
-					if bool(res.get("immediate", false)):
-						immediate_gross += maxi(0, int(res.get("profit_gross", 0)))
-						immediate_reimb += maxi(0, int(res.get("reimb_cash", 0)))
-						immediate_cogs += maxi(0, int(res.get("cogs_reimb", 0)))
+			if est_net > 0:
+				candidates.append({
+					"est_net": est_net,
+					"op": op,
+					"nid": nid,
+					"rec_lane": rec_lane,
+					"lane_d": lane_d,
+				})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["est_net"]) > int(b["est_net"])
+	)
+	for cand_v in candidates:
+		if sent_cnt >= 2:
+			break
+		var cand: Dictionary = cand_v as Dictionary
+		var op: Dictionary = cand["op"] as Dictionary
+		var kind: String = String(op.get("kind", "software"))
+		if kind == "hardware" and int(op.get("stock", 0)) < 20:
+			continue
+		var lane_d: Dictionary = cand["lane_d"] as Dictionary
+		var upfront: int = int(lane_d.get("fixed_fee", 0)) + int(lane_d.get("freight_cost", 0))
+		if state.cash - upfront >= safe_reserve:
+			var qty_send: int = int(lane_d.get("qty", 10))
+			if kind == "hardware":
+				qty_send = mini(qty_send, maxi(1, int(op.get("stock", 0)) / 2))
+			var res: Dictionary = dispatch_shipment(state, int(op["id"]), String(cand["nid"]), String(cand["rec_lane"]), qty_send, true)
+			if bool(res.get("ok", false)):
+				sent_cnt += 1
+				if bool(res.get("immediate", false)):
+					immediate_gross += maxi(0, int(res.get("profit_gross", 0)))
+					immediate_reimb += maxi(0, int(res.get("reimb_cash", 0)))
+					immediate_cogs += maxi(0, int(res.get("cogs_reimb", 0)))
 	if sent_cnt > 0:
 		events.append({"type": "trade_notice", "tier": 1, "room": "sales", "title": "全球贸易托管发运", "text": "托管系统本月自动完成 %d 批海外排船与数字发行（保留 3 月运营安全垫）。" % sent_cnt})
 	return {"profit_gross": immediate_gross, "reimb_cash": immediate_reimb, "cogs_reimb": immediate_cogs}

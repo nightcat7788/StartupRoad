@@ -1,7 +1,7 @@
 # 《创业之路》v3.7 合理性重构：系统减法、决策闭环与史实校准
 
 > 作者：opus-rationality（首席系统策划 / 合理性架构）· 日期：2026-12-23
-> 审阅对象：[需求契约](file:///C:/YQwork/zgcv2/.agents/specs/20261223-v37-global-trade-silicon-valley.md) · [内容事件总册](file:///C:/YQwork/zgcv2/docs/design/v3.7-content-events-world-spec.md) · [模拟核心设计书](file:///C:/YQwork/zgcv2/docs/design/v3.7-simulation-core-tech-product-spec.md) · [数值平衡策划书](file:///C:/YQwork/zgcv2/docs/design/v3.7-numerical-balance-spec.md)
+> 审阅对象：[需求契约](../../../.agents/specs/20261223-v37-global-trade-silicon-valley.md) · [内容事件总册](../../design/v3.7-content-events-world-spec.md) · [模拟核心设计书](../../design/v3.7-simulation-core-tech-product-spec.md) · [数值平衡策划书](../../design/v3.7-numerical-balance-spec.md)
 > 对照代码：`industry_sim.gd` · `operations_sim.gd` · `stock_sim.gd` · `turn_engine.gd` · `market_sim.gd` · `npc_event_sim.gd` · `tools/validate_data.py`
 > 本文只出裁决与规则，精确参数交给 `opus-econ-balance`，页面与弹窗交给 `opus-uiux-copy`（接口见 §8）。
 

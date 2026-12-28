@@ -72,7 +72,7 @@ const ECOSYSTEM_TIERS: Array = [
 		"maint_base": 14000,
 		"shield": 0.06,
 		"dev_cap": 360,
-		"seed_devs": 30,
+		"seed_devs": 50,
 		"rev_per_dev": 1000,
 		"rep_reward": 3,
 		"desc": "向第三方开放核心产品 SDK 与 API 文档，自研需求与商战护城河 +6%，初步吸引外部开发者入驻。",
@@ -123,7 +123,7 @@ const OVERSEAS_REGIONS: Array = [
 		"req_rep": 58,
 		"req_own_count": 1,
 		"req_own_score": 75,
-		"base_cost": 260000,
+		"base_cost": 66000,
 		"maint_base": 9000,
 		"margin_rate": 0.14,
 		"tariff_risk": 0.08,
@@ -132,7 +132,7 @@ const OVERSEAS_REGIONS: Array = [
 		"favored_cats": [2, 7, 9, 15, 17, 18],
 		"affinity_hint": "偏消费硬件 / 智能手机 / 互联网应用",
 		"rep_reward": 3,
-		"desc": "人口与移动互联红利旺盛，月运维成本较低，适合消费硬件与移动终端作为出海首站；若产品长期不迭代仍可能转亏。",
+		"desc": "一步到位开通全球贸易【东南亚品牌直营驻地 + 海外仓】（已通出口仅补差价），享受满额市场容量与保税减费。",
 	},
 	{
 		"id": "eu",
@@ -142,7 +142,7 @@ const OVERSEAS_REGIONS: Array = [
 		"req_rep": 70,
 		"req_own_count": 2,
 		"req_own_score": 80,
-		"base_cost": 450000,
+		"base_cost": 113000,
 		"maint_base": 18000,
 		"margin_rate": 0.18,
 		"tariff_risk": 0.12,
@@ -151,7 +151,7 @@ const OVERSEAS_REGIONS: Array = [
 		"favored_cats": [0, 1, 3, 5, 6, 17, 19],
 		"affinity_hint": "偏企业软件 / 系统工具 / 云计算合规",
 		"rep_reward": 4,
-		"desc": "高客单价成熟市场，但本地数据合规与法务月费高昂；需以企业软件与云计算旗舰支撑方能稳定盈利。",
+		"desc": "一步到位开通全球贸易【欧洲品牌直营驻地 + 海外仓】（已通出口仅补差价），解锁高溢价品牌容量与零晚到仓配。",
 	},
 	{
 		"id": "na",
@@ -161,7 +161,7 @@ const OVERSEAS_REGIONS: Array = [
 		"req_rep": 80,
 		"req_own_count": 3,
 		"req_own_score": 84,
-		"base_cost": 720000,
+		"base_cost": 143000,
 		"maint_base": 26000,
 		"margin_rate": 0.24,
 		"tariff_risk": 0.20,
@@ -170,12 +170,13 @@ const OVERSEAS_REGIONS: Array = [
 		"favored_cats": [6, 16, 19, 20],
 		"affinity_hint": "偏 ≥82 分旗舰 / 芯片 / 云计算 / AI 算力",
 		"rep_reward": 5,
-		"desc": "全球最大高端科技市场，毛利空间丰厚但渠道营销月费极高且关税冲击频繁，遇冲击或产品老化极易单月亏损。",
+		"desc": "一步到位开通全球贸易【北美品牌直营驻地 + 海外仓】（已通出口仅补差价），拉满全球最高溢价节点容量。",
 	},
 ]
 
 
-# L3 · 后期战略产业奇观（2016+ 亿级现金回收池与 3D 天际线升阶）
+# L3 · 后期战略产业奇观（2016+ 亿级现金回收池与 3D 天际线升阶，按当代重置造价 80% 计入实业净资产）
+const WONDER_ASSET_BOOK_RATIO: float = 0.80
 const WONDER_DEFS: Array = [
 	{
 		"id": "chip_fab",
@@ -184,9 +185,9 @@ const WONDER_DEFS: Array = [
 		"unlock_year": 2016,
 		"req_rep": 70,
 		"base_cost": 6500000,
-		"maint_base": 42000,
+		"maint_base": 23000,
 		"rep_reward": 6,
-		"effect_summary": "硬件制造成本 -10% · 自有工厂产能 +20% · 终局评分 +2",
+		"effect_summary": "硬件制造成本 -10% · 自有工厂产能 +20% · 80%保值计入净资产 · 终局评分 +2",
 		"desc": "投建自主可控先进制程晶圆产线，彻底摆脱外部卡脖子，重塑硬件成本壁垒。",
 	},
 	{
@@ -196,9 +197,9 @@ const WONDER_DEFS: Array = [
 		"unlock_year": 2019,
 		"req_rep": 78,
 		"base_cost": 8500000,
-		"maint_base": 56000,
+		"maint_base": 31000,
 		"rep_reward": 6,
-		"effect_summary": "全司研发提速 +15% · 自研品质 +2 · 生态容量 +25% · 终局评分 +2",
+		"effect_summary": "全司研发提速 +15% · 自研品质 +2 · 生态容量 +25% · 80%保值计入净资产 · 终局评分 +2",
 		"desc": "兴建万卡智算集群与基础模型底座中心，为全产品矩阵注入代际研发加速度。",
 	},
 	{
@@ -208,9 +209,9 @@ const WONDER_DEFS: Array = [
 		"unlock_year": 2021,
 		"req_rep": 84,
 		"base_cost": 12000000,
-		"maint_base": 72000,
+		"maint_base": 40000,
 		"rep_reward": 8,
-		"effect_summary": "全线自研需求 +10% · 海外毛利率 +12% · 终局评分 +2",
+		"effect_summary": "全线自研需求 +10% · 海外毛利率 +12% · 80%保值计入净资产 · 终局评分 +2",
 		"desc": "在中关村中轴线落成全球研发与指挥中心，点亮金冠天际线并引领出海远征。",
 	},
 ]
@@ -764,9 +765,16 @@ static func _check_tech_cliff_triggers(state: GameState, data: DataLoader, event
 		var rv_name: String = String(leader_rv.get("name", "继任赛道头部友商"))
 		var months_left: int = maxi(1, sunset_m - state.turn_index)
 		var note: String = String(cat.get("sunset_note", "新一代替代技术全面成熟"))
-		var desc_txt: String = "【%s】已达产业巅峰并步入退潮（%s），预计 %d 个月后正式退市。继任赛道为【%s】，请在 24 个月内完成代际跨越（上市 ≥75 分继任自研计入生态转型成功）：" % [
-			cat_name, note, months_left, succ_name
-		]
+		var evolves_stay: bool = bool(cat.get("evolves_at_sunset", false))
+		var desc_txt: String = (
+			"【%s】步入代际演进节点（%s），%d 个月后旧架构红利消退并切换新形态（常青品类持续可售、不强制下架）。进阶赛道为【%s】，请在 24 个月内完成代际跨越（上市 ≥75 分继任自研计入生态转型成功）：" % [
+				cat_name, note, months_left, succ_name
+			]
+			if evolves_stay else
+			"【%s】已达产业巅峰并步入退潮（%s），预计 %d 个月后正式退市。继任赛道为【%s】，请在 24 个月内完成代际跨越（上市 ≥75 分继任自研计入生态转型成功）：" % [
+				cat_name, note, months_left, succ_name
+			]
+		)
 		var ev: Dictionary = {
 			"id": ev_id,
 			"is_highlight": true,
@@ -1063,6 +1071,9 @@ static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictiona
 			return {"ok": true, "msg": "汇率并轨完成，全球外贸出口通道现已正式开启。"}
 		"v37_anti_smuggling":
 			state.story_flags["anti_smuggling_1998"] = true
+			if state.temp_sales_penalty < 0.0:
+				state.temp_sales_penalty = 0.0
+				state.temp_sales_penalty_months = 0
 			return {"ok": true, "msg": "全国打私整顿到位，水货压价压力彻底清零，正规渠道需求回升。"}
 		"v37_sv_vc_roadshow":
 			state.story_flags["sv_vc_roadshow"] = true
@@ -1535,6 +1546,15 @@ static func ecosystem_upgrade_info(state: GameState, _data: DataLoader = null) -
 	var req_own_sc: int = int(nxt["req_own_score"])
 	var req_devs: int = int(nxt["req_devs"])
 	var cur_own_h: int = _count_active_high_own(state, req_own_sc)
+	var high_75_n: int = mini(5, _count_active_high_own(state, 75))
+	var mkt_s_est: float = maxf(1.0, EstateSim.era_market_scale(state.year) / 5.0)
+	var unit_dev_rev: float = float(int(nxt["rev_per_dev"])) * mkt_s_est * (1.0 + 0.08 * float(high_75_n))
+	var seed_d_est: int = mini(int(round(float(int(nxt["dev_cap"])) * wonder_dev_cap_mult(state))), state.ecosystem_devs + int(nxt.get("seed_devs", 50)))
+	var first_gross_est: int = int(round(float(seed_d_est) * unit_dev_rev))
+	var first_maint_est: int = int(round(float(int(nxt["maint_base"])) * ops_m * (1.0 + float(seed_d_est) / 2500.0)))
+	var first_net_est: int = first_gross_est - first_maint_est
+	var net_per_dev: float = maxf(1.0, unit_dev_rev - float(int(nxt["maint_base"])) * ops_m / 2500.0)
+	var breakeven_devs: int = clampi(ceili(float(int(nxt["maint_base"])) * ops_m / net_per_dev), 1, int(nxt["dev_cap"]))
 	var has_std_bypass: bool = (cur_lv + 1 == 3) and _active_standards_count(state) >= 1 and cur_own_h >= 2
 	var own_ok: bool = cur_own_h >= req_own_h or has_std_bypass
 	var reason: String = ""
@@ -1563,6 +1583,9 @@ static func ecosystem_upgrade_info(state: GameState, _data: DataLoader = null) -
 		"next_desc": String(nxt["desc"]),
 		"next_cost": cost,
 		"next_maint": maint,
+		"next_seed_devs": seed_d_est,
+		"next_first_net": first_net_est,
+		"next_breakeven_devs": breakeven_devs,
 		"next_shield_pct": int(round(float(nxt["shield"]) * 100.0)),
 		"req_year": req_year,
 		"req_rep": req_rep,
@@ -1772,6 +1795,19 @@ static func has_wonder(state: GameState, wonder_id: String) -> bool:
 	return state != null and state.wonders_built.has(wonder_id)
 
 
+static func wonders_book_value(state: GameState) -> int:
+	if state == null or state.wonders_built.is_empty():
+		return 0
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var total_v: int = 0
+	for w_v in WONDER_DEFS:
+		var w: Dictionary = w_v as Dictionary
+		if state.wonders_built.has(String(w["id"])):
+			var cur_cost: int = int(round(float(int(w["base_cost"])) * ops_m / 100000.0)) * 100000
+			total_v += int(round(float(cur_cost) * WONDER_ASSET_BOOK_RATIO / 100000.0)) * 100000
+	return total_v
+
+
 static func wonder_demand_bonus(state: GameState) -> float:
 	return 0.10 if has_wonder(state, "global_hq") else 0.0
 
@@ -1904,7 +1940,10 @@ static func overseas_market_info(state: GameState, _data: DataLoader = null) -> 
 		var req_rep: int = int(r["req_rep"])
 		var req_cnt: int = int(r["req_own_count"])
 		var req_sc: int = int(r["req_own_score"])
-		var cost: int = int(round(float(int(r["base_cost"])) * ops_m / 10000.0)) * 10000
+		var gnd_chk: Dictionary = GlobalTradeSim.ensure_nodes(state).get(rid, {}) as Dictionary
+		var already_export: bool = bool(gnd_chk.get("export_open", false))
+		var eff_base_cost: int = GlobalTradeSim.WAREHOUSE_BASE_COST if already_export else int(r["base_cost"])
+		var cost: int = int(round(float(eff_base_cost) * ops_m / 1000.0)) * 1000
 		var est_maint: int = _overseas_region_maint(state, r)
 		var aff: Dictionary = _overseas_region_affinity(state, r)
 		var aff_mult: float = float(aff["mult"])
@@ -1912,7 +1951,7 @@ static func overseas_market_info(state: GameState, _data: DataLoader = null) -> 
 		var est_gross: int = clampi(int(round(float(own_gp_base) * eff_rate * aff_mult * fresh_mult)), 0, int(round(float(own_gp_base) * 0.42))) if active_own_cnt > 0 else 0
 		var est_net: int = est_gross - est_maint
 		var last_rec: Dictionary = (last_pnl_map.get(rid, {}) as Dictionary) if last_pnl_map.has(rid) else {}
-		var expanded: bool = state.overseas_markets.has(rid)
+		var expanded: bool = state.overseas_markets.has(rid) and (String(gnd_chk.get("tier", "")) == "brand" or not bool(gnd_chk.get("pre_unlocked", false)))
 		var last_net: int = int(last_rec.get("net", est_net)) if (expanded and not last_rec.is_empty()) else est_net
 		var unlocked: bool = state.year >= req_year
 		var cur_own: int = _count_active_high_own(state, req_sc)
@@ -1985,11 +2024,15 @@ static func expand_overseas_market(state: GameState, data: DataLoader, region_id
 	var r_name: String = String(target["name"])
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
-	state.overseas_markets.append(region_id)
+	if not state.overseas_markets.has(region_id):
+		state.overseas_markets.append(region_id)
 	if GlobalTradeSim.NODES.has(region_id):
 		var gnd: Dictionary = GlobalTradeSim.ensure_nodes(state)[region_id] as Dictionary
 		gnd["export_open"] = true
+		gnd["warehouse"] = true
 		gnd["tier"] = "brand"
+		gnd["pre_unlocked"] = false
+		GlobalTradeSim.sync_overseas_markets(state)
 	state.add_reputation(int(rdef.get("rep_reward", 3)))
 	state.add_chronicle("全球出海", "斥资 %s 成功开拓【%s】，开启全球化增量营收通道！" % [ThemeFactory.fmt_compact_money(cost), r_name])
 	return {
@@ -2163,8 +2206,10 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 
 	if state.year == 2016 and state.month >= 6 and state.month <= 9 and not state.triggered_event_ids.has("late_sea_2016"):
 		ev_id = "late_sea_2016"
-		var cost_jv: int = int(round(180000.0 * ops_m / 10000.0)) * 10000
-		var cost_dir: int = int(round(320000.0 * ops_m / 10000.0)) * 10000
+		var sea_nd: Dictionary = GlobalTradeSim.ensure_nodes(state).get("sea", {}) as Dictionary
+		var sea_already: bool = bool(sea_nd.get("export_open", false))
+		var cost_jv: int = int(round((70000.0 if sea_already else 110000.0) * ops_m / 10000.0)) * 10000
+		var cost_dir: int = int(round((140000.0 if sea_already else 200000.0) * ops_m / 10000.0)) * 10000
 		ev = {
 			"id": ev_id,
 			"is_highlight": true,
@@ -2173,22 +2218,22 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 			"month": state.month,
 			"art_key": "event_mobile_wave",
 			"chain_tag": "全球化出海",
-			"title": "【出海破冰 · 2016】东南亚数字浪潮抢滩战",
-			"desc": "东南亚移动互联网用户爆发式增长，国产软硬件出海迎来黄金窗口。你要如何布局公司海外第一站？",
+			"title": "【出海深耕 · 2016】东南亚移动互联网品牌升级战" if sea_already else "【出海破冰 · 2016】东南亚数字浪潮抢滩战",
+			"desc": "东南亚移动互联网用户爆发式增长。我方早年已打通东南亚外贸航线，如今正是升级本地品牌直营驻地与海外仓枢纽的黄金窗口：" if sea_already else "东南亚移动互联网用户爆发式增长，国产软硬件出海迎来黄金窗口。你要如何布局公司海外第一站？",
 			"choices": [
 				{
-					"label": "固守国内深耕核心市场（¥0 · 稳健保守 · 全员忠诚+3）",
+					"label": "维持现有渠道稳健深耕（¥0 · 稳健保守 · 全员忠诚+3）",
 					"action": "late_neutral",
 					"loyalty_all": 3,
-					"note": "选择固守国内基本盘，团队军心更加稳定。",
+					"note": "选择维持稳健节奏深耕基本盘，团队军心更加稳定。",
 				},
 				{
-					"label": "合资东南亚本地渠道（投入 %s · 立即开拓东南亚出海 · 声望+3）" % ThemeFactory.fmt_compact_money(cost_jv),
+					"label": ("升级东南亚合资海外仓驻地（投入 %s · 升阶品牌驻地+海外仓 · 声望+3）" if sea_already else "合资东南亚本地渠道（投入 %s · 立即开通东南亚品牌驻地 · 声望+3）") % ThemeFactory.fmt_compact_money(cost_jv),
 					"action": "late_sea_jv",
 					"late_cost": cost_jv,
 				},
 				{
-					"label": "重资自建海外直营体系（投入 %s · 开拓东南亚且出海毛利+3%% · 声望+5）" % ThemeFactory.fmt_compact_money(cost_dir),
+					"label": ("重资升级东南亚直营旗舰网（投入 %s · 品牌驻地+区域定制+出海毛利+3%% · 声望+5）" if sea_already else "重资自建海外直营体系（投入 %s · 开拓东南亚直营仓且出海毛利+3%% · 声望+5）") % ThemeFactory.fmt_compact_money(cost_dir),
 					"action": "late_sea_direct",
 					"late_cost": cost_dir,
 				},
@@ -2227,8 +2272,10 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 		}
 	elif state.year == 2020 and state.month >= 7 and state.month <= 10 and not state.triggered_event_ids.has("late_eu_2020"):
 		ev_id = "late_eu_2020"
-		var cost_eu: int = int(round(360000.0 * ops_m / 10000.0)) * 10000
-		var cost_oem: int = int(round(140000.0 * ops_m / 10000.0)) * 10000
+		var eu_nd: Dictionary = GlobalTradeSim.ensure_nodes(state).get("eu", {}) as Dictionary
+		var eu_already: bool = bool(eu_nd.get("export_open", false))
+		var cost_eu: int = int(round((150000.0 if eu_already else 220000.0) * ops_m / 10000.0)) * 10000
+		var cost_oem: int = int(round(120000.0 * ops_m / 10000.0)) * 10000
 		ev = {
 			"id": ev_id,
 			"is_highlight": true,
@@ -2237,8 +2284,8 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 			"month": state.month,
 			"art_key": "era_2020s",
 			"chain_tag": "全球合规出海",
-			"title": "【全球供应链 · 2020】欧洲合规与海外架构重构",
-			"desc": "全球供应链与数据隐私法规剧变，欧洲高端客户要求本地化数据合规认证。请拍板海外应对策略：",
+			"title": "【全球供应链 · 2020】欧洲本地化合规中心升级" if eu_already else "【全球供应链 · 2020】欧洲合规与海外架构重构",
+			"desc": "欧洲数据隐私法规全面收紧。我方既有欧洲出口业务亟待升级本地数据合规中心与品牌直营仓：" if eu_already else "全球供应链与数据隐私法规剧变，欧洲高端客户要求本地化数据合规认证。请拍板海外应对策略：",
 			"choices": [
 				{
 					"label": "收缩聚焦国内大循环（¥0 · 严守现金流 · 在研进度+10%%）",
@@ -2247,7 +2294,7 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 					"note": "选择聚焦国内大循环，确保现金流安全并加速主力项目攻关。",
 				},
 				{
-					"label": "投入欧洲本地合规中心（投入 %s · 开拓欧洲且抗关税波动 · 声望+5）" % ThemeFactory.fmt_compact_money(cost_eu),
+					"label": ("升级欧洲本地数据合规中心与直营仓（投入 %s · 免隐私合规折损+抗关税 · 声望+5）" if eu_already else "投入欧洲本地合规中心（投入 %s · 开通欧洲品牌驻地且免隐私折损 · 声望+5）") % ThemeFactory.fmt_compact_money(cost_eu),
 					"action": "late_eu_compliance",
 					"late_cost": cost_eu,
 				},
@@ -2375,25 +2422,34 @@ static func _act_late_sea_jv(state: GameState, ch: Dictionary) -> Dictionary:
 	var pay: Dictionary = _spend_late_cost(state, ch, "合资东南亚本地渠道")
 	if not bool(pay["ok"]):
 		return pay
-	if not state.overseas_markets.has("sea"):
-		state.overseas_markets.append("sea")
+	var gnd_jv: Dictionary = GlobalTradeSim.ensure_nodes(state)["sea"] as Dictionary
+	gnd_jv["export_open"] = true
+	gnd_jv["warehouse"] = true
+	gnd_jv["tier"] = "brand"
+	gnd_jv["pre_unlocked"] = false
+	GlobalTradeSim.sync_overseas_markets(state)
 	state.story_flags["late_sea_jv"] = true
 	state.add_reputation(3)
-	state.add_chronicle("出海破冰", "斥资 %s 合资东南亚本地渠道，打响全球化第一枪！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
-	return {"ok": true, "msg": "合资东南亚本地渠道落地（投入 %s · 东南亚市场已开拓 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+	state.add_chronicle("出海破冰", "斥资 %s 合资东南亚本地渠道与海外仓，品牌驻地正式启用！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "合资东南亚本地渠道落地（投入 %s · 东南亚品牌驻地与海外仓已启用 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
 
 
 static func _act_late_sea_direct(state: GameState, ch: Dictionary) -> Dictionary:
 	var pay: Dictionary = _spend_late_cost(state, ch, "自建海外直营体系")
 	if not bool(pay["ok"]):
 		return pay
-	if not state.overseas_markets.has("sea"):
-		state.overseas_markets.append("sea")
+	var gnd_dir: Dictionary = GlobalTradeSim.ensure_nodes(state)["sea"] as Dictionary
+	gnd_dir["export_open"] = true
+	gnd_dir["warehouse"] = true
+	gnd_dir["custom_done"] = true
+	gnd_dir["tier"] = "brand"
+	gnd_dir["pre_unlocked"] = false
+	GlobalTradeSim.sync_overseas_markets(state)
 	state.story_flags["late_sea_direct"] = true
 	state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + 0.02)
 	state.add_reputation(5)
-	state.add_chronicle("直营出海", "重资 %s 在东南亚建成海外直营网络，锁定长期高毛利与抗关税优势！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
-	return {"ok": true, "msg": "海外直营体系建成（投入 %s · 东南亚市场开拓且毛利+3%% · 永久销量+2%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+	state.add_chronicle("直营出海", "重资 %s 在东南亚建成海外直营网络与区域定制仓，锁定长期高毛利与抗关税优势！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "海外直营体系建成（投入 %s · 东南亚品牌驻地+区域定制启用且毛利+3%% · 永久销量+2%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
 
 
 static func _act_late_eco_steady(state: GameState, _ch: Dictionary) -> Dictionary:
@@ -2436,12 +2492,17 @@ static func _act_late_eu_compliance(state: GameState, ch: Dictionary) -> Diction
 	var pay: Dictionary = _spend_late_cost(state, ch, "投入欧洲本地合规中心")
 	if not bool(pay["ok"]):
 		return pay
-	if not state.overseas_markets.has("eu"):
-		state.overseas_markets.append("eu")
+	var gnd_eu: Dictionary = GlobalTradeSim.ensure_nodes(state)["eu"] as Dictionary
+	gnd_eu["export_open"] = true
+	gnd_eu["warehouse"] = true
+	gnd_eu["custom_done"] = true
+	gnd_eu["tier"] = "brand"
+	gnd_eu["pre_unlocked"] = false
+	GlobalTradeSim.sync_overseas_markets(state)
 	state.story_flags["late_eu_compliance"] = true
 	state.add_reputation(5)
-	state.add_chronicle("欧洲合规", "斥资 %s 建成欧洲本地数据合规中心，正式打开欧洲高端市场！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
-	return {"ok": true, "msg": "欧洲本地合规中心落成（投入 %s · 欧洲市场已开拓 · 抗关税波动强化 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+	state.add_chronicle("欧洲合规", "斥资 %s 建成欧洲本地数据合规中心与品牌直营仓，正式深耕欧洲高端市场！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "欧洲本地合规中心落成（投入 %s · 欧洲品牌驻地+合规认证已启用 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
 
 
 static func _act_late_eu_oem(state: GameState, ch: Dictionary) -> Dictionary:

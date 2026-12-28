@@ -26,7 +26,7 @@ func _init() -> void:
 	var data: DataLoader = DataLoader.load_all("res://data")
 	_assert(data.is_valid(), "DataLoader valid with all v3.7 assets")
 	_assert(data.sv_landmarks.size() == 36, "Loaded 36 Silicon Valley landmarks")
-	_assert(data.overseas_companies.size() == 24, "Loaded 24 overseas companies")
+	_assert(data.overseas_companies.size() == 32, "Loaded 32 overseas companies")
 	_assert(data.sv_talents.size() == 18, "Loaded 18 US/SV talents")
 	_assert(data.domestic_tenders.size() == 24, "Loaded 24 domestic tenders")
 

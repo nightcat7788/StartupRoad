@@ -109,8 +109,14 @@ static func render_tender_banner(body: VBoxContainer, state: GameState, data: Da
 		d_row.add_child(bd)
 
 	var will_w: bool = bool(ev_t.get("will_win", false))
-	var sc_l: Label = UiWidgets.make_label("预计综合评标 %.1f 分 / 中标线 %.1f 分（%s · 锁定 6 月供货 + 标准进度 +8%%）" % [
-		float(ev_t["score"]), float(ev_t["threshold"]), "预计中标" if will_w else "分数偏低，可加大让利或点亮 ERP/国产芯片"
+	var pay_t: Dictionary = DomesticSimExt.preview_tender_payout(state, data, chosen, disc_v)
+	var sc_l: Label = UiWidgets.make_label("预计综合评标 %.1f 分 / 中标线 %.1f 分（%s）· 预计月净利 %s（6月共 %s · 月供 %d 套/台 + 标准进度 +8%%）" % [
+		float(ev_t["score"]),
+		float(ev_t["threshold"]),
+		"预计中标" if will_w else "分数偏低，可加大让利或点亮 ERP/国产芯片",
+		ThemeFactory.fmt_compact_money(int(pay_t.get("monthly_net", 0))),
+		ThemeFactory.fmt_compact_money(int(pay_t.get("total_6m_net", 0))),
+		int(pay_t.get("monthly_units", 18)),
 	], 12, ThemeFactory.COL_GREEN_DARK if will_w else ThemeFactory.COL_AMBER_HOVER, true)
 	sc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(sc_l)

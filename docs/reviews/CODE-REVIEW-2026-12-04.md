@@ -176,7 +176,7 @@
 - 修复方向：测试前备份槽 3、跑完恢复；或让测试改用独立路径。
 
 ### [P2-3] `render_probe.gd` 恒打印 PASS，且硬编码仓库外绝对路径 **[已复核]**
-- `tests/render_probe.gd:3` `const OUT_DIR = "C:/Users/FLY/.gemini/antigravity/brain/.../scratch/shots"`；`:187-188` 无条件 `print("[PASS] …")` + `quit(0)`。
+- `tests/render_probe.gd:3` `const OUT_DIR = "<USER_HOME>/.gemini/antigravity/brain/.../scratch/shots"`；`:187-188` 无条件 `print("[PASS] …")` + `quit(0)`。
 - 后果：它不是测试（零断言）却放在 `tests/` 并报 PASS；换机即失败/污染；写入 23 张 PNG 到别人的 scratch 目录。
 - 修复方向：移出 `tests/` 或改为输出到 `user://`；去掉 PASS 文案。
 
@@ -194,7 +194,7 @@
 - 修复方向：为这三个面板补真实按钮点击 + 状态断言。
 
 ### [P2-6] 数据生成脚本的输入在仓库外，且 docstring 与实际产出不符 **[已复核]**
-- `tools/build-godot-v2-data.py:18-21` 从 `C:\temp\zgcqsl` 与 `C:\Users\FLY\.gemini\antigravity\brain\<uuid>\scratch\zgcqsl_dos_data.json` 读输入 —— **两个路径都不在仓库内**（本机存在，换机或清理临时目录后无法重跑）。
+- `tools/build-godot-v2-data.py:18-21` 从 `C:\temp\zgcqsl` 与 `<USER_HOME>\.gemini\antigravity\brain\<uuid>\scratch\zgcqsl_dos_data.json` 读输入 —— **两个路径都不在仓库内**（本机存在，换机或清理临时目录后无法重跑）。
 - docstring（`:8`、`:10`）称 `26x32 地形 + 36 地块 + 14 地标`、`24 场事件 + 12 项成就`；实际产出 `36×36 / 43 地块 / 22 地标 / 19 事件`，且 `events_milestones.json` 只有 `events` + `milestones` 两个顶层键，**没有成就字段**（`data_loader.gd:62-64` 也只读这两个）。
 - **好消息**：主代理把脚本输出重定向到临时目录重跑，6 个 JSON 与仓库现状**逐字节一致** → 数据未漂移，重跑不会改坏游戏数据。
 - 修复方向：把考古输入 JSON 纳入仓库（或写清「不可复现，仅供溯源」）；修正 docstring。

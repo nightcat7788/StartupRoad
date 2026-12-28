@@ -209,6 +209,34 @@ static func score_tender_bid(state: GameState, tender: Dictionary, prod: Diction
 	}
 
 
+static func preview_tender_payout(state: GameState, data: DataLoader, prod: Dictionary, bid_discount_pct: float = 0.10) -> Dictionary:
+	var base_p: int = maxi(100, int(prod.get("base_price", prod.get("sell_price", 1500))))
+	var sell_p: int = mini(maxi(100, int(prod.get("sell_price", base_p))), base_p)
+	var unit_cost: int = int(prod.get("unit_cost", 500))
+	var dist_o: Dictionary = EstateSim.district_bonus_summary(state, data) if state != null else {}
+	var tier_o: Dictionary = EstateSim.office_tier_bonuses(state) if state != null else {}
+	var strat_o: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var is_own_t: bool = not bool(prod.get("acquired_from_rival", false))
+	var xc_qty_m: float = float(strat_o.get("tender_qty_mult", 1.0)) if is_own_t else 1.0
+	var xc_price_b: float = float(strat_o.get("tender_price_bonus", 0.0)) if is_own_t else 0.0
+	var meet_m: float = ExecMeeting.demand_factor(state, true) if (state != null and is_own_t) else 1.0
+	var f_perk_b: float = float(state.founder_talent().get("tender_price_bonus", 0.0)) if state != null else 0.0
+	var tender_price_mult: float = 1.0 + float(dist_o.get("office_tender_price_bonus", 0.0)) + float(tier_o.get("tender_price_bonus", 0.0)) + f_perk_b + xc_price_b
+	# 锚定 base_p 做客单价档位套数折算，既保证低单价基础软件采购套数合理，又严防改高 sell_price 刷集采套利
+	var price_tier_m: float = clampf(pow(2600.0 / float(maxi(280, base_p)), 0.52), 0.80, 3.00)
+	var bid_p: int = maxi(unit_cost + 80, int(round(float(sell_p) * (1.0 - clampf(bid_discount_pct, 0.0, 0.35)) * tender_price_mult)))
+	var yr: int = state.year if state != null else 1995
+	var monthly_units: int = maxi(18, int(round(28.0 * EstateSim.era_market_scale(yr) * price_tier_m * xc_qty_m * meet_m)))
+	var monthly_net: int = maxi(5000, monthly_units * maxi(50, bid_p - unit_cost))
+	return {
+		"bid_price": bid_p,
+		"unit_cost": unit_cost,
+		"monthly_units": monthly_units,
+		"monthly_net": monthly_net,
+		"total_6m_net": monthly_net * 6,
+	}
+
+
 static func submit_tender_bid(state: GameState, data: DataLoader, product_id: int, bid_discount_pct: float = 0.10) -> Dictionary:
 	if state == null or state.domestic_tender_offer.is_empty():
 		return {"ok": false, "msg": "当前无在开期的年度政企框架集采标段。"}
@@ -229,18 +257,20 @@ static func submit_tender_bid(state: GameState, data: DataLoader, product_id: in
 	state.domestic_tender_offer = {}
 	if not won:
 		return {"ok": false, "won": false, "score": eval["score"], "threshold": eval["threshold"], "msg": "综合评分 %.1f（基准 %.1f）未能中标。%s" % [float(eval["score"]), float(eval["threshold"]), String(tender.get("lose_note", ""))]}
-	var base_p: int = maxi(100, int(prod.get("base_price", prod.get("sell_price", 1500))))
-	var sell_p: int = mini(maxi(100, int(prod.get("sell_price", base_p))), base_p)
-	var unit_cost: int = int(prod.get("unit_cost", 500))
-	var bid_p: int = maxi(unit_cost + 80, int(round(float(sell_p) * (1.0 - clampf(bid_discount_pct, 0.0, 0.35)))))
-	var monthly_units: int = maxi(18, int(round(28.0 * EstateSim.era_market_scale(state.year))))
-	var monthly_net: int = maxi(5000, monthly_units * maxi(50, bid_p - unit_cost))
+	var pay_pv: Dictionary = preview_tender_payout(state, data, prod, bid_discount_pct)
+	var unit_cost: int = int(pay_pv["unit_cost"])
+	var monthly_units: int = int(pay_pv["monthly_units"])
+	var monthly_net: int = int(pay_pv["monthly_net"])
 	state.domestic_tender_active = {
 		"id": String(tender.get("id", "")),
 		"buyer": String(tender.get("buyer", "政企采购办")),
 		"product_name": String(prod.get("name", "自研产品")),
+		"kind": String(prod.get("kind", "software")),
+		"monthly_units": monthly_units,
+		"unit_cost": unit_cost,
 		"months_left": 6,
 		"monthly_net": monthly_net,
+		"last_settled_turn": -1,
 	}
 	state.tender_wins_count += 1
 	state.add_reputation(3)
@@ -277,21 +307,47 @@ static func dispatch_zgc_expat(state: GameState, talent_id: int) -> Dictionary:
 	return {"ok": false, "msg": "未找到该在职员工。"}
 
 
+static func settle_active_tender_monthly(state: GameState) -> void:
+	if state == null or state.domestic_tender_active.is_empty():
+		return
+	var act: Dictionary = state.domestic_tender_active
+	if int(act.get("last_settled_turn", -1)) == state.turn_index:
+		return
+	var left: int = int(act.get("months_left", 0))
+	if left <= 0:
+		state.domestic_tender_active = {}
+		return
+	act["last_settled_turn"] = state.turn_index
+	var net_t: int = int(act.get("monthly_net", 0))
+	if String(act.get("kind", "software")) == "hardware":
+		var u_need: int = maxi(0, int(act.get("monthly_units", 0)))
+		var u_cost_t: int = maxi(100, int(act.get("unit_cost", 500)))
+		if u_need > 0:
+			var take_fac: int = mini(u_need, FactorySim.available_capacity(state))
+			if take_fac > 0:
+				state.factory_used_this_month += take_fac
+			var rem_u: int = u_need - take_fac
+			if rem_u > 0:
+				state.outsource_used_this_month += rem_u
+				var ext_f: Dictionary = FactorySim.resolve_external_foundry(state)
+				var fid_t: String = String(ext_f.get("id", ""))
+				if not fid_t.is_empty():
+					state.outsource_used_by_foundry[fid_t] = int(state.outsource_used_by_foundry.get(fid_t, 0)) + rem_u
+				var surcharge: int = int(round(float(rem_u * u_cost_t) * 0.18))
+				net_t = maxi(2000, net_t - surcharge)
+	if net_t > 0:
+		state.cash += net_t
+		state.record_ledger("other_operating_rev", net_t)
+	act["months_left"] = left - 1
+	if left - 1 <= 0:
+		state.domestic_tender_active = {}
+
+
 static func step_monthly_domestic(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
 	if state == null:
 		return
-	# 1. 在途政企框架集采月结
-	if not state.domestic_tender_active.is_empty():
-		var act: Dictionary = state.domestic_tender_active
-		var left: int = int(act.get("months_left", 0))
-		if left > 0:
-			var net_t: int = int(act.get("monthly_net", 0))
-			if net_t > 0:
-				state.cash += net_t
-				state.record_ledger("other_operating_rev", net_t)
-			act["months_left"] = left - 1
-			if left - 1 <= 0:
-				state.domestic_tender_active = {}
+	# 1. 在途政企框架集采月结（主循环已在产能复位前调用，此处幂等兜底直接单元测试调用）
+	settle_active_tender_monthly(state)
 	# 2. 每年 4/10 月刷新年度政企框架集采标段
 	if state.year >= 1990 and (state.month == 4 or state.month == 10):
 		var new_t: Dictionary = pick_tender_for_date(data, state.year, state.month)
@@ -337,9 +393,11 @@ static func step_monthly_domestic(state: GameState, data: DataLoader, rng: Rando
 						"title": "硅谷来信 · %s" % String(ltd["title"]),
 						"text": body_s,
 					})
-	# 4. 1990s NPC 水货压价随机压力（全合法：无玩家走私，1998-07 打私后归零；W-4 网吧变体限定 1998+）
+	# 4. 1990s NPC 水货压价随机压力（全合法：读取难度曲线 grey_freq/grey_depth，自研品牌减半受创并反促技术迭代，1998-07 打私后归零）
 	if state.year >= 1990 and state.year <= 1999 and not bool(state.story_flags.get("anti_smuggling_1998", false)):
-		var diff_freq: float = 0.5 if state.npc_difficulty == "easy" else (1.3 if state.npc_difficulty == "challenge" else (1.6 if state.npc_difficulty == "hardcore" else 1.0))
+		var prof_gm: Dictionary = TurnEngine.difficulty_profile(state.npc_difficulty)
+		var diff_freq: float = float(prof_gm.get("grey_freq", 1.0))
+		var diff_depth: float = float(prof_gm.get("grey_depth", 0.08))
 		if (state.turn_index - int(state.story_flags.get("last_grey_market_turn", -99))) >= 14 and rng.randf() < (0.08 * diff_freq):
 			state.story_flags["last_grey_market_turn"] = state.turn_index
 			var gm_pool: Array = []
@@ -349,13 +407,21 @@ static func step_monthly_domestic(state: GameState, data: DataLoader, rng: Rando
 					continue
 				gm_pool.append(gvd)
 			var v: Dictionary = gm_pool[rng.randi_range(0, gm_pool.size() - 1)] as Dictionary
+			var has_own_shield: bool = state.self_developed_product_count() > 0
+			var eff_pen: float = -(diff_depth * (0.35 if has_own_shield else 0.65))
+			state.temp_sales_penalty = minf(state.temp_sales_penalty, eff_pen)
+			state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 2)
+			var gm_tail: String = "（渠道短期承压 %.1f%% · 2个月；坚持正规保修并加速自研可抵御水货冲击）" % (absf(eff_pen) * 100.0)
+			if has_own_shield:
+				OperationsSim.boost_active_tech_progress(state, 3.0)
+				gm_tail = "（自有品牌口碑护城河将水货分流压至 %.1f%%，倒逼在研技术进度 +3%%）" % (absf(eff_pen) * 100.0)
 			events.append({
 				"type": "npc_grey_market_pressure",
 				"room": "sales",
 				"title": String(v["title"]),
-				"text": "%s 坚持正规票据保修并加速自研迭代可稳住渠道口碑。" % String(v["text"]),
+				"text": "%s %s" % [String(v["text"]), gm_tail],
 			})
-	# 5. 自有大厦楼宇生态协同活事件（每 6 月最多 1 次，结算真实轻收益/互助）
+	# 5. 自有大厦楼宇生态协同活事件（每 6 月最多 1 次，8 类事件各自匹配真实叙事效果）
 	var syn: Dictionary = building_synergy(state, data)
 	if int(syn["best_tenants"]) >= 1 and (state.turn_index - int(state.story_flags.get("last_bld_event_turn", -99))) >= 6:
 		if rng.randf() < 0.22:
@@ -367,16 +433,63 @@ static func step_monthly_domestic(state: GameState, data: DataLoader, rng: Rando
 					elig.append(bed)
 			if not elig.is_empty():
 				var picked: Dictionary = elig[rng.randi_range(0, elig.size() - 1)] as Dictionary
-				var c_raw: int = int(picked.get("cash_mult", 0))
+				var eid_b: String = String(picked.get("id", ""))
+				var ops_b: float = EstateSim.era_ops_mult(state.year)
 				var delta_note: String = ""
-				if c_raw > 0:
-					var bonus_c: int = int(round(float(c_raw) * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
-					state.cash += bonus_c
-					state.record_ledger("other_operating_rev", bonus_c)
-					delta_note = "（楼宇协作收益 +%s）" % ThemeFactory.fmt_compact_money(bonus_c)
-				else:
-					state.add_reputation(1)
-					delta_note = "（大厦园区协同声望 +1）"
+				match eid_b:
+					"ev_bld_lend_engineer", "ev_bld_rooftop_sign":
+						var bonus_c: int = maxi(500, int(round(float(int(picked.get("cash_mult", 1200))) * ops_b / 500.0)) * 500)
+						state.cash += bonus_c
+						state.record_ledger("other_operating_rev", bonus_c)
+						delta_note = "（楼宇协作收益 +%s）" % ThemeFactory.fmt_compact_money(bonus_c)
+					"ev_bld_pantry_poach":
+						var best_m: Dictionary = {}
+						for sm in state.staff:
+							var smd: Dictionary = sm as Dictionary
+							if best_m.is_empty() or int(smd.get("tech_skill", 0)) > int(best_m.get("tech_skill", 0)):
+								best_m = smd
+						if not best_m.is_empty():
+							best_m["loyalty"] = mini(100, int(best_m.get("loyalty", 75)) + 5)
+						state.add_reputation(1)
+						delta_note = "（核心骨干亮明心迹忠心 +5，声望 +1）"
+					"ev_bld_joint_bid":
+						var jb_cash: int = maxi(1500, int(round(4500.0 * ops_b / 500.0)) * 500)
+						state.cash += jb_cash
+						state.record_ledger("other_operating_rev", jb_cash)
+						state.add_reputation(1)
+						delta_note = "（联合体软件分成 +%s，声望 +1）" % ThemeFactory.fmt_compact_money(jb_cash)
+					"ev_bld_elevator_word":
+						var cur_hk: Dictionary = state.trade_sourcing_buffs.get("hk_sz", {}) as Dictionary
+						state.trade_sourcing_buffs["hk_sz"] = {
+							"until_turn": maxi(int(cur_hk.get("until_turn", 0)), state.turn_index + 3),
+							"disc": maxf(float(cur_hk.get("disc", 0.0)), 0.06),
+						}
+						state.add_reputation(1)
+						delta_note = "（提前锁价获 3 个月元器件采购成本 -6%，声望 +1）"
+					"ev_bld_generator":
+						var gen_c: int = maxi(1000, int(round(2500.0 * ops_b / 500.0)) * 500)
+						if state.cash > gen_c * 4:
+							state.cash -= gen_c
+							state.record_ledger("operating_expense", gen_c)
+							OperationsSim.boost_active_tech_progress(state, 4.0)
+							state.add_reputation(2)
+							delta_note = "（合购备用电源 -%s，保障不断电研发进度 +4%%、声望 +2）" % ThemeFactory.fmt_compact_money(gen_c)
+						else:
+							state.add_reputation(1)
+							delta_note = "（协调错峰排班互助，声望 +1）"
+					"ev_bld_canteen":
+						for sm in state.staff:
+							var smd: Dictionary = sm as Dictionary
+							smd["loyalty"] = mini(100, int(smd.get("loyalty", 75)) + 2)
+						state.add_reputation(1)
+						delta_note = "（合办园区食堂全员忠心 +2，声望 +1）"
+					"ev_bld_tiny_tenant":
+						OperationsSim.boost_active_tech_progress(state, 4.0)
+						state.add_reputation(2)
+						delta_note = "（宽限初创租客获技术交流反哺 +4%%，园区口碑声望 +2）"
+					_:
+						state.add_reputation(1)
+						delta_note = "（大厦园区协同声望 +1）"
 				events.append({
 					"type": "building_synergy_event",
 					"room": "finance",

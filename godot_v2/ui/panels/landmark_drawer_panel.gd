@@ -356,7 +356,10 @@ static func render(
 			var b_store: Button = UiWidgets.make_icon_button("租入卖场%s · %s" % [lease_g_s, ThemeFactory.fmt_compact_money(cur_r)], "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			b_store.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-			var lease_tip_g: String = ("代理柜位 +%d" % lease_g) if lease_g > 0 else ("硅谷物业不计入中关村代理柜位" if is_sv_lm else ("代理柜位已达 %d 上限，仅增客流吞吐" % EstateSim.AGENCY_SLOT_CAP))
+			var cur_st_cnt_d: int = EstateSim.sites_by_role(state, "store").size()
+			var traffic_lift_d: int = 0 if is_sv_lm else (8 if cur_st_cnt_d == 0 else 14)
+			var traffic_note_d: String = "" if is_sv_lm else (" · 街头引流 +%d%% · 单品客群破圈 +25%% · 托管上限 +2款" % traffic_lift_d)
+			var lease_tip_g: String = ("代理柜位 +%d%s" % [lease_g, traffic_note_d]) if lease_g > 0 else ("硅谷物业不计入中关村代理柜位" if is_sv_lm else ("代理柜位已达 %d 上限%s" % [EstateSim.AGENCY_SLOT_CAP, traffic_note_d]))
 			b_store.tooltip_text = "租入【专卖卖场】：%s · 首期押金 %s（月租 %s）" % [lease_tip_g, ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER)
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)

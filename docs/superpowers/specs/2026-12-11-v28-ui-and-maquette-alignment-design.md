@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-11
 - **Status:** Approved by User (Full 24-Sheet V2.8 Coverage — Approach B + Native Execution)
-- **Reference Source:** `reference/StartupRoad_v2.8.0_DesignSystem_UI/` (identical 60-file mirror of `C:\Users\FLY\Downloads\StartupRoad_v2.8.0_DesignSystem_UI/`)
+- **Reference Source:** `reference/StartupRoad_v2.8.0_DesignSystem_UI/` (identical 60-file mirror of `<USER_HOME>\Downloads\StartupRoad_v2.8.0_DesignSystem_UI/`)
 - **Target Project:** `godot_v2/` (Godot 4.3, `gl_compatibility` / OpenGL 3.3)
 
 ---

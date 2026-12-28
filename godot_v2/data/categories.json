@@ -266,7 +266,7 @@
     },
     {
       "id": 10,
-      "name": "通讯/声网卡",
+      "name": "通讯/网络路由",
       "kind": "hardware",
       "coeff": 3.8,
       "dev_cost": 60000,
@@ -292,7 +292,8 @@
       "peak_month": 276,
       "sunset_month": 324,
       "successor_id": 18,
-      "sunset_note": "主板高度集成与移动终端普及，独立声网卡退出主流消费市场"
+      "sunset_note": "独立声网卡随主板集成退潮，2011 年起全面演进为双频千兆与企业级无线路由",
+      "evolves_at_sunset": true
     },
     {
       "id": 11,
@@ -356,7 +357,7 @@
     },
     {
       "id": 13,
-      "name": "光驱/大容量存储",
+      "name": "光驱/固态存储",
       "kind": "hardware",
       "coeff": 5.1,
       "dev_cost": 82800,
@@ -382,7 +383,8 @@
       "peak_month": 312,
       "sunset_month": 372,
       "successor_id": 19,
-      "sunset_note": "高速宽带云存储与固态闪存普及，传统光驱退出主流市场"
+      "sunset_note": "传统光驱随宽带普及退潮，2015 年起全面演进为 NVMe 固态硬盘与全闪存阵列",
+      "evolves_at_sunset": true
     },
     {
       "id": 15,

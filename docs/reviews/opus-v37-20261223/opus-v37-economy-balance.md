@@ -4,7 +4,7 @@
 > 本文只定义参数、公式与验收断言，不改任何 `.gd` / `.json` 与 `v3.7-*.md` 原稿。
 > 所有结论均来自**当日实跑**或**只读复算**：
 > - 实跑：`tests/grade_distribution_probe.gd`（88 过 / 13 败）、`tests/d10_core_business_probe.gd`（43 年营收 ¥10.77 亿）。
-> - 只读复算脚本（Python，可复跑）：`C:\Users\FLY\.gemini\antigravity\brain\ffc503c9-94e6-4dda-a9bf-8a7b8bcdaf53\scratch\`
+> - 只读复算脚本（Python，可复跑）：`<USER_HOME>\.gemini\antigravity\brain\ffc503c9-94e6-4dda-a9bf-8a7b8bcdaf53\scratch\`
 >   `rival_sim.py`（友商估值蒙特卡洛）、`grade_model.py` / `tune2.py`（评级标定模型）、`price_audit.py` / `normalize2.py`（物价口径）、`payback.py`、`hardB.py`（成本摩擦）、`saas.py`、`short_ev2.py`。
 >
 > **与系统裁决对齐（board #161 opus-rationality / #162 opus-uiux-copy）**：玩家**不可走私**（灰关只作 NPC 水货压价事件）；海外为「2 口岸 + 4 市场 × 3 阶段」+ 季度出货姿态 3 选 1；难度**只调 NPC 与世界环境**，不改玩家固定支出、不加生态分；做空须可预防且主动引空 EV<0；科技树 12 节点占用现有研发槽；SaaS 仅企业/云品类 2010+ 立项时选定。下文凡与 `v3.7-numerical-balance-spec.md` 冲突处，以本文 + #161 为准，并在条目里注明「替代原稿 §x」。

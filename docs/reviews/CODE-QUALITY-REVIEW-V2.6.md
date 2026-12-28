@@ -40,7 +40,7 @@
 执行命令：
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\YQwork\zgcv2\godot_v2\run_all_tests.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\godot_v2\run_all_tests.ps1"
 ```
 
 结果：

@@ -3488,6 +3488,182 @@
           "name": "星火推理一体机"
         }
       ]
+    },
+    {
+      "id": 125,
+      "name": "香江九龙电讯实业",
+      "initial_cash": 2600000,
+      "reputation": 72,
+      "tech_focus": 10,
+      "found_year": 1994,
+      "node": "hk_sz",
+      "rank_pool": "overseas",
+      "founder": "周启棠",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1994,
+          "name": "九龙商用交换机"
+        },
+        {
+          "year": 2006,
+          "name": "九龙光纤接入盒"
+        }
+      ]
+    },
+    {
+      "id": 126,
+      "name": "深港湾岸数码贸易",
+      "initial_cash": 3200000,
+      "reputation": 75,
+      "tech_focus": 15,
+      "found_year": 1996,
+      "node": "hk_sz",
+      "rank_pool": "overseas",
+      "founder": "林兆坤",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 1996,
+          "name": "湾岸工控准系统"
+        },
+        {
+          "year": 2010,
+          "name": "湾岸高密刀片底板"
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "name": "马六甲宽带设备",
+      "initial_cash": 3100000,
+      "reputation": 74,
+      "tech_focus": 10,
+      "found_year": 1997,
+      "node": "sea",
+      "rank_pool": "overseas",
+      "founder": "陈文耀",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 1997,
+          "name": "海峡企业路由器"
+        },
+        {
+          "year": 2012,
+          "name": "海峡双频无线网桥"
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "name": "湄南智能终端集团",
+      "initial_cash": 4200000,
+      "reputation": 78,
+      "tech_focus": 18,
+      "found_year": 2006,
+      "node": "sea",
+      "rank_pool": "overseas",
+      "founder": "颂猜·威拉",
+      "personality": "cash_burner",
+      "era_products": [
+        {
+          "year": 2008,
+          "name": "湄南双卡触屏机"
+        },
+        {
+          "year": 2018,
+          "name": "湄南移动支付终端"
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "name": "慕尼黑精密工控",
+      "initial_cash": 5400000,
+      "reputation": 86,
+      "tech_focus": 15,
+      "found_year": 1996,
+      "node": "eu",
+      "rank_pool": "overseas",
+      "founder": "克劳斯·韦伯",
+      "personality": "tech_zealot",
+      "era_products": [
+        {
+          "year": 1996,
+          "name": "巴伐利亚工业母板"
+        },
+        {
+          "year": 2013,
+          "name": "车规域控主板上装"
+        }
+      ]
+    },
+    {
+      "id": 130,
+      "name": "塞纳存储与电网终端",
+      "initial_cash": 4900000,
+      "reputation": 83,
+      "tech_focus": 13,
+      "found_year": 2003,
+      "node": "eu",
+      "rank_pool": "overseas",
+      "founder": "皮埃尔·杜邦",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 2004,
+          "name": "塞纳机架灾备阵列"
+        },
+        {
+          "year": 2017,
+          "name": "塞纳全闪存冷备柜"
+        }
+      ]
+    },
+    {
+      "id": 131,
+      "name": "海湾绿洲通信硬件",
+      "initial_cash": 3800000,
+      "reputation": 76,
+      "tech_focus": 10,
+      "found_year": 2001,
+      "node": "latam_me",
+      "rank_pool": "overseas",
+      "founder": "塔里克·哈桑",
+      "personality": "pragmatic_ally",
+      "era_products": [
+        {
+          "year": 2002,
+          "name": "绿洲耐高温基站网关"
+        },
+        {
+          "year": 2016,
+          "name": "绿洲园区万兆路由"
+        }
+      ]
+    },
+    {
+      "id": 132,
+      "name": "安第斯移动终端",
+      "initial_cash": 4100000,
+      "reputation": 77,
+      "tech_focus": 18,
+      "found_year": 2008,
+      "node": "latam_me",
+      "rank_pool": "overseas",
+      "founder": "卡洛斯·门多萨",
+      "personality": "price_butcher",
+      "era_products": [
+        {
+          "year": 2009,
+          "name": "安第斯普及型智能机"
+        },
+        {
+          "year": 2019,
+          "name": "安第斯户外三防终端"
+        }
+      ]
     }
   ],
   "sv_talents": [

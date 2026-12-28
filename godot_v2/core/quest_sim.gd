@@ -26,6 +26,18 @@ static func _player_net_worth_rank(state: GameState, data: DataLoader) -> int:
 	return int(RivalAiSim.company_rankings(state, data).get("player_rank", 1))
 
 
+static func _era_carryover_ready(state: GameState, era_start_year: int) -> bool:
+	if state == null or state.year < era_start_year:
+		return false
+	if state.start_year >= era_start_year or state.year >= era_start_year + 2:
+		return true
+	for op in state.own_products:
+		var od: Dictionary = op as Dictionary
+		if not bool(od.get("acquired_from_rival", false)) and int(od.get("launch_year", 0)) >= era_start_year:
+			return true
+	return false
+
+
 static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary, era_start_year: int = 1984, era_end_year: int = 2026) -> Dictionary:
 	var kind: String = String(cond.get("kind", ""))
 	match kind:
@@ -99,13 +111,17 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 		"net_worth_rank":
 			var tgt_rk: int = maxi(1, int(cond.get("target_rank", 10)))
 			var rk: int = _player_net_worth_rank(state, data)
-			# 相对排名目标必须等到玩家真正进入该年代才生效：否则开局净资产即可能排进前 10，
-			# 使「1993 跻身前 10」在 1984 年开局就被判定达成。
+			# 相对排名目标必须等到玩家进入该年代且在新年代持续经营满 2 年或推出本时代自研新品，避免跨时代首月靠旧积累秒通
 			var era_reached: bool = state.year >= era_start_year
+			var active_ok: bool = _era_carryover_ready(state, era_start_year)
+			var raw_rk_ok: bool = era_reached and rk <= tgt_rk
+			var rk_txt: String = ("全村第 %d 名 (目标≤%d)" % [rk, tgt_rk]) if era_reached else ("%d 年开启·目标≤%d 名" % [era_start_year, tgt_rk])
+			if raw_rk_ok and not active_ok:
+				rk_txt += " · 需发本时代新品或经营满2年"
 			return {
-				"done": era_reached and rk <= tgt_rk,
-				"progress_text": ("全村第 %d 名 (目标≤%d)" % [rk, tgt_rk]) if era_reached else ("%d 年开启·目标≤%d 名" % [era_start_year, tgt_rk]),
-				"ratio": (1.0 if rk <= tgt_rk else clampf(float(tgt_rk) / float(maxi(1, rk)), 0.1, 0.95)) if era_reached else 0.0,
+				"done": raw_rk_ok and active_ok,
+				"progress_text": rk_txt,
+				"ratio": ((1.0 if active_ok else 0.90) if rk <= tgt_rk else clampf(float(tgt_rk) / float(maxi(1, rk)), 0.1, 0.95)) if era_reached else 0.0,
 			}
 		"owned_property_count":
 			var tgt_op: int = maxi(1, int(cond.get("target", 1)))
@@ -142,20 +158,33 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 		"premium_own_count":
 			var tgt_pm: int = maxi(1, int(cond.get("target", 2)))
 			var cur_pm: int = state.total_premium_products
+			var active_pm: bool = _era_carryover_ready(state, era_start_year)
+			var raw_pm_ok: bool = cur_pm >= tgt_pm
+			var pm_txt: String = "%d / %d款精品" % [cur_pm, tgt_pm]
+			if raw_pm_ok and not active_pm and state.year >= era_start_year:
+				pm_txt += " · 需发本时代新品或经营满2年"
 			return {
-				"done": cur_pm >= tgt_pm,
-				"progress_text": "%d / %d款精品" % [cur_pm, tgt_pm],
-				"ratio": clampf(float(cur_pm) / float(tgt_pm), 0.0, 1.0),
+				"done": raw_pm_ok and active_pm,
+				"progress_text": pm_txt,
+				"ratio": (1.0 if active_pm else 0.90) if raw_pm_ok else clampf(float(cur_pm) / float(tgt_pm), 0.0, 0.95),
 			}
 		"ma_or_net_worth":
 			var t_ma: int = maxi(1, int(cond.get("target_ma", 1)))
 			var t_nw: int = maxi(1, int(cond.get("target_nw", 30000000)))
+			if era_start_year == 2001 and state.start_year >= 2010:
+				t_nw = mini(t_nw, 15000000)
+			elif era_start_year == 2001 and state.start_year >= 2000:
+				t_nw = mini(t_nw, 24000000)
 			var cur_nw: int = state.net_worth(data)
+			var active_mn: bool = _era_carryover_ready(state, era_start_year)
 			var ok_mn: bool = state.ma_deals_done >= t_ma or cur_nw >= t_nw
+			var mn_txt: String = "并购%d家 · 净资%s/%s" % [state.ma_deals_done, ThemeFactory.fmt_compact_money(cur_nw), ThemeFactory.fmt_compact_money(t_nw)]
+			if ok_mn and not active_mn and state.year >= era_start_year:
+				mn_txt += " · 需发本时代新品或经营满2年"
 			return {
-				"done": ok_mn,
-				"progress_text": "并购%d家 · 净资%s" % [state.ma_deals_done, ThemeFactory.fmt_compact_money(cur_nw)],
-				"ratio": 1.0 if ok_mn else clampf(float(cur_nw) / float(t_nw), 0.0, 0.95),
+				"done": ok_mn and active_mn,
+				"progress_text": mn_txt,
+				"ratio": (1.0 if active_mn else 0.90) if ok_mn else clampf(float(cur_nw) / float(t_nw), 0.0, 0.95),
 			}
 		"stores2_or_sales3":
 			var st_n: int = EstateSim.sites_by_role(state, "store").size()
@@ -169,6 +198,9 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 		"stock_or_oem":
 			var ts: int = maxi(1, int(cond.get("target_stock", 1000000)))
 			var to: int = maxi(1, int(cond.get("target_oem", 300000)))
+			if era_start_year == 2001 and state.start_year >= 2010:
+				ts = mini(ts, 400000)
+				to = mini(to, 120000)
 			var ok_so: bool = state.stock_realized_profit >= ts or state.total_oem_profit >= to
 			return {
 				"done": ok_so,
@@ -188,11 +220,15 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 			var t_pm2: int = maxi(1, int(cond.get("target_premium", 3)))
 			var nw2: int = state.net_worth(data)
 			var pm2: int = state.total_premium_products
+			var active_np: bool = _era_carryover_ready(state, era_start_year)
 			var ok_np: bool = nw2 >= t_nw2 and pm2 >= t_pm2
+			var np_txt: String = "%s · 精品%d/%d" % [ThemeFactory.fmt_compact_money(nw2), pm2, t_pm2]
+			if ok_np and not active_np and state.year >= era_start_year:
+				np_txt += " · 需发本时代新品或经营满2年"
 			return {
-				"done": ok_np,
-				"progress_text": "%s · 精品%d/%d" % [ThemeFactory.fmt_compact_money(nw2), pm2, t_pm2],
-				"ratio": 1.0 if ok_np else clampf(0.5 * minf(1.0, float(nw2) / float(t_nw2)) + 0.5 * minf(1.0, float(pm2) / float(t_pm2)), 0.0, 0.98),
+				"done": ok_np and active_np,
+				"progress_text": np_txt,
+				"ratio": (1.0 if active_np else 0.90) if ok_np else clampf(0.5 * minf(1.0, float(nw2) / float(t_nw2)) + 0.5 * minf(1.0, float(pm2) / float(t_pm2)), 0.0, 0.98),
 			}
 		"facility_total_level":
 			var tgt_fl: int = maxi(1, int(cond.get("target", 8)))
@@ -211,6 +247,19 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 				"ratio": clampf(float(cur_aw) / float(tgt_aw), 0.0, 1.0),
 			}
 	return {"done": false, "progress_text": "进行中", "ratio": 0.0}
+
+
+static func _scaled_quest_label(state: GameState, era_sy: int, raw_label: String, kind: String) -> String:
+	if state == null or era_sy != 2001:
+		return raw_label
+	if kind == "ma_or_net_worth":
+		if state.start_year >= 2010:
+			return raw_label.replace("¥3,000万", "¥1,500万")
+		if state.start_year >= 2000:
+			return raw_label.replace("¥3,000万", "¥2,400万")
+	elif kind == "stock_or_oem" and state.start_year >= 2010:
+		return raw_label.replace("¥100万", "¥40万").replace("¥30万", "¥12万")
+	return raw_label
 
 
 static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dictionary) -> Dictionary:
@@ -233,7 +282,7 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 		best_ratio = maxf(best_ratio, float(ev_p["ratio"]))
 		paths_out.append({
 			"id": String(pd.get("id", "")),
-			"label": String(pd.get("label", "")),
+			"label": _scaled_quest_label(state, era_sy, String(pd.get("label", "")), String(pd.get("kind", ""))),
 			"done": p_done,
 			"progress_text": String(ev_p["progress_text"]),
 			"ratio": float(ev_p["ratio"]),
@@ -249,7 +298,7 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 			sides_done_cnt += 1
 		sides_out.append({
 			"id": String(sd.get("id", "")),
-			"label": String(sd.get("label", "")),
+			"label": _scaled_quest_label(state, era_sy, String(sd.get("label", "")), String(sd.get("kind", ""))),
 			"done": s_done,
 			"progress_text": String(ev_s["progress_text"]),
 			"ratio": float(ev_s["ratio"]),

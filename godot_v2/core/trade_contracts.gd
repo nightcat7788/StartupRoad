@@ -13,6 +13,12 @@ const ERAS := [
 		"clients": ["数码广场路演", "商务终端体验店", "移动应用孵化营"]},
 	{"year": 2013, "label": "硬科技", "fee": 25000, "targets": [600, 1000000, 330],
 		"clients": ["智慧生活快闪店", "高端设备联盟", "自主品牌展厅"]},
+	{"year": 2018, "label": "智算云端", "fee": 35000, "targets": [760, 1750000, 410],
+		"clients": ["政企云生态峰会", "国产超算体验周", "全场景旗舰联展"]},
+	{"year": 2023, "label": "大模型时代", "fee": 45000, "targets": [920, 2600000, 500],
+		"clients": ["端侧智能首发季", "算力中心联营会", "AI原生应用市集"]},
+	{"year": 2028, "label": "全域智能", "fee": 58000, "targets": [1100, 3600000, 600],
+		"clients": ["具身智能体验馆", "低空智联示范展", "全球旗舰直营季"]},
 ]
 const TERMS := {
 	"volume": {"label": "零售冲量", "cost": 1, "bonus": 3, "tip": "补足热销库存，客流溢出时再升级卖场。"},
@@ -94,6 +100,13 @@ static func choose_partner(state: GameState, choice: String) -> Dictionary:
 	return {"ok": true, "msg": note}
 
 
+static func _effective_bonus(q: Dictionary, target: int) -> int:
+	var base_b: int = int(q.bonus)
+	if String(q.route) == "margin" and int(q.era) >= 2:
+		return maxi(base_b, mini(int(q.fee) * 24, roundi(float(target) * 0.035 / 1000.0) * 1000))
+	return base_b
+
+
 static func quote(state: GameState, route: String) -> Dictionary:
 	var q := offer(era_index(state.year), route)
 	# 使用最近三次实际零售作为参考。老存档没有分项时从基础目标起步。
@@ -110,6 +123,7 @@ static func quote(state: GameState, route: String) -> Dictionary:
 	if route == "margin":
 		dyn_floor = maxi(dyn_floor, int(round(30000.0 * EstateSim.era_economy_mult(state.year) * 0.45)))
 	q.target = maxi(dyn_floor, scaled_recent + ceili(scaled_recent / 20.0)) if count > 0 else dyn_floor
+	q.bonus = _effective_bonus(q, int(q.target))
 	q.reason = ""
 	if state.bankrupt or state.completed_43_years or state.is_entering_endless():
 		q.reason = "当前无法签约"
@@ -149,7 +163,7 @@ static func settle(state: GameState, retail: Dictionary, events: Array) -> void:
 		return
 	var q := offer(record.era, route)
 	var success := won(record)
-	var bonus := int(q.bonus) if success else 0
+	var bonus := _effective_bonus(q, int(record.target)) if success else 0
 	if success:
 		state.cash += bonus
 		state.record_ledger("non_operating", bonus)
@@ -178,6 +192,9 @@ static func restore(state: GameState, book: Dictionary) -> void:
 			continue
 		var era := era_index(1984 + floori(start / 12.0))
 		var q := offer(era, route)
+		if key != q.key and era > 3 and key == "2013_" + route:
+			era = 3
+			q = offer(3, route)
 		var target := GameState._safe_int(raw.get("target"), 0, 0, 1000000000000000)
 		var samples: Array = raw.samples
 		if key != q.key or target < int(q.floor) or samples.size() > TERM:

@@ -9,7 +9,7 @@ const CONV_RENT: Array[float] = [3.0, 2.6, 2.2, 1.8, 1.6, 1.45]
 const CONV_BUY: Array[float] = [2.2, 1.9, 1.6, 1.4, 1.3, 1.2]
 
 const SV_DISTRICT_META: Dictionary = {
-	"sv_palo_alto": {"name": "帕洛阿托学术走廊", "perk": "硅谷蓝图提速 +8%"},
+	"sv_palo_alto": {"name": "帕洛阿托学术走廊", "perk": "硅谷蓝图提速 +15%"},
 	"sv_mountain_view": {"name": "山景城花园园区", "perk": "软件/云/AI 蓝图品质 +1"},
 	"sv_sand_hill": {"name": "砂丘资本大道", "perk": "VC 估值与北美上市筹备加成"},
 	"sv_san_jose": {"name": "圣何塞精密制造谷", "perk": "高端硬件样机成本 -4%"},
@@ -209,14 +209,14 @@ static func estimate_blueprint_cost(state: GameState, data: DataLoader, category
 	var eff_data: DataLoader = EstateSim.resolve_data(data)
 	var cat: Dictionary = eff_data.categories_by_id.get(category_id, {}) as Dictionary if eff_data != null else {}
 	var base_rd: int = int(cat.get("dev_cost", 36000))
-	var cost: int = maxi(15000, int(round(float(base_rd) * EstateSim.era_rd_cost_mult(state.year) * 0.55 / 1000.0)) * 1000)
+	var cost: int = maxi(12000, int(round(float(base_rd) * EstateSim.era_rd_cost_mult(state.year) * 0.32 / 1000.0)) * 1000)
 	var has_voucher: bool = int(state.story_flags.get("sv_free_bp_vouchers", 0)) > 0
 	if has_voucher:
 		cost = 0
-	var base_months: float = 5.0
+	var base_months: float = 4.6
 	var spd_mult: float = 1.0
 	if has_sv_district(state, eff_data, "sv_palo_alto"):
-		spd_mult += 0.08
+		spd_mult += 0.15
 	if state.rd_tech_platforms.has("sv_compiler_os"):
 		spd_mult += 0.15
 	var sv_perks: Dictionary = TalentSim.team_sv_perks(state)
@@ -236,14 +236,14 @@ static func estimate_blueprint_cost(state: GameState, data: DataLoader, category
 	if has_sv_district(state, eff_data, "sv_mountain_view") and is_sw:
 		q_cap_bonus += 1
 	if state.rd_tech_platforms.has("sv_compiler_os") and is_sw:
-		q_cap_bonus = maxi(q_cap_bonus, 3) + 1
+		q_cap_bonus += 2
 	q_cap_bonus += int(sv_perks.get("relay_quality_cap_bonus", 0))
 	var hw_disc: float = 0.08 + (0.04 if has_sv_district(state, eff_data, "sv_san_jose") and not is_sw else 0.0)
 	return {
 		"cost": cost,
 		"free_voucher": has_voucher,
 		"months": months,
-		"quality_cap_bonus": mini(5, q_cap_bonus),
+		"quality_cap_bonus": mini(6, q_cap_bonus),
 		"init_progress_bonus": 15,
 		"hw_cost_discount": minf(0.12, hw_disc),
 		"cat_name": String(cat.get("name", "科技品类")),

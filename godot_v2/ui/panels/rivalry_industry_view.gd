@@ -86,8 +86,11 @@ static func _render_ecosystem_section(box: VBoxContainer, state: GameState, data
 		var nxt_nm: String = String(eco.get("next_name", ""))
 		var nxt_sh: int = int(eco.get("next_shield_pct", 0))
 		var nxt_m: int = int(eco.get("next_maint", 0))
-		meta_s = "下一阶 Lv%d【%s】：护城河 +%d%% · 预计月运维 %s · 累计分成 %s" % [
-			int(eco.get("next_level", lv + 1)), nxt_nm, nxt_sh, ThemeFactory.fmt_compact_money(nxt_m), ThemeFactory.fmt_compact_money(rev_tot)
+		var f_net: int = int(eco.get("next_first_net", 0))
+		var be_devs: int = int(eco.get("next_breakeven_devs", 100))
+		var f_net_txt: String = ("+%s" % ThemeFactory.fmt_compact_money(f_net)) if f_net >= 0 else ("首月培育投入 %s" % ThemeFactory.fmt_compact_money(f_net))
+		meta_s = "下一阶 Lv%d【%s】：护城河 +%d%% · 月运维 %s（%s · 约 %d 名开发者转正盈利）· 累计分成 %s" % [
+			int(eco.get("next_level", lv + 1)), nxt_nm, nxt_sh, ThemeFactory.fmt_compact_money(nxt_m), f_net_txt, be_devs, ThemeFactory.fmt_compact_money(rev_tot)
 		]
 	var ml: Label = UiWidgets.make_label(meta_s, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 	ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -157,15 +160,18 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 		var badge_txt: String = "✓ 已落地" if expanded else ("%d年解锁" % int(r.get("unlock_year", 2016)))
 		top_r.add_child(UiWidgets.make_badge(badge_txt, ThemeFactory.COL_PRIMARY_SOFT if expanded else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_PRIMARY if expanded else ThemeFactory.COL_TEXT_SUB))
 
-		var desc_l: Label = UiWidgets.make_label("%s · 毛利系数 +%.0f%% · 汇税波动 ±%.0f%%" % [
-			String(r.get("name", "")), float(r.get("margin_rate", 0.0)) * 100.0, float(r.get("tariff_risk", 0.0)) * 100.0
+		var nd_def: Dictionary = GlobalTradeSim.NODES.get(rid, {}) as Dictionary
+		var eff_t: float = GlobalTradeSim.node_effective_tariff(state, rid, "ocean") * 100.0
+		var desc_l: Label = UiWidgets.make_label("%s · 当地售价溢价 ×%.2f · 品牌容量 %.0f%% · 海运关税 %.0f%%" % [
+			String(r.get("name", "")), float(nd_def.get("pi", 1.15)), float(nd_def.get("mu", 0.20)) * 100.0, eff_t
 		], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(desc_l)
 
 		var gnd_ov: Dictionary = GlobalTradeSim.ensure_nodes(state).get(rid, {}) as Dictionary
+		var already_exp_ui: bool = bool(gnd_ov.get("export_open", false))
 		var aff_hint: String = String(r.get("affinity_hint", ""))
-		var trade_stat_txt: String = ("全球贸易节点运行中 · 上月净结 %s%s" % [ThemeFactory.fmt_compact_money(int(gnd_ov.get("last_net", 0))), " · 海外仓已建" if bool(gnd_ov.get("warehouse", false)) else ""]) if expanded else "落地即开通【全球贸易】品牌直营通道（无月度固定合规费）"
+		var trade_stat_txt: String = ("全球贸易品牌驻地运行中 · 上月净结 %s%s" % [ThemeFactory.fmt_compact_money(int(gnd_ov.get("last_net", 0))), " · 海外仓已建" if bool(gnd_ov.get("warehouse", false)) else ""]) if expanded else ("外贸出口已通 · 仅需补海外仓差价升级【品牌直营驻地】（容量翻倍）" if already_exp_ui else "一步开通【全球贸易】出口 + 海外仓品牌直营驻地（与贸易面板同价联动）")
 		var maint_l: Label = UiWidgets.make_label(trade_stat_txt, ThemeFactory.FONT_META, ThemeFactory.COL_PRIMARY if expanded else ThemeFactory.COL_TEXT_SUB)
 		maint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(maint_l)

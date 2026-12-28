@@ -61,7 +61,7 @@ static func _draw(state: GameState, last: String) -> Dictionary:
 	var target: Dictionary = pool[kind]
 	return {"kind": kind, "turn": state.turn_index, "name": target.get("name", ""),
 		"key": str(target.id) if kind == "dealer" else str(int(target.get("pid" if kind == "counter" else "id", -1))),
-		"quota": maxi(10, ceili(float(target.get("last_month_sold", 0)) * 2.1))}
+		"quota": maxi(10, ceili(float(target.get("last_month_sold", 0)) * 1.75))}
 
 
 static func _target(state: GameState, s: Dictionary) -> Dictionary:
@@ -90,8 +90,10 @@ static func _target(state: GameState, s: Dictionary) -> Dictionary:
 
 
 static func _fee(s: Dictionary) -> int:
-	# 按发信年份锁价，存档不保存可篡改的奖金金额。
-	return roundi(10.0 * EstateSim.era_ops_mult(1984 + floori(float(s.turn) / 12.0))) * 100
+	# 按发信年份锁价，存档不保存可篡改的奖金金额；2005+ 融合经济规模乘数防后期奖金脱节。
+	var yr: int = 1984 + floori(float(s.turn) / 12.0)
+	var mult: float = EstateSim.era_ops_mult(yr) if yr < 2005 else maxf(EstateSim.era_ops_mult(yr), EstateSim.era_economy_mult(yr) * 0.45)
+	return roundi(10.0 * mult) * 100
 
 
 static func _term(kind: String) -> int:

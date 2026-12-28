@@ -559,8 +559,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d + 地产持有 ¥%d = -¥%d%s" % [payroll + frontline_payroll, rent, ad_spend, interest + shield_cost, holding_cost, fixed_cost, save_note],
 	})
 
-	# 5. 结算本月在约跨境 ODM（必须在重置 factory_used_this_month 前执行以竞争同一工厂物理产能）与产能复位
+	# 5. 结算本月在约跨境 ODM 与政企硬件集采（必须在重置 factory_used_this_month 前执行以共享同一物理产能池）与产能复位
 	V38StrategySim.settle_monthly_odm_contracts(state, data, events)
+	DomesticSimExt.settle_active_tender_monthly(state)
 	state.factory_used_this_month = 0
 	state.outsource_used_this_month = 0
 	state.outsource_used_by_foundry.clear()

@@ -411,19 +411,25 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 
 
 static func protagonist_goal_info(state: GameState, data: DataLoader) -> Dictionary:
-	# 5 位主角各自的专属创业目标（达成一次获声望+6、编年史纪念与终局 +3 附加荣誉分）
+	# 5 位主角各自的专属创业目标（达成一次获声望+6、编年史纪念与终局 +2 附加荣誉分；中后期开局剧本按开局经济倍率校准金额门槛）
 	var pid: String = state.protagonist_id
 	var nw: int = state.net_worth(data) if data != null else state.cash
+	var scen_m: float = 1.0
+	if state != null and state.start_year > 1984:
+		var sdef_g: Dictionary = TurnEngine.SCENARIO_DEFS.get(state.scenario_id, {}) as Dictionary
+		scen_m = maxf(1.0, float(sdef_g.get("cash_mult", 1.0)) * 0.60)
 	match pid:
 		"comeback":
-			var done_c: bool = state.debt == 0 and nw >= 500000
-			return {"id": "comeback_clear", "title": "雪耻清债·东山再起", "desc": "彻底还清全部债务且公司净资产突破 ¥50 万", "done": state.protag_goal_done or done_c, "cond_met": done_c}
+			var bar_c: int = int(round(500000.0 * scen_m / 100000.0)) * 100000
+			var done_c: bool = state.debt == 0 and nw >= bar_c
+			return {"id": "comeback_clear", "title": "雪耻清债·东山再起", "desc": "彻底还清全部债务且公司净资产突破 %s" % ThemeFactory.fmt_compact_money(bar_c), "done": state.protag_goal_done or done_c, "cond_met": done_c}
 		"tsinghua":
 			var done_t: bool = state.total_premium_products >= 2
 			return {"id": "tsinghua_ace", "title": "学院派技术标杆", "desc": "累计打造 2 款 80 分以上的自研精品", "done": state.protag_goal_done or done_t, "cond_met": done_t}
 		"researcher":
-			var done_r: bool = state.total_patent_income >= 80000 or state.rd_tech_platforms.size() >= 2
-			return {"id": "researcher_patent", "title": "院所成果产业化", "desc": "累计专利/授权收入达 ¥8 万，或建成 2 项核心技术底座", "done": state.protag_goal_done or done_r, "cond_met": done_r}
+			var bar_r: int = int(round(80000.0 * maxf(1.0, scen_m * 0.50) / 10000.0)) * 10000
+			var done_r: bool = state.total_patent_income >= bar_r or state.rd_tech_platforms.size() >= 2
+			return {"id": "researcher_patent", "title": "院所成果产业化", "desc": "累计专利/授权收入达 %s，或建成 2 项核心技术底座" % ThemeFactory.fmt_compact_money(bar_r), "done": state.protag_goal_done or done_r, "cond_met": done_r}
 		"heir":
 			var owned_cnt: int = 0
 			for s in state.owned_sites:
@@ -432,8 +438,9 @@ static func protagonist_goal_info(state: GameState, data: DataLoader) -> Diction
 			var done_h: bool = owned_cnt >= 2 or state.ma_deals_done >= 1
 			return {"id": "heir_empire", "title": "中关村实业新地标", "desc": "拥有 2 处全产权地标，或完成 1 起战略并购", "done": state.protag_goal_done or done_h, "cond_met": done_h}
 		_:
-			var done_s: bool = state.ipo_completed or state.total_revenue >= 5000000
-			return {"id": "speculator_boom", "title": "商海弄潮·敲钟破局", "desc": "累计总营收突破 ¥500 万，或成功完成 IPO 上市", "done": state.protag_goal_done or done_s, "cond_met": done_s}
+			var bar_s: int = int(round(5000000.0 * scen_m / 500000.0)) * 500000
+			var done_s: bool = state.ipo_completed or state.total_revenue >= bar_s
+			return {"id": "speculator_boom", "title": "商海弄潮·敲钟破局", "desc": "累计总营收突破 %s，或成功完成 IPO 上市" % ThemeFactory.fmt_compact_money(bar_s), "done": state.protag_goal_done or done_s, "cond_met": done_s}
 
 
 static func check_protagonist_goal(state: GameState, data: DataLoader, events: Array) -> void:
@@ -580,6 +587,8 @@ static func apply_era_choice(state: GameState, choice_idx: int, data: DataLoader
 	var set_f: String = String(ch.get("set_flag", ""))
 	if not set_f.is_empty():
 		state.story_flags[set_f] = true
+		if set_f == "overseas_wh_shared":
+			state.story_flags["overseas_wh_shared_until"] = state.turn_index + 12
 	var set_doc: String = String(ch.get("doctrine", ""))
 	if set_doc in ["industrial", "capital", "tech"]:
 		state.doctrine = set_doc
@@ -637,18 +646,27 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 	if cur_rank_ms == 1 and not state.achieved_milestones.has("ms_village_no1"):
 		state.add_chronicle("问鼎中关村", "公司净资产登顶中关村全村财富榜第 1 名，成就一代科技霸主！")
 
+	var ms_scen_m: float = 1.0
+	if state.start_year > 1984:
+		var sdef_ms: Dictionary = TurnEngine.SCENARIO_DEFS.get(state.scenario_id, {}) as Dictionary
+		ms_scen_m = maxf(1.0, float(sdef_ms.get("cash_mult", 1.0)) * 0.45)
+	var bar_1m: int = int(round(1000000.0 * ms_scen_m / 100000.0)) * 100000
+	var bar_10m: int = int(round(10000000.0 * minf(ms_scen_m, 6.0) / 1000000.0)) * 1000000
+	var bar_100m: int = int(round(100000000.0 * minf(maxf(1.0, ms_scen_m * 0.25), 3.0) / 10000000.0)) * 10000000
+	var bar_stk: int = int(round(100000.0 * minf(ms_scen_m, 8.0) / 10000.0)) * 10000
+	var bar_oem: int = int(round(100000.0 * minf(ms_scen_m, 6.0) / 10000.0)) * 10000
 	var conds: Dictionary = {
 		"ms_first_team": state.staff.size() >= 2,
 		"ms_first_product": state.self_developed_product_count() >= 1,
-		"ms_million_club": nw >= 1000000,
+		"ms_million_club": nw >= bar_1m,
 		"ms_own_tower": has_owned_tower,
 		"ms_ace_product": max_score >= 85,
-		"ms_stock_profit": state.stock_realized_profit >= 100000,
+		"ms_stock_profit": state.stock_realized_profit >= bar_stk,
 		"ms_spy_law": (state.spy_ops_done >= 1 or state.lawsuits_won >= 1),
 		"ms_ipo": state.ipo_completed,
-		"ms_ten_million": nw >= 10000000,
-		"ms_empire": (nw >= 100000000 or (state.has_completed_scenario() and state.start_year <= 1984)),
-		"ms_oem_master": state.total_oem_profit >= 100000,
+		"ms_ten_million": nw >= bar_10m,
+		"ms_empire": (nw >= bar_100m or (state.has_completed_scenario() and state.start_year <= 1984)),
+		"ms_oem_master": state.total_oem_profit >= bar_oem,
 		"ms_patent_lord": has_patent_lic,
 		"ms_ma_tycoon": state.ma_deals_done >= 1,
 		"ms_founding_partner": has_partner,
@@ -656,13 +674,15 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 		"ms_modern_flagship": has_modern_flagship,
 	}
 
+	var ms_reward_mult: float = 1.0 if state.year < 2000 else clampf(EstateSim.era_ops_mult(state.year) / 2.8, 1.0, 5.5)
 	for ms in data.milestones:
 		var mid: String = String(ms.get("id", ""))
 		if state.achieved_milestones.has(mid):
 			continue
 		if bool(conds.get(mid, false)):
 			state.achieved_milestones[mid] = state.date_string()
-			var rc: int = int(ms.get("reward_cash", 0))
+			var raw_rc: int = int(ms.get("reward_cash", 0))
+			var rc: int = raw_rc if ms_reward_mult <= 1.02 else (int(round(float(raw_rc) * ms_reward_mult / 5000.0)) * 5000)
 			var rr: int = int(ms.get("reward_rep", 0))
 			state.cash += rc
 			state.record_ledger("non_operating", rc)
@@ -835,11 +855,14 @@ const SCORE_MAX: int = 104
 const BANKRUPT_SCORE_RATIO: float = 0.5
 
 
-static func net_worth_absolute_score(nw: int) -> int:
+static func net_worth_absolute_score(nw: int, end_year: int = 2026) -> int:
 	# 拉长高净资产对数爬坡：1万→2、10万→5、100万→8、1000万→11、1亿→14、2.5亿→16、8亿→17、10亿→18、25亿→19、50亿→20
+	# 早收官短剧本（如 1995—2010）按收官年代与 2026 终局购买力比值等比折算等效净资产
 	if nw <= 0:
 		return 0
-	var log_nw: float = log(maxf(10000.0, float(nw))) / log(10.0)
+	var era_eq_mult: float = 1.0 if end_year >= 2026 else clampf(82.0 / maxf(1.0, EstateSim.era_economy_mult(end_year)), 1.0, 4.0)
+	var eff_nw: float = float(nw) * era_eq_mult
+	var log_nw: float = log(maxf(10000.0, eff_nw)) / log(10.0)
 	return clampi(int(round((log_nw - 3.5) * 3.2)), 1, 20)
 
 
@@ -876,11 +899,12 @@ static func rank_score(player_rank: int, rank_total: int) -> int:
 	return 2
 
 
-static func own_rd_score(total_own_hist: int, total_premium: int) -> int:
-	# v3.7 A4 自研分重配：降低精品抽卡方差，奖励持续立项且刷低质款最多 9 分
-	var h: int = mini(20, maxi(0, total_own_hist))
-	var p: int = mini(18, maxi(0, total_premium))
-	return mini(18, int(floor(float(h) * 0.45 + float(p) * 0.50)))
+static func own_rd_score(total_own_hist: int, total_premium: int, scenario_months: int = 516) -> int:
+	# v3.7 A4 自研分重配：降低精品抽卡方差，奖励持续立项且刷低质款最多 9 分；短剧本按局时长等效折算研发产出密度
+	var dur_mult: float = 1.0 if scenario_months >= 516 else clampf(sqrt(516.0 / float(maxi(120, scenario_months))), 1.0, 1.65)
+	var h: float = minf(20.0, float(maxi(0, total_own_hist)) * dur_mult)
+	var p: float = minf(18.0, float(maxi(0, total_premium)) * dur_mult)
+	return mini(18, int(floor(h * 0.45 + p * 0.50)))
 
 
 static func grade_rank_index(grade: String) -> int:
@@ -977,7 +1001,9 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var nw: int = state.net_worth(data)
 	var score: int = 0
 	# 平衡多维度权重：净资产(20+14) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态(10)
-	var nw_absolute: int = net_worth_absolute_score(nw)
+	var scen_end_y: int = TurnEngine.scenario_end_year(state)
+	var scen_months: int = maxi(120, (scen_end_y - state.start_year + 1) * 12)
+	var nw_absolute: int = net_worth_absolute_score(nw, scen_end_y)
 	var rank_info: Dictionary = RivalAiSim.company_rankings(state, data)
 	var rank_n: int = maxi(2, int(rank_info.get("total", 2)))
 	var player_rank: int = clampi(int(rank_info.get("player_rank", rank_n)), 1, rank_n)
@@ -988,7 +1014,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var ms_pts: int = milestone_score(state.achieved_milestones.size())
 	score += ms_pts
 	var total_own_hist: int = state.self_developed_product_count()
-	var own_score: int = own_rd_score(total_own_hist, state.total_premium_products)
+	var own_score: int = own_rd_score(total_own_hist, state.total_premium_products, scen_months)
 	score += own_score
 	var ab_eval: Dictionary = state.asset_breakdown(data)
 	var founder_eq_pct: float = float(ab_eval.get("founder_equity_pct", 1.0)) * 100.0
@@ -1024,12 +1050,12 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	# SSS 帝国双柱硬门槛：即使总分 >= GRADE_SSS，也须满足 4 项帝国支柱中至少 2 项，否则封顶 SS
 	var sss_pillar_rank: bool = player_rank == 1
 	var sss_pillar_std: bool = state.standards_held.size() >= 1
-	var sss_pillar_late: bool = state.ecosystem_level >= 2 or state.overseas_markets.size() >= 1
+	var sss_pillar_late: bool = state.ecosystem_level >= 2 or state.overseas_markets.size() >= 1 or not state.wonders_built.is_empty()
 	var sss_pillar_cap: bool = state.ma_deals_done >= 2 or ind_self_hold_ok
 	var sss_pillars: Array = [
 		{"id": "rank_no1", "title": "行业净资产登顶第 1 名", "done": sss_pillar_rank},
 		{"id": "standard_leader", "title": "主导至少 1 项行业标准", "done": sss_pillar_std},
-		{"id": "late_expansion", "title": "建成后期平台生态(Lv2+)或全球出海", "done": sss_pillar_late},
+		{"id": "late_expansion", "title": "建成后期平台生态(Lv2+)、全球出海或战略奇观", "done": sss_pillar_late},
 		{"id": "capital_or_ind", "title": "资本并购整合(≥2家)或独立自持巨头", "done": sss_pillar_cap},
 	]
 	var sss_pillars_met: int = (1 if sss_pillar_rank else 0) + (1 if sss_pillar_std else 0) + (1 if sss_pillar_late else 0) + (1 if sss_pillar_cap else 0)

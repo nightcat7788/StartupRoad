@@ -27,20 +27,10 @@ static var leg_page_index: int = 0
 
 
 static func reset_view_state() -> void:
-	dept_filter = "all"
-	sort_mode = "default"
-	mkt_filter = "all"
-	mkt_sort_mode = "default"
-	leg_filter = "all"
-	leg_sort_mode = "default"
-	selected_staff_id = -1
-	selected_mkt_id = -1
-	selected_leg_id = -1
-	narrow_detail_open = false
-	_left_scroll_y = 0
-	page_index = 0
-	mkt_page_index = 0
-	leg_page_index = 0
+	dept_filter = "all"; sort_mode = "default"; mkt_filter = "all"; mkt_sort_mode = "default"
+	leg_filter = "all"; leg_sort_mode = "default"; narrow_detail_open = false; _left_scroll_y = 0
+	selected_staff_id = -1; selected_mkt_id = -1; selected_leg_id = -1
+	page_index = 0; mkt_page_index = 0; leg_page_index = 0
 
 
 static func render(
@@ -101,7 +91,7 @@ static func _build_pulse_bar(state: GameState, mgmt_b: Dictionary) -> PanelConta
 		int(TalentSim.room_power(state, "lab")["count"]), int(TalentSim.room_power(state, "sales")["count"]),
 		int(mgmt_b.get("count", 0)), mgmt_lvl, tot_disc_v, int(mgmt_b.get("auto_ops_cap", 3)),
 	]
-	hb.add_child(_fit_label(UiWidgets.make_label(pulse_txt, 12, ThemeFactory.COL_TEXT, true), false, pulse_txt + "\n总部共享托管名额 +%d。增聘管理人员仍按人数增加托管名额，降本和获单加成逐渐减少。" % int(mgmt_b.get("network_slots", 0))))
+	hb.add_child(_fit_label(UiWidgets.make_label(pulse_txt, 12, ThemeFactory.COL_TEXT, true), false, pulse_txt + "\n总部共享托管名额 +%d，专卖卖场与行政设施额外扩容托管上限；增聘管理人员持续增加托管名额与降本获单。" % int(mgmt_b.get("network_slots", 0))))
 	if state.quiet_visitors:
 		hb.add_child(UiWidgets.make_badge("访客免打扰", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 	return bar
@@ -325,7 +315,7 @@ static func _render_detail_inspector(
 	var exec_role: String = TalentSim.executive_role_of(state, tid) if (is_hired and is_leg) else ""
 	var is_exec: bool = not exec_role.is_empty()
 	var exec_code: String = String((TalentSim.EXECUTIVE_DEFS.get(exec_role, {}) as Dictionary).get("code", exec_role.to_upper())) if is_exec else ""
-	var base_sal: int = int(m.get("monthly_salary", 600))
+	var base_sal: int = TalentSim.current_base_salary(state, m) if is_hired else int(m.get("monthly_salary", 600))
 	var eff_sal: int = TalentSim.effective_monthly_salary(state, m) if is_hired else base_sal
 	var loy: int = int(m.get("loyalty", 75))
 	var dept_key: String = _staff_dept(m) if is_hired else _cand_dept(m)
@@ -357,7 +347,10 @@ static func _render_detail_inspector(
 
 	var eff_sal_s: String = ThemeFactory.fmt_money(eff_sal)
 	var base_sal_s: String = ThemeFactory.fmt_money(base_sal)
-	var role_line: String = ("%s · 实发月薪 %s%s" % [String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")), eff_sal_s, ("（基础 %s + 15%% 高管津贴）" % base_sal_s) if is_exec else ""]) if is_hired else (
+	var is_expat_m: bool = is_hired and bool(m.get("expat_sv", false))
+	var allow_tag: String = "+15%高管/+15%外派" if (is_exec and is_expat_m) else ("+15%高管津贴" if is_exec else ("+15%硅谷外派津贴" if is_expat_m else ""))
+	var allow_txt: String = ("（当期基薪 %s · %s）" % [base_sal_s, allow_tag]) if not allow_tag.is_empty() else ""
+	var role_line: String = ("%s · 实发月薪 %s%s" % [String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")), eff_sal_s, allow_txt]) if is_hired else (
 		"海淀招聘会直招 · 高忠诚低薪骨干 · 月薪 %s" % eff_sal_s if is_gen else (
 			"中关村在野专才 · 1 倍月薪直接签约 · 月薪 %s" % eff_sal_s if is_free else "现任：%s · %s · 原月薪 %s" % [emp_nm if not emp_nm.is_empty() else "中关村友商", String(m.get("employer_title", "核心高管")), base_sal_s]
 		)

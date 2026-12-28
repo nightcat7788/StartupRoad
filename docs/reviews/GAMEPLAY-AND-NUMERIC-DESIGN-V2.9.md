@@ -299,7 +299,7 @@ state.pending_orders = active_orders
 改任何数值前必须跑：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "C:\YQwork\zgcv2\godot_v2\run_all_tests.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\godot_v2\run_all_tests.ps1"
 ```
 
 8 套全绿，断言数 ≥ 1613（当前基线）。改动涉及数值时追加：

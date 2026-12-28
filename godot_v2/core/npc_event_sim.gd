@@ -1241,7 +1241,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	match ev_kind:
 		"salary_demand":
 			target_m["last_salary_demand_turn"] = state.turn_index
-			var cur_sd_sal: int = int(target_m.get("monthly_salary", 600))
+			var cur_sd_sal: int = TalentSim.current_base_salary(state, target_m)
 			var fair_sd_sal: int = TalentSim.expected_fair_salary(state, target_m)
 			var ask_sal: int = maxi(cur_sd_sal + 100, int(round(maxf(float(cur_sd_sal) * 1.18, float(fair_sd_sal)) / 50.0)) * 50)
 			state.pending_npc_event = {
@@ -1268,7 +1268,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		"poach_crisis":
-			var bonus_cost: int = maxi(int(target_m.get("monthly_salary", 600)) * 4, scaled_event_cash(state, 4000, "medium"))
+			var bonus_cost: int = maxi(TalentSim.current_base_salary(state, target_m) * 4, scaled_event_cash(state, 4000, "medium"))
 			state.pending_npc_event = {
 				"kind": "poach_crisis",
 				"staff_id": tid,
@@ -2100,7 +2100,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 					lead_m = m_cand
 			var l_nm: String = String(lead_m.get("name", "核心骨干"))
 			var l_id: int = int(lead_m.get("id", -1))
-			var keep_c: int = maxi(int(lead_m.get("monthly_salary", 800)) * 6, scaled_event_cash(state, 12000, "medium"))
+			var keep_c: int = maxi(TalentSim.current_base_salary(state, lead_m) * 6, scaled_event_cash(state, 12000, "medium"))
 			state.pending_npc_event = {
 				"kind": "crisis_exec_spinoff",
 				"staff_id": l_id,

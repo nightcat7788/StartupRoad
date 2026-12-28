@@ -150,11 +150,15 @@ static func _render_ad_section(
 		var tip_s: String = ""
 		if ti > 0:
 			var roi_o: Dictionary = MarketSim.estimate_ad_roi(state, prod, is_agency, ti)
-			var rd_o: int = int(roi_o["net_delta"])
-			tip_s = "销量 +%d%% · 月费 %s · ROI 估算：预计月增毛利 %s − 月费 %s = %s%s" % [
+			var tot_g: int = int(roi_o.get("total_est_gain", roi_o.get("est_gain", 0)))
+			var dist_g: int = int(roi_o.get("dist_est_gain", 0))
+			var rd_o: int = int(roi_o.get("total_net_delta", roi_o.get("net_delta", 0)))
+			var dist_part: String = ("（含下游总代增提 +%s）" % ThemeFactory.fmt_compact_money(dist_g)) if dist_g > 0 else ""
+			tip_s = "销量 +%d%% · 月费 %s · ROI 估算：预计月增毛利 %s%s − 月费 %s = %s%s" % [
 				int(round((float((MarketSim.AD_TIERS[ti] as Dictionary).get("boost", 1.0)) - 1.0) * 100.0)),
 				ThemeFactory.fmt_compact_money(int(roi_o["cost"])),
-				ThemeFactory.fmt_compact_money(int(roi_o["est_gain"])),
+				ThemeFactory.fmt_compact_money(tot_g),
+				dist_part,
 				ThemeFactory.fmt_compact_money(int(roi_o["cost"])),
 				"+" if rd_o >= 0 else "",
 				ThemeFactory.fmt_compact_money(rd_o),

@@ -41,7 +41,7 @@
 | 项 | 内容 |
 |---|---|
 | 引擎 | Godot 4.3-stable + GDScript（已核验：`project.godot`） |
-| 工程路径 | `C:/YQwork/zgcv2/godot_v2/` |
+| 工程路径 | `./godot_v2/` |
 | 入口场景 | `scenes/main.tscn`（唯一场景，其余为代码构建的 Control 树） |
 | 时间跨度 | 1984.01 – 2026.12，共 43 年 / 516 月 |
 | 测试基线 | 8 套全绿 1613 断言；perf-baseline 门禁 ≥1599 |

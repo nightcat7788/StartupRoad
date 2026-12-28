@@ -397,14 +397,14 @@ static func odm_unlocked(state: GameState) -> bool:
 
 
 static func _odm_era_unit_base(year: int) -> float:
-	# 与国内 OEM 年代加工费曲线对齐（约 1.15x~1.40x 国内 OEM 单台净利），严防叠乘 era_ops_mult 导致二次方通胀
+	# 与国内 OEM 年代加工费曲线对齐（高于零风险国内散单约 25%~45%，并接入流派代工加成），同时严防叠乘 era_ops_mult
 	if year >= 2018:
-		return 210.0
+		return 235.0
 	if year >= 2009:
-		return 128.0
+		return 158.0
 	if year >= 2000:
-		return 78.0
-	return 42.0
+		return 96.0
+	return 54.0
 
 
 static func _is_hardware_odm_buyer(co: Dictionary, eff_data: DataLoader, year: int) -> bool:
@@ -457,8 +457,9 @@ static func quote_odm_contract(state: GameState, co: Dictionary, tier_idx: int, 
 	var yield_mult: float = 1.0 + 0.08 * float(yield_lv)
 	var node_id: String = String(co.get("node", "na"))
 	var node_mult: float = 1.05 if node_id in ["eu", "na"] else 1.00
-	var prio_mult: float = 1.10 if bool(state.story_flags.get("v38_odm_priority", false)) else 1.00
-	var unit_margin: int = maxi(10, int(round(era_base * tier_mult * yield_mult * node_mult * prio_mult / 5.0)) * 5)
+	var prio_mult: float = 1.10 if (state != null and bool(state.story_flags.get("v38_odm_priority", false))) else 1.00
+	var oem_strat_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("oem_profit_mult", 1.0)) if state != null else 1.0
+	var unit_margin: int = maxi(10, int(round(era_base * tier_mult * yield_mult * node_mult * prio_mult * oem_strat_m / 5.0)) * 5)
 	var monthly_net: int = monthly_units * unit_margin
 	var penalty_fee: int = maxi(100, int(round(float(monthly_net) * 0.25 / 100.0)) * 100)
 	var node_name: String = String((GlobalTradeSim.NODES.get(node_id, {}) as Dictionary).get("name", node_id))

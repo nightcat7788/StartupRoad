@@ -2,8 +2,8 @@
 
 > 状态：`frozen`  
 > 冻结日期：2026-12-12  
-> 基准资产包：`C:\Users\FLY\Downloads\StartupRoad_v2.8.0_DesignSystem_UI_Artworks.zip`  
-> 工程：`C:\Users\FLY\Downloads\StartupRoad\godot_v2`  
+> 基准资产包：`<USER_HOME>\Downloads\StartupRoad_v2.8.0_DesignSystem_UI_Artworks.zip`  
+> 工程：`<USER_HOME>\Downloads\StartupRoad\godot_v2`  
 > 引擎：Godot 4.3-stable
 
 ## 1. 冻结声明

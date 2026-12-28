@@ -415,6 +415,7 @@ static func execute_na_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	var ps: Dictionary = StockSim._find_player_stock(state)
 	if ps.is_empty():
 		var ipo_p: float = snappedf(clampf(float(val) / maxf(180000.0, 140000.0 * EstateSim.era_ops_mult(state.year)), 32.0, 220.0), 0.01)
+		var tot_sh_na: int = maxi(11500, int(round(10000.0 / maxf(0.55, 1.0 - state.ipo_external_equity_pct))))
 		state.stocks.insert(0, {
 			"id": 999,
 			"code": "NA8888",
@@ -427,7 +428,8 @@ static func execute_na_ipo(state: GameState, data: DataLoader) -> Dictionary:
 			"history": [ipo_p, ipo_p, ipo_p, ipo_p],
 			"held_shares": 10000,
 			"avg_cost": ipo_p,
-			"total_shares": maxi(100000, int(round(float(val) / maxf(1.0, ipo_p)))),
+			"total_shares": tot_sh_na,
+			"float_scoped": true,
 			"last_buy_turn": state.turn_index,
 			"bought_this_turn_idx": state.turn_index,
 			"bought_this_turn_shares": 10000,
@@ -435,6 +437,9 @@ static func execute_na_ipo(state: GameState, data: DataLoader) -> Dictionary:
 			"is_player": true,
 		})
 	else:
+		var held_na: int = maxi(10000, int(ps.get("held_shares", 10000)))
+		var target_na_tot: int = maxi(held_na + 1000, int(round(float(held_na) / maxf(0.55, 1.0 - state.ipo_external_equity_pct))))
+		ps["total_shares"] = maxi(int(ps.get("total_shares", held_na)) + 500, target_na_tot)
 		ps["high"] = snappedf(float(ps.get("high", 200.0)) * 1.25, 0.01)
 	state.add_reputation(12)
 	EstateSim.refresh_office_tier(state)
@@ -463,30 +468,50 @@ static func execute_hk_secondary_listing(state: GameState, data: DataLoader) -> 
 	state.hk_secondary_listed = true
 	var ps: Dictionary = StockSim._find_player_stock(state)
 	if not ps.is_empty():
+		var held_hk: int = maxi(10000, int(ps.get("held_shares", 10000)))
+		var target_hk_tot: int = maxi(held_hk + 1000, int(round(float(held_hk) / maxf(0.55, 1.0 - state.ipo_external_equity_pct))))
+		ps["total_shares"] = maxi(int(ps.get("total_shares", held_hk)) + 500, target_hk_tot)
 		ps["high"] = snappedf(float(ps.get("high", 200.0)) * 1.25, 0.01)
 	state.add_reputation(6)
 	state.add_chronicle("香港主板二次上市", "完成北美与香港双地挂牌，募资 %s，估值上限拓宽 25%%。" % ThemeFactory.fmt_compact_money(raise_amt))
 	return {"ok": true, "net_raise": raise_amt, "ipo_venue": "hk", "msg": "香港主板二次上市完成，募资 %s，双地估值上限提升 25%%。" % ThemeFactory.fmt_compact_money(raise_amt)}
 
 
-static func privatize_delist(state: GameState, data: DataLoader) -> Dictionary:
-	if not (state.listing_venue in ["na", "dual", "zgc"]):
-		return {"ok": false, "msg": "当前未处于挂牌状态。"}
+static func privatize_delist_preview(state: GameState, data: DataLoader) -> Dictionary:
+	if state == null or not (state.listing_venue in ["na", "dual", "zgc"]):
+		return {"available": false, "cost": 0, "can_afford": false, "ext_pct": 0.0, "reason": "当前未处于挂牌状态。"}
 	if bool(state.short_war.get("active", false)):
-		return {"ok": false, "msg": "做空交锋期间不可私有化摘牌，须先击退或结案后再发起退市要约。"}
+		return {"available": false, "cost": 0, "can_afford": false, "ext_pct": state.ipo_external_equity_pct, "reason": "做空交锋期间不可私有化摘牌，须先击退或结案后再发起退市要约。"}
 	var ps: Dictionary = StockSim._find_player_stock(state)
 	var bd: Dictionary = state.asset_breakdown(data)
 	var gross_nw: int = maxi(1000000, int(bd.get("gross_net_worth", state.net_worth(data))))
-	var ext_eq_val: int = int(round(float(gross_nw) * clampf(state.ipo_external_equity_pct, 0.0, 0.45)))
-	var float_val: int = maxi(ext_eq_val, int(round(float(maxi(1000000, state.ipo_valuation)) * maxf(0.12, state.ipo_external_equity_pct))))
+	var ext_pct: float = clampf(state.ipo_external_equity_pct, 0.0, 0.45)
+	var ext_eq_val: int = int(round(float(gross_nw) * ext_pct))
+	var float_val: int = maxi(ext_eq_val, int(round(float(maxi(1000000, state.ipo_valuation)) * maxf(0.08, ext_pct))))
 	if not ps.is_empty():
 		var tot_s: int = maxi(10000, int(ps.get("total_shares", 100000)))
 		var held_s: int = clampi(int(ps.get("held_shares", 10000)), 0, tot_s)
-		float_val = maxi(float_val, int(round(float(tot_s - held_s) * float(ps.get("price", 40.0)))))
-	# 退市要约须按流通权益与外部净资产孰高值溢价 10% 收购，彻底封死后期花零头抹除 45% 外部股权的套利
+		var cur_p_pr: float = float(ps.get("price", 40.0))
+		var mkt_float_v: int = int(round(float(tot_s - held_s) * cur_p_pr)) if bool(ps.get("float_scoped", false)) else int(round(float(tot_s) * cur_p_pr * maxf(0.08, ext_pct)))
+		float_val = maxi(float_val, mkt_float_v)
 	var buyout_cost: int = int(round(float(float_val) * 1.10))
-	if state.cash < buyout_cost:
-		return {"ok": false, "msg": "按外部股本 1.10 倍要约私有化摘牌需现金 %s，当前资金不足。" % ThemeFactory.fmt_compact_money(buyout_cost)}
+	var afford: bool = state.cash >= buyout_cost
+	return {
+		"available": true,
+		"cost": buyout_cost,
+		"can_afford": afford,
+		"ext_pct": ext_pct,
+		"reason": "" if afford else ("按外部股本 1.10 倍要约私有化摘牌需现金 %s，当前资金不足。" % ThemeFactory.fmt_compact_money(buyout_cost)),
+	}
+
+
+static func privatize_delist(state: GameState, data: DataLoader) -> Dictionary:
+	var pv: Dictionary = privatize_delist_preview(state, data)
+	if not bool(pv.get("available", false)):
+		return {"ok": false, "msg": String(pv.get("reason", "当前未处于挂牌状态。"))}
+	var buyout_cost: int = int(pv["cost"])
+	if not bool(pv.get("can_afford", false)):
+		return {"ok": false, "msg": String(pv["reason"])}
 	state.cash -= buyout_cost
 	state.record_ledger("financing_out", buyout_cost)
 	state.listing_venue = "privatized"
@@ -675,7 +700,13 @@ static func short_war_card_preview(state: GameState, data: DataLoader, card_id: 
 			var cur_p: float = float(ps.get("price", 50.0)) if not ps.is_empty() else 50.0
 			var pre60: float = float(sw.get("pre60_price", cur_p))
 			var exec_p: float = snappedf(maxf(cur_p * 1.03, pre60 * 0.95), 0.01)
-			var shares_bb: int = maxi(1200, int(round(float(maxi(10000, int(ps.get("total_shares", 100000)))) * 0.025)))
+			var is_fl_sc: bool = bool(ps.get("float_scoped", false))
+			var float_cur: int = maxi(0, int(ps.get("total_shares", 100000)) - int(ps.get("held_shares", 10000)))
+			var shares_bb: int = (
+				maxi(300, int(round(maxf(float(maxi(1, float_cur)) * 0.12, float(state.ipo_valuation) * 0.022 / maxf(1.0, exec_p)))))
+				if is_fl_sc else
+				maxi(1200, int(round(float(maxi(10000, int(ps.get("total_shares", 100000)))) * 0.025)))
+			)
 			var cost_bb: int = maxi(350000, int(round(float(shares_bb) * exec_p)))
 			var cd_ok: bool = (state.turn_index - int(sw.get("last_buyback_turn", -99))) >= 1
 			var avail: bool = active and cd_ok and state.cash >= cost_bb
@@ -751,8 +782,11 @@ static func play_short_war_card(state: GameState, data: DataLoader, card_id: Str
 		state.buyback_reissue_lock_until = maxi(state.buyback_reissue_lock_until, state.turn_index + 12)
 		var ps: Dictionary = StockSim._find_player_stock(state)
 		if not ps.is_empty():
-			var shares_cancel: int = maxi(1200, int(round(float(maxi(10000, int(ps.get("total_shares", 100000)))) * 0.025)))
-			ps["total_shares"] = maxi(int(ps.get("held_shares", 10000)), int(ps.get("total_shares", 100000)) - shares_cancel)
+			var held_b: int = maxi(0, int(ps.get("held_shares", 10000)))
+			var tot_b: int = maxi(held_b, int(ps.get("total_shares", 100000)))
+			var float_b: int = maxi(0, tot_b - held_b)
+			var shares_cancel: int = mini(float_b, maxi(200, int(round(float(maxi(1, float_b)) * 0.08)))) if bool(ps.get("float_scoped", false)) else mini(float_b, maxi(1200, int(round(float(maxi(10000, tot_b)) * 0.025))))
+			ps["total_shares"] = maxi(held_b, tot_b - shares_cancel)
 		msg = "执行战时回购（成交底价 ¥%.2f，股份直接注销），空头压制 %d，机构信任 +4。" % [float(pv.get("exec_price", 50.0)), delta_p]
 	elif card_id == "audit":
 		sw["audit_used"] = true

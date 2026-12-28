@@ -234,22 +234,29 @@ static func render(body: VBoxContainer, state: GameState, data: DataLoader, on_n
 			b_sign.pressed.connect(func() -> void: on_notify.call(CapitalShortSim.sign_strategic_vc(state, data, vid_c), "fanfare"))
 			cv.add_child(b_sign)
 
-	# 6. 常态私有化摘牌入口（仅非做空战期间开放，按外部股本 1.10 倍要约，二次确认防误触）
+	# 6. 常态私有化摘牌入口（仅非做空战期间开放，实时展示外部股本 1.10 倍要约总价，二次确认防误触）
 	if state.listing_venue in ["na", "dual", "zgc"] and not bool(state.short_war.get("active", false)):
+		var priv_pv: Dictionary = CapitalShortSim.privatize_delist_preview(state, data)
+		var priv_cost: int = int(priv_pv.get("cost", 0))
+		var priv_ok: bool = bool(priv_pv.get("can_afford", false))
 		var p_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_WARM)
 		body.add_child(p_card)
 		var pv_box: VBoxContainer = VBoxContainer.new()
 		pv_box.add_theme_constant_override("separation", 5)
 		p_card.add_child(pv_box)
-		var pl: Label = UiWidgets.make_label("私有化退市选项：按外部流通权益 1.10 倍全现金要约收购退市（保留曾上市记录，不可反向领取纯自持分）。", 12, ThemeFactory.COL_TEXT_SUB)
+		var pl: Label = UiWidgets.make_label("私有化退市选项：按当前 %.1f%% 外部流通权益 1.10 倍全现金要约收购退市，预计要约总对价 %s（保留曾上市记录，不可反向领取纯自持分）。" % [
+			float(priv_pv.get("ext_pct", state.ipo_external_equity_pct)) * 100.0,
+			ThemeFactory.fmt_compact_money(priv_cost),
+		], 12, ThemeFactory.COL_TEXT_SUB)
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pv_box.add_child(pl)
 		var b_priv_n: Button = UiWidgets.make_confirm_action_button(
-			"发起私有化摘牌（1.10× 要约）",
-			"确认全现金私有化退市?",
+			("发起私有化摘牌 · 要约 %s" % ThemeFactory.fmt_compact_money(priv_cost)) if priv_ok else ("私有化要约需 %s（现金不足）" % ThemeFactory.fmt_compact_money(priv_cost)),
+			"确认支出 %s 私有化退市?" % ThemeFactory.fmt_compact_money(priv_cost),
 			func() -> void: on_notify.call(CapitalShortSim.privatize_delist(state, data), "warn"),
 			"ghost_danger", 3.5, 34.0
 		)
+		b_priv_n.disabled = not priv_ok
 		b_priv_n.mouse_filter = Control.MOUSE_FILTER_PASS
 		pv_box.add_child(b_priv_n)
 

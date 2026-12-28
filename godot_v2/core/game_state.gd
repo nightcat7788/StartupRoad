@@ -430,6 +430,8 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 		if m_s == "owned" or m_s == "land_only" or m_s == "constructing":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {}) if data != null else {}
 			estate_v += EstateSim.site_market_value(lm, m_s, year, month)
+	var wonder_v: int = IndustrySim.wonders_book_value(self)
+	estate_v += wonder_v
 	var inv_v: int = total_inventory_cost()
 	var gross_nw: int = cash - debt + stock_v + estate_v + inv_v
 	# 定向增发引入外部机构股权后，创始人真实净资产按剩余股比折算（未增发时 100% 不变）
@@ -440,6 +442,7 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 		"debt": debt,
 		"stock_value": stock_v,
 		"estate_value": estate_v,
+		"wonder_value": wonder_v,
 		"inventory_cost": inv_v,
 		"gross_net_worth": gross_nw,
 		"founder_equity_pct": 1.0 - ext_pct,

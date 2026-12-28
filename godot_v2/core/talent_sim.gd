@@ -176,7 +176,7 @@ static func grant_equity_incentive(state: GameState, talent_id: int) -> Dictiona
 			var until_t: int = int(m.get("esop_until_turn", -1))
 			if until_t > state.turn_index:
 				return {"ok": false, "msg": "%s 的期权激励锁定期仍在生效中（剩余 %d 个月）。" % [String(m["name"]), until_t - state.turn_index]}
-			var cost: int = maxi(2000, int(m.get("monthly_salary", 600)) * 3)
+			var cost: int = maxi(2000, effective_monthly_salary(state, m) * 3)
 			if state.cash < cost:
 				return {"ok": false, "msg": "授予核心骨干期权激励需 ¥%d，当前现金不足。" % cost}
 			state.cash -= cost
@@ -789,7 +789,13 @@ static func expected_fair_salary(state: GameState, m: Dictionary) -> int:
 	var peak_sk: int = maxi(int(m.get("tech_skill", 65)), int(m.get("biz_skill", 65)))
 	var is_leg: bool = bool(m.get("legendary", false))
 	var base_w: float = (300.0 + float(maxi(0, peak_sk - 55)) * 14.0) * (1.45 if is_leg else 1.0)
-	var mult_w: float = EstateSim.era_wage_mult(state.year) if state != null else 1.0
+	var yr: int = state.year if state != null else 1984
+	var mult_w: float = EstateSim.era_wage_mult(yr) if state != null else 1.0
+	if _is_sv_talent(m):
+		var sv_b: int = int(m.get("sv_base_salary", 0))
+		if sv_b > 0:
+			base_w = maxf(base_w, float(sv_b))
+		return maxi(400, int(round(base_w * mult_w * SiliconValleySim.sv_wage_conv(yr) / 100.0)) * 100)
 	return maxi(300, int(round(base_w * mult_w / 50.0)) * 50)
 
 
@@ -1803,7 +1809,7 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 				res["short_clear_mult"] = 1.20
 		"维克多·奈尔":
 			res["has_trait"] = true
-			res["label"] = "分布式协议：互联/云品质 +5 / 云科技节点工期 -20%"
+			res["label"] = "分布式协议：软件主程品质 +5 / 云科技节点工期 -20%"
 			res["tech_node_affinity"] = ["sv_global_cloud", "cloud_arch"]
 			if context == "" or context == "software" or context == "rd":
 				res["rd_quality"] = 5
@@ -1816,7 +1822,7 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 				res["sales_mult_bonus"] = 0.05
 		"丹尼尔·金":
 			res["has_trait"] = true
-			res["label"] = "接力工艺：跨洋接力品质上限 +1 / 硬件成本 -3%"
+			res["label"] = "接力工艺：跨洋接力品质上限 +1 / 硬件主程品质 +4 / 硬件成本 -3%"
 			res["relay_quality_cap_bonus"] = 1
 			if context == "" or context == "hardware" or context == "rd":
 				res["rd_quality"] = 4
@@ -1829,7 +1835,7 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 				res["mgmt_cost_mult"] = 1.30
 		"大卫·奥康纳":
 			res["has_trait"] = true
-			res["label"] = "云部署：海外数字部署费 -30% / 云品质 +5"
+			res["label"] = "云部署：海外数字部署费 -30% / 软件主程品质 +5"
 			res["digital_deploy_cost_mult"] = 0.70
 			if context == "" or context == "software" or context == "rd":
 				res["rd_quality"] = 5
@@ -1843,17 +1849,17 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 				res["sales_mult_bonus"] = 0.04
 		"索菲亚·沃尔科娃":
 			res["has_trait"] = true
-			res["label"] = "大模型研究：AI 品质 +6 / 提速 +10% / AI 节点工期 -20%"
+			res["label"] = "大模型研究：软件主程品质 +6 / 提速 +10% / AI 节点工期 -20%"
 			res["tech_node_affinity"] = ["sv_ai_kernel", "ai_foundation"]
 			if context == "" or context == "software" or context == "rd":
 				res["rd_quality"] = 6
 				res["rd_speed"] = 0.10
 		"诺亚·布鲁克斯":
 			res["has_trait"] = true
-			res["label"] = "算力封装：2020+ 算力芯片成本 -6% / 硬件品质 +5"
+			res["label"] = "算力封装：2020+ 算力芯片成本 -6%（在职全局）/ 硬件主程品质 +5"
+			res["compute_chip_cost_disc"] = 0.06
 			if context == "" or context == "hardware" or context == "rd":
 				res["rd_quality"] = 5
-				res["hw_cost_discount"] = 0.06
 		_:
 			if is_leg:
 				res["has_trait"] = true
@@ -1883,6 +1889,7 @@ static func team_sv_perks(state: GameState) -> Dictionary:
 		"q4_overseas_bonus": 0.0,
 		"overseas_wh_build_mult": 1.0,
 		"crisis_sign_fee_mult": 1.0,
+		"compute_chip_cost_disc": 0.0,
 		"tech_node_affinity": [],
 	}
 	if state == null:
@@ -1900,6 +1907,7 @@ static func team_sv_perks(state: GameState) -> Dictionary:
 		out["q4_overseas_bonus"] = maxf(float(out["q4_overseas_bonus"]), float(tb.get("q4_overseas_bonus", 0.0)))
 		out["overseas_wh_build_mult"] = minf(float(out["overseas_wh_build_mult"]), float(tb.get("overseas_wh_build_mult", 1.0)))
 		out["crisis_sign_fee_mult"] = minf(float(out["crisis_sign_fee_mult"]), float(tb.get("crisis_sign_fee_mult", 1.0)))
+		out["compute_chip_cost_disc"] = maxf(float(out["compute_chip_cost_disc"]), float(tb.get("compute_chip_cost_disc", 0.0)))
 		for nid in (tb.get("tech_node_affinity", []) as Array):
 			if not aff.has(String(nid)):
 				aff.append(String(nid))
@@ -1944,7 +1952,8 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 	var per_mgmt_cap: int = 4 if (cnt > 0 and avg_biz >= 72.0) else 3
 	# 连锁总部共享进销存系统。业务扩大后逐步接手常规货品，保留管理岗的完整名额。
 	var network_slots := clampi(state.office_tier - 1, 0, 2) * clampi((state.year - 1985) / 5, 0, 3)
-	var auto_ops_cap: int = 3 + network_slots + cnt * per_mgmt_cap + int(exec_b.get("auto_ops_bonus", 0))
+	var store_slots := mini(6, EstateSim.sites_by_role(state, "store").size() * 2) + EstateSim.facility_level(state, "mgmt")
+	var auto_ops_cap: int = 3 + network_slots + store_slots + cnt * per_mgmt_cap + int(exec_b.get("auto_ops_bonus", 0))
 	return {
 		"count": cnt,
 		"avg_biz": avg_biz,
@@ -2062,12 +2071,15 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
-			# 随中关村 IT 薪酬市场涨幅同步年度普调（锚定真实行情约 72% 增速，保留中后期主动加薪与挖角博弈空间）
-			var cur_ms: int = int(m.get("monthly_salary", 600))
-			var wage_step: float = EstateSim.era_wage_mult(state.year) / maxf(0.1, EstateSim.era_wage_mult(state.year - 1))
-			var eff_raise: float = clampf(1.0 + (wage_step - 1.0) * 0.72, 1.015, 1.15)
-			var step_sal: float = 100.0 if cur_ms >= 3000 else 10.0
-			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
+			if _is_sv_talent(m) and int(m.get("sv_base_salary", 0)) > 0:
+				m["monthly_salary"] = _sv_indexed_base_salary(state, m)
+			else:
+				# 随中关村 IT 薪酬市场涨幅同步年度普调（锚定真实行情约 72% 增速，保留中后期主动加薪与挖角博弈空间）
+				var cur_ms: int = int(m.get("monthly_salary", 600))
+				var wage_step: float = EstateSim.era_wage_mult(state.year) / maxf(0.1, EstateSim.era_wage_mult(state.year - 1))
+				var eff_raise: float = clampf(1.0 + (wage_step - 1.0) * 0.72, 1.015, 1.15)
+				var step_sal: float = 100.0 if cur_ms >= 3000 else 10.0
+				m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
 			if int(m["age"]) >= 62:
 				var r_tid: int = int(m.get("id", -1))
 				retirees.append(r_tid)
@@ -2090,7 +2102,7 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 				state.add_inbox_message("talent", "临近退休", "%s 临近退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], "在职老将 %s 已年满 %d 岁，预计 %d 年后退休，建议提前物色接班人做好传帮带。" % [String(m.get("name", "")), int(m["age"]), rem_y], "info")
 		# 基础月薪与市场行情的差距影响加薪诉求，赶工和现金为负会额外降低情绪。
 		var cur_mood: int = clampi(int(m.get("mood", 78)), 0, 100)
-		var cur_sal_m: int = int(m.get("monthly_salary", 600))
+		var cur_sal_m: int = current_base_salary(state, m)
 		var fair_sal_m: int = expected_fair_salary(state, m)
 		var is_crunch_m: bool = false
 		var mid_m: int = int(m.get("id", -1))

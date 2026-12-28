@@ -66,7 +66,7 @@ static func render(
 			var pt: Dictionary = pt_raw as Dictionary
 			all_tips.append("• %s：%s" % [String(pt["label"]), String(pt["tip"])])
 		var full_tip: String = "\n".join(all_tips)
-		var max_inline: int = 1 if is_narrow else mini(3, pulse_tags.size())
+		var max_inline: int = 1 if (is_narrow or vp_w < 1180.0) else (2 if vp_w < 1340.0 else mini(3, pulse_tags.size()))
 		for ti in range(max_inline):
 			var pt_i: Dictionary = pulse_tags[ti] as Dictionary
 			var b_txt: String = String(pt_i["label"])
@@ -167,6 +167,22 @@ static func _collect_pulse_tags(state: GameState, max_ag: int, slots_full: bool)
 			"tip": ("已达全司代理柜位上限（%d 款），请回货架清仓腾位；扩建卖场仅增客流吞吐。" % EstateSim.AGENCY_SLOT_CAP) if at_cap_m else "升级销售展厅、扩建专卖卖场，或回货架清仓腾出代理柜位。",
 			"bg": ThemeFactory.COL_AMBER_SOFT,
 			"fg": ThemeFactory.COL_AMBER_HOVER,
+		})
+	var sp_bd: Dictionary = MarketSim.sales_power_breakdown(state)
+	var sp_lift: int = int(sp_bd.get("total_lift_pct", 0))
+	if sp_lift != 0:
+		var sp_sign: String = "+" if sp_lift > 0 else ""
+		tags.append({
+			"label": "带货%s%d%%" % [sp_sign, sp_lift],
+			"tip": "实时综合客流带货倍率 ×%.2f（专卖卖场引流 +%d%% · 销售团队 +%d%% · 全城品牌广宣 ×%.2f · 销售展厅 +%d%%）" % [
+				float(sp_bd.get("total_mult", 1.0)),
+				int(sp_bd.get("store_pct", 0)),
+				int(sp_bd.get("team_pct", 0)),
+				1.0 + float(int(sp_bd.get("brand_ad_pct", 0))) / 100.0,
+				int(sp_bd.get("showroom_pct", 0)),
+			],
+			"bg": ThemeFactory.COL_GREEN_SOFT if sp_lift > 0 else ThemeFactory.COL_SURFACE_ALT,
+			"fg": ThemeFactory.COL_GREEN_DARK if sp_lift > 0 else ThemeFactory.COL_TEXT_SUB,
 		})
 	var seas_i: Dictionary = MarketSim.seasonal_demand_info(state.month)
 	if String(seas_i.get("code", "normal")) != "normal":

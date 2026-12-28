@@ -238,9 +238,10 @@ static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: St
 	var hw_doc_ratio: float = cur_hw_m / applied_hw_m
 	var bld_disc: float = float(DomesticSimExt.building_synergy(state).get("outsource_disc", 0.0))
 	var mod_disc: float = 0.05 if bool(state.story_flags.get("v38_module_discount", false)) else 0.0
+	var noah_disc_f: float = float(TalentSim.team_sv_perks(state).get("compute_chip_cost_disc", 0.0)) if (state.year >= 2020 and int(prod.get("category_id", -1)) in [16, 20]) else 0.0
 	var sc_p: Dictionary = DomesticSimExt.supply_chain_pressure(state, int(prod.get("category_id", -1)))
 	# 外部代工折扣下限锁在 0.68（高于自有工厂下限 0.50），再叠加 2018-2023 供应链自主大考成本压力
-	mult = maxf(0.68, (mult - leg_hw_disc - plat_hw_disc - src_hw_disc - cto_hw_disc - bld_disc - mod_disc) * hw_doc_ratio) * float(sc_p.get("cost_mult", 1.0))
+	mult = maxf(0.68, (mult - leg_hw_disc - plat_hw_disc - src_hw_disc - cto_hw_disc - bld_disc - mod_disc - noah_disc_f) * hw_doc_ratio) * float(sc_p.get("cost_mult", 1.0))
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "foundry": f}
 

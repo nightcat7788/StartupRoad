@@ -1092,6 +1092,83 @@ func _test_audit_regressions() -> void:
 	_assert(String(sp_v3.get("msg", "")).find(String(sp_v3.get("est_launch_date", "NONE"))) >= 0 and int((sp_v3["project"] as Dictionary).get("total_months", 99)) == OperationsSim.effective_base_dev_months(cat_0, 3, true),
 		"start_project toast displays exact calculated launch date and stores discounted V3 total_months")
 
+	# 14. Content & Numerical Deep Audit (1..14) regressions
+	# (a) Wonders 80% book value in net_worth + SSS pillar
+	var st_wd: GameState = _new_game_at("heir", "奇观保值测试", 4120, 2022, 6)
+	st_wd.cash = 500000000
+	st_wd.reputation = 90
+	var nw_pre_wd: int = st_wd.net_worth(_data)
+	var bw_hq: Dictionary = IndustrySim.build_wonder(st_wd, _data, "global_hq")
+	var hq_cost: int = int(bw_hq.get("cost", 0))
+	_assert(bool(bw_hq.get("ok", false)) and IndustrySim.wonders_book_value(st_wd) == int(round(float(hq_cost) * 0.80 / 100000.0)) * 100000,
+		"Wonder book value retains 80% of replacement cost in asset_breakdown")
+	_assert(nw_pre_wd - st_wd.net_worth(_data) <= int(round(float(hq_cost) * 0.25)),
+		"Building global_hq loses only ~20% CAPEX friction instead of 100% net worth drop")
+
+	# (b) cat 10 & cat 13 evolve after sunset_month (open for modern routers & NVMe SSD R&D)
+	var st_mod_hw: GameState = _new_game_at("researcher", "现代存储路由", 4121, 2021, 5)
+	var open_cids: Array = []
+	for oc in OperationsSim.rd_open_categories(st_mod_hw, _data):
+		open_cids.append(int((oc as Dictionary)["id"]))
+	_assert(open_cids.has(10) and open_cids.has(13) and not open_cids.has(11) and not open_cids.has(12),
+		"2021 rd_open_categories keeps reborn cat 10/13 open while legacy cat 11/12 stay retired")
+
+	# (c) GlobalTradeSim autopilot picks highest est_net product/node (NA flagship over HK old product)
+	var st_ap: GameState = _new_game_at("heir", "智能排船排序", 4122, 2018, 10)
+	st_ap.cash = 50000000
+	st_ap.trade_autopilot_tier = 1
+	for nid_ap in ["hk_sz", "jp_kr_tw", "eu", "na"]:
+		var nd_ap: Dictionary = GlobalTradeSim.ensure_nodes(st_ap)[nid_ap] as Dictionary
+		nd_ap["export_open"] = true
+		nd_ap["tier"] = "brand"
+	st_ap.own_products.clear()
+	st_ap.own_products.append({"id": 910, "name": "旧小工具", "category_id": 3, "kind": "software", "weighted_score": 74, "unit_cost": 120, "base_price": 1800, "sell_price": 1800, "stock": 800, "last_month_sold": 320, "total_sold": 1200, "last_month_gross_profit": 450000, "age_months": 30, "obsolete": false})
+	st_ap.own_products.append({"id": 911, "name": "旗舰云底座", "category_id": 19, "kind": "software", "weighted_score": 92, "unit_cost": 180, "base_price": 5200, "sell_price": 5200, "stock": 800, "last_month_sold": 380, "total_sold": 1140, "last_month_gross_profit": 1850000, "age_months": 2, "obsolete": false})
+	var ap_evs: Array = []
+	var ap_rng := RandomNumberGenerator.new()
+	ap_rng.seed = 4122
+	GlobalTradeSim.step_monthly(st_ap, _data, ap_rng, ap_evs)
+	var dig_keys: Dictionary = st_ap.story_flags.get("trade_turn_digital_keys", {}) as Dictionary
+	_assert(dig_keys.has("911:na"), "Trade autopilot prioritizes highest-profit flagship product 911 to North America over oldest product/HK")
+
+	# (d) SV Palo Alto 4m blueprint & sv_compiler_os +2 software cap & SV fair salary fx
+	var st_sv_b: GameState = _new_game_at("tsinghua", "硅谷蓝图校验", 4123, 2002, 6)
+	st_sv_b.cash = 30000000
+	SiliconValleySim.open_silicon_valley(st_sv_b, _data, "garage")
+	var bp_palo: Dictionary = SiliconValleySim.estimate_blueprint_cost(st_sv_b, _data, 0)
+	st_sv_b.rd_tech_platforms.append("sv_compiler_os")
+	var bp_comp: Dictionary = SiliconValleySim.estimate_blueprint_cost(st_sv_b, _data, 0)
+	_assert(int(bp_palo["months"]) <= 4 and int(bp_comp["quality_cap_bonus"]) >= int(bp_palo["quality_cap_bonus"]) + 2,
+		"Palo Alto shortens SV blueprint to <=4m (%d) and sv_compiler_os adds +2 software cap (%d -> %d)" % [int(bp_palo["months"]), int(bp_palo["quality_cap_bonus"]), int(bp_comp["quality_cap_bonus"])])
+	var sv_emp := {"name": "湾区工程师", "city": "sv", "region": "sv", "tech_skill": 85, "biz_skill": 70, "sv_base_salary": 650}
+	var zgc_emp := {"name": "海淀工程师", "city": "zgc", "region": "zgc", "tech_skill": 85, "biz_skill": 70}
+	_assert(TalentSim.expected_fair_salary(st_sv_b, sv_emp) > TalentSim.expected_fair_salary(st_sv_b, zgc_emp) * 2,
+		"SV staff expected_fair_salary reflects sv_wage_conv USD multiplier")
+
+	# (e) Overseas ODM buyer pool covers all 6 nodes & 0 April/October domestic tender gaps 1990-2026
+	for nid_odm in ["hk_sz", "jp_kr_tw", "sea", "latam_me", "eu", "na"]:
+		var st_odm_n: GameState = _new_game_at("heir", "代工覆盖_" + nid_odm, 4124, 2012, 6)
+		_give_factory_and_node(st_odm_n, nid_odm)
+		var r_odm_n := RandomNumberGenerator.new()
+		r_odm_n.seed = 4124
+		V38StrategySim.spawn_global_odm_contracts(st_odm_n, _data, r_odm_n)
+		_assert(not st_odm_n.global_odm_offers.is_empty(), "Global ODM spawns valid hardware buyer offer for node '%s'" % nid_odm)
+	var tender_gaps: int = 0
+	for yr_t in range(1990, 2027):
+		if DomesticSimExt.pick_tender_for_date(_data, yr_t, 4).is_empty() or DomesticSimExt.pick_tender_for_date(_data, yr_t, 10).is_empty():
+			tender_gaps += 1
+	_assert(tender_gaps == 0, "Zero April/October domestic tender calendar gaps across 1990-2026 (gaps=%d)" % tender_gaps)
+
+	# (f) Short-scenario score calibration & multi-scenario milestone threshold scaling
+	var st_2010_ms: GameState = TurnEngine.create_new_game(_data, "speculator", "千禧起步", 4125, 1, "2010")
+	var ms_evs: Array = []
+	ProgressionSim.check_milestones(st_2010_ms, _data, ms_evs)
+	_assert(not st_2010_ms.achieved_milestones.has("ms_million_club"), "2010 scenario (start NW ~5M) does not auto-unlock 1984 1M milestone on turn 1")
+	_assert(ProgressionSim.net_worth_absolute_score(80000000, 2010) > ProgressionSim.net_worth_absolute_score(80000000, 2026),
+		"1995-2010 short scenario scales 2010 purchasing-power net worth score above unscaled 2026 bar")
+	_assert(ProgressionSim.own_rd_score(10, 8, 192) > ProgressionSim.own_rd_score(10, 8, 516),
+		"Short scenario scales R&D output density fairly vs 516-month full campaign")
+
 
 func _check_ui_panel(panels: GamePanels, key: String, tab: int, touch_mode: bool, label: String) -> void:
 	var shell: Control = panels._modal_card
@@ -1192,6 +1269,109 @@ func _test_art_3d_and_responsive_ui() -> void:
 	_assert(br2 != null and batch_cnt2 <= batch_cnt0 and batch_cnt2 <= 105, "3D factory_yield_level=2 adds zero extra MultiMesh batches (%d <= %d)" % [batch_cnt2, batch_cnt0])
 	root.remove_child(mq)
 	mq.free()
+
+	# Wave-2 Deep Audit & 1984-2026 Playtest Regression Checks
+	var st_w2: GameState = TurnEngine.create_new_game(_data, "heir", "二轮深审科技", 3877, 1, "2000")
+	st_w2.cash = 120000000
+	st_w2.reputation = 82
+	st_w2.total_own_products_launched = 3
+	st_w2.own_products.append({"id": 981, "name": "旗舰甲", "category_id": 0, "weighted_score": 88, "launch_year": 1999, "acquired_from_rival": false})
+	st_w2.own_products.append({"id": 982, "name": "旗舰乙", "category_id": 5, "weighted_score": 86, "launch_year": 2000, "acquired_from_rival": false})
+	var ipo_w2: Dictionary = StockSim.execute_ipo(st_w2, _data)
+	var ps_w2: Dictionary = StockSim._find_player_stock(st_w2)
+	_assert(bool(ipo_w2.get("ok", false)) and bool(ps_w2.get("float_scoped", false)) and int(ps_w2.get("total_shares", 100000)) < 25000,
+		"Wave-2: IPO float_scoped avoids 9x phantom public float (total_shares=%d)" % int(ps_w2.get("total_shares", -1)))
+	var val_pre_p: int = st_w2.ipo_valuation
+	var nw_pre_w2: int = st_w2.net_worth(_data)
+	var priv_w2: Dictionary = CapitalShortSim.privatize_delist(st_w2, _data)
+	_assert(bool(priv_w2.get("ok", false)) and int(priv_w2.get("cost", 0)) < int(round(float(val_pre_p) * 0.55)) and st_w2.net_worth(_data) <= nw_pre_w2,
+		"Wave-2: Privatization pays fair public float buyout without free net worth jump")
+	var q_v9_raw: float = OperationsSim.expected_base_q(110.0, 9, 92, 5.0, false, 7.0, true, 0.0)
+	var q_v9_rel: float = OperationsSim.expected_base_q(110.0, 9, 92, 5.0, false, 7.0, true, 12.0)
+	var cat0_w2: Dictionary = _data.categories_by_id.get(0, {}) as Dictionary
+	_assert(q_v9_rel > q_v9_raw + 6.0 and OperationsSim.effective_base_dev_months(cat0_w2, 8, true) > OperationsSim.effective_base_dev_months(cat0_w2, 3, true),
+		"Wave-2: Tech foundation relieves V9 quality collapse and V8+ restores full refactor dev cycle")
+	var st_odm_i: GameState = _new_game_at("heir", "制造对比", 3878, 2012)
+	_give_factory_and_node(st_odm_i, "na")
+	var odm_cli: Dictionary = {"id": 103, "name": "果园个人电脑", "node": "na", "tech_focus": 18, "era_products": [{"year": 2007, "name": "果园口袋智能手机"}]}
+	var q_odm_base: Dictionary = V38StrategySim.quote_odm_contract(st_odm_i, odm_cli, 2, 0.35, 6)
+	st_odm_i.doctrine = "industrial"
+	var q_odm_ind: Dictionary = V38StrategySim.quote_odm_contract(st_odm_i, odm_cli, 2, 0.35, 6)
+	_assert(int(q_odm_ind.get("unit_margin", 0)) > int(q_odm_base.get("unit_margin", 0)),
+		"Wave-2: Industrial doctrine increases global ODM unit_margin")
+	var st_q_gate: GameState = TurnEngine.create_new_game(_data, "tsinghua", "跨代防秒通", 3879, 1, "1984")
+	st_q_gate.year = 2001
+	st_q_gate.month = 1
+	st_q_gate.total_premium_products = 3
+	st_q_gate.own_products.append({"id": 1, "name": "旧代精品", "weighted_score": 88, "launch_year": 1998, "acquired_from_rival": false})
+	var era_mob: Dictionary = _data.era_quests_by_id.get("era_2001_mobile", {}) as Dictionary
+	_assert(not bool(QuestSim.evaluate_era_status(st_q_gate, _data, era_mob).get("main_done", true)),
+		"Wave-2: Carryover player does NOT instant-clear 2001 era quest on 2001-01 without new-era launch")
+	st_q_gate.own_products.append({"id": 2, "name": "新代精品", "weighted_score": 86, "launch_year": 2001, "acquired_from_rival": false})
+	_assert(bool(QuestSim.evaluate_era_status(st_q_gate, _data, era_mob).get("main_done", false)),
+		"Wave-2: Launching a 2001+ own product unlocks era_2001_mobile completion")
+	_assert(TradeContracts.era_index(2019) > TradeContracts.era_index(2014) and TradeContracts.era_index(2024) > TradeContracts.era_index(2019),
+		"Wave-2: TradeContracts continues progressing through 2018 and 2023 eras")
+
+	# Sales Expansion A/B Check: Adding stores + hiring >4 sales staff + running product/brand ads yields >= 2.0x sales surge
+	var st_ab0: GameState = _new_game_at("speculator", "扩销基线", 3888, 1995)
+	st_ab0.cash = 30000000
+	st_ab0.staff = [
+		{"id": 1, "name": "资深销售", "room": "sales", "role": "sales", "biz_skill": 78, "tech_skill": 45, "loyalty": 90, "monthly_salary": 2000},
+		{"id": 2, "name": "普通销售", "room": "sales", "role": "sales", "biz_skill": 60, "tech_skill": 45, "loyalty": 90, "monthly_salary": 1800},
+	]
+	st_ab0.own_products = [{
+		"id": 991, "name": "主力微机 2.0", "category_id": 15, "kind": "hardware", "version": 2,
+		"weighted_score": 86, "base_price": 4500, "sell_price": 4500, "unit_cost": 1800,
+		"stock": 5000, "stock_cost": 9000000, "awareness": 55.0, "ad_tier": 0, "sales_channel": 1,
+		"age_months": 4, "launch_year": 1995, "obsolete": false,
+	}]
+	st_ab0.distributors = [
+		{"id": "haidian_stall", "name": "海淀联销", "kind_pref": "any", "base_units": 40, "total_sold": 300},
+		{"id": "huanan_prd", "name": "华南外贸", "kind_pref": "hardware", "base_units": 82, "total_sold": 300},
+	]
+	EstateSim.lease_landmark(st_ab0, _data, 0, "store")
+	var st_ab1: GameState = GameState.from_dict(st_ab0.to_dict())
+	var added_stores: int = 0
+	for lm_v in _data.landmarks:
+		var lm_d: Dictionary = lm_v as Dictionary
+		var lid_s: int = int(lm_d.get("id", -1))
+		if EstateSim.is_landmark_open(lm_d, 1995) and not EstateSim.is_vacant_plot(lm_d) and EstateSim.get_site_by_landmark(st_ab1, lid_s).is_empty():
+			if bool(EstateSim.lease_landmark(st_ab1, _data, lid_s, "store").get("ok", false)):
+				added_stores += 1
+				if added_stores >= 2:
+					break
+	for extra_i in range(5):
+		st_ab1.staff.append({"id": 10 + extra_i, "name": "扩编销售%d" % extra_i, "room": "sales", "role": "sales", "biz_skill": 58, "tech_skill": 40, "loyalty": 85, "monthly_salary": 1800})
+	st_ab1.own_products[0]["ad_tier"] = 2
+	st_ab1.company_ad_tier = 2
+	var rng_ab0 := RandomNumberGenerator.new(); rng_ab0.seed = 9001
+	var rng_ab1 := RandomNumberGenerator.new(); rng_ab1.seed = 9001
+	var res_ab0: Dictionary = MarketSim.settle_monthly_market(st_ab0, _data, rng_ab0, [])
+	var res_ab1: Dictionary = MarketSim.settle_monthly_market(st_ab1, _data, rng_ab1, [])
+	_assert(int(res_ab1.get("units", 0)) >= int(round(float(maxi(1, int(res_ab0.get("units", 0)))) * 2.0)),
+		"Sales Expansion: +2 stores +5 sales reps + Tier-2 product/brand ads more than doubles monthly units (%d vs %d)" % [int(res_ab1.get("units", 0)), int(res_ab0.get("units", 0))])
+	var sp_ab1: Dictionary = MarketSim.sales_power_breakdown(st_ab1, _data)
+	_assert(int(sp_ab1.get("total_lift_pct", 0)) > 80 and int(sp_ab1.get("store_pct", 0)) >= 22 and int(sp_ab1.get("brand_ad_pct", 0)) == 20,
+		"UI/Sim Sync: sales_power_breakdown reports live store + team + brand ad lift")
+	var ad_roi_d: Dictionary = MarketSim.estimate_ad_roi(st_ab1, st_ab1.own_products[0] as Dictionary, false, 2)
+	_assert(int(ad_roi_d.get("dist_est_gain", 0)) > 0 and int(ad_roi_d.get("total_est_gain", 0)) > int(ad_roi_d.get("est_gain", 0)),
+		"UI/Sim Sync: estimate_ad_roi exposes downstream distributor ad gain alongside retail gain")
+	var st_p_pv: GameState = _new_game_at("heir", "退市预览", 3889, 2002)
+	st_p_pv.cash = 90000000
+	st_p_pv.reputation = 80
+	st_p_pv.total_own_products_launched = 2
+	st_p_pv.own_products = [{"id": 1, "name": "甲", "category_id": 0, "weighted_score": 85}, {"id": 2, "name": "乙", "category_id": 5, "weighted_score": 84}]
+	StockSim.execute_ipo(st_p_pv, _data)
+	var pv_priv: Dictionary = CapitalShortSim.privatize_delist_preview(st_p_pv, _data)
+	var do_priv: Dictionary = CapitalShortSim.privatize_delist(st_p_pv, _data)
+	_assert(bool(pv_priv.get("available", false)) and int(pv_priv.get("cost", -1)) == int(do_priv.get("cost", -2)),
+		"UI/Sim Sync: privatize_delist_preview matches exact privatize_delist buyout cost")
+	var st_q2010: GameState = TurnEngine.create_new_game(_data, "heir", "短剧本文案", 3890, 1, "2010")
+	var q_st_2010: Dictionary = QuestSim.evaluate_era_status(st_q2010, _data, _data.era_quests_by_id["era_2001_mobile"] as Dictionary)
+	var p_lbls_2010: String = JSON.stringify(q_st_2010.get("paths", [])) + JSON.stringify(q_st_2010.get("sides", []))
+	_assert(p_lbls_2010.contains("¥1,500万") and p_lbls_2010.contains("¥40万"),
+		"UI/Sim Sync: 2010 short scenario dynamically updates era_2001_mobile quest target labels")
 
 	# Responsive UI verification across desktop & mobile viewports
 	var st_ui: GameState = TurnEngine.create_new_game(_data, "tsinghua", "响应式面板测试科技有限公司", 3860, 1, "2010")

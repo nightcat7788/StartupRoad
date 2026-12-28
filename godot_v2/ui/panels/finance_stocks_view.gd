@@ -809,15 +809,18 @@ static func render_stocks(
 		var own_sh: int = 0
 		var total_sh: int = 0
 		var own_pr: float = 18.0
+		var avg_pr_ref: float = 18.0
 		for sk_p in state.stocks:
 			if bool(sk_p.get("is_player", false)) or int(sk_p.get("id", -1)) == 999:
 				own_sh = int(sk_p.get("held_shares", 0))
 				total_sh = int(sk_p.get("total_shares", 0))
 				own_pr = float(sk_p.get("price", 18.0))
+				avg_pr_ref = maxf(1.0, float(sk_p.get("avg_cost", own_pr)))
 				break
 		var eff_tot_sh: int = maxi(own_sh, total_sh) if total_sh > 0 else maxi(1, own_sh) * 10
 		var own_eq_val: int = int(round(float(own_sh) * own_pr))
-		var mkt_cap_est: int = int(round(float(eff_tot_sh) * own_pr)) if total_sh > 0 or own_sh > 0 else state.ipo_valuation
+		var scaled_ipo_val: int = int(round(float(state.ipo_valuation) * own_pr / avg_pr_ref)) if state.ipo_valuation > 0 else 0
+		var mkt_cap_est: int = maxi(scaled_ipo_val, int(round(float(eff_tot_sh) * own_pr))) if (total_sh > 0 or own_sh > 0) else state.ipo_valuation
 		var founder_pct: float = clampf(float(own_sh) * 100.0 / float(maxi(1, eff_tot_sh)), 0.0, 100.0)
 		var float_pct: float = maxf(0.0, 100.0 - founder_pct)
 		var conf_tag: String = "强劲 AA" if state.reputation >= 75 else ("稳健 A" if state.reputation >= 50 else "观察 B")
@@ -883,6 +886,19 @@ static func render_stocks(
 			b_so.disabled = true
 		b_so.pressed.connect(func() -> void: on_action.call(StockSim.execute_secondary_offering(state, data), "cash"))
 		iv.add_child(b_so)
+
+		if state.listing_venue == "na" and ipo_open:
+			var b_ret_zgc: Button = Button.new()
+			b_ret_zgc.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+			b_ret_zgc.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+			var dual_elig: bool = bool(ipo_req.get("eligible", false))
+			var ok_eq_z: bool = bool(ipo_req.get("ok_eq", true))
+			b_ret_zgc.text = "回归境内科创板二次敲钟（升级双地挂牌）" if dual_elig else ("外部股比已满 45% 红线" if not ok_eq_z else "境内回流双挂牌条件未满")
+			b_ret_zgc.tooltip_text = "北美挂牌企业回归境内主板/科创板公开发行，升级为双地挂牌并补充本币募资（需满足境内上市四项指标且外部股比留有至少 6% 余量）"
+			b_ret_zgc.disabled = not dual_elig
+			ThemeFactory.style_role_button(b_ret_zgc, "gold", 7)
+			b_ret_zgc.pressed.connect(func() -> void: on_action.call(StockSim.execute_ipo(state, data), "fanfare"))
+			iv.add_child(b_ret_zgc)
 
 		# v3.1 年度业绩指引对赌（1-9 月发布承诺，12 月开奖）
 		var g_info: Dictionary = StockSim.ipo_guidance_info(state)

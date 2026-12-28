@@ -1,6 +1,19 @@
-# 《创业之路》Godot 4.3 原生商业模拟经营游戏（v3.7.0）
+# 《创业之路》(Startup Road) — Godot 4.3 商业模拟经营游戏（v3.8.0）
 
-基于 **Godot 4.3（OpenGL 3.3 `gl_compatibility`）+ GDScript** 打造的 1984—2026 四十三年中关村科技商业模拟经营游戏：悬浮微缩 3D 中关村科技城沙盘（实时昼夜与系统时间天光、中关村广场「生命」双螺旋雕塑与科创穹顶、玻璃桁架天桥与地铁枢纽、织网双子金塔、蓝玻科研塔、中央镜面运河、户外品牌广告位与飞艇）与 2000 年起解锁的双城 3D 硅谷湾区沙盘，搭配全幅 2.5D 现代科技公司总部双主视图，完整涵盖宏观经济周期与 1984—2026 科技物价校准、代理货架与区域独家代理、18 节点科技树与三维权重自研工坊、SaaS 订阅与下游分销、6 节点全合法全球贸易调度、24 家海外友商与 18 位湾区人才、战略 VC 与北美/香港双地上市及反做空保卫战、政府/企业框架集采、自有生产工厂与工艺良率、传奇人才招募与一对一互动、42 只行业联动科创股市与敲钟 IPO、4 档 NPC 竞争难度、23 项四段渐进商业成就、原子存档和滚动备份。
+[![CI](https://github.com/nightcat7788/StartupRoad/actions/workflows/ci.yml/badge.svg)](https://github.com/nightcat7788/StartupRoad/actions/workflows/ci.yml)
+[![Godot 4.3](https://img.shields.io/badge/Godot-4.3--stable-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+基于 **Godot 4.3（OpenGL 3.3 `gl_compatibility`）+ GDScript** 打造的 1984—2026 四十三年中关村科技商业模拟经营游戏：悬浮微缩 3D 中关村科技城沙盘（实时昼夜与系统时间天光、中关村广场「生命」双螺旋雕塑与科创穹顶、玻璃桁架天桥与地铁枢纽、织网双子金塔、蓝玻科研塔、中央镜面运河、户外品牌广告位与飞艇）与 2000 年起解锁的双城 3D 硅谷湾区沙盘，搭配全幅 2.5D 现代科技公司总部双主视图，完整涵盖宏观经济周期与 1984—2026 科技物价校准、代理货架与区域独家代理、18 节点科技树与三维权重自研工坊、SaaS 订阅与下游分销、6 节点全合法全球贸易调度、跨境 ODM 代工出口、董事会三年战略令、楼宇多租客招租与银行按揭、24 家海外友商与 18 位湾区人才、战略 VC 与北美/香港双地上市及反做空保卫战、政府/企业框架集采、自有生产工厂与工艺良率、传奇人才招募与一对一互动、42 只行业联动科创股市与敲钟 IPO、4 档 NPC 竞争难度、23 项四段渐进商业成就、原子存档和滚动备份。
+
+> **English Summary**: **Startup Road (《创业之路》)** is a pure GDScript / Godot 4.3 tech-business tycoon simulation spanning 43 years of Chinese & global tech history (**1984–2026**), from an electronics counter in Beijing's Zhongguancun to dual-city 3D Silicon Valley expansion, in-house R&D across an 18-node tech tree, ODM/factory manufacturing, B2B/retail channel wars, commercial real-estate development, VC financing, NASDAQ / STAR Market dual-listing IPOs, and short-seller defense battles. Prebuilt binaries for **Windows (x64)**, **macOS (Universal)**, and **Android (arm64)** are available on the [GitHub Releases](https://github.com/nightcat7788/StartupRoad/releases) page.
+
+## v3.8.0 董事会战略令、微迭代、跨境 ODM、楼宇按揭与卖场广宣联动
+
+- **董事会三年战略令与 SP 微迭代工坊**：总裁室新增三年期战略令契约（按时代与公司体量生成差异化增长目标与里程碑超额激励）；自研产品上市后支持低成本快速 SP 微迭代与跨代压缩工期，缩短老赛道换代真空期。
+- **跨境 ODM 代工出口与合规交付**：自有工厂与全球贸易联动解锁海外品牌 ODM 代工长单，结合工艺良率、关税波动与交付合规审查结算美元/人民币回款。
+- **商业地产扩容与银行房产抵押按揭**：自持与自建大厦按楼宇体量开放最高 8~12 户企业与 NPC 友商混租，校准各年代商业租金回报率；支持将自持产权楼宇向银行申请 55% 估值抵押贷款盘活现金流（按揭期间锁定产权过户防套利）。
+- **专卖卖场引流、销售团队扩编与全城广宣双端传导**：专卖卖场提供自然街头引流（首店 `+8%`、连锁增店 `+14%`、升级 `+5%`）并抬升多款在售品货架曝光；解除销售团队 4 人上限（平滑扩展至 10~12 人最高 `+68%` 且骨干能力不被新人稀释）；全城品牌广宣与单品广宣同时拉动零售门店与下游批发商要货单量，卖场顶栏实时展示 `带货+X%` 拆解。
 
 ## v3.7.0 全球贸易、双城硅谷与国际资本
 
@@ -84,12 +97,19 @@
 
 ## 快速启动
 
-从源码包启动时，请先完整解压，用 Godot 4.3 导入 `godot_v2/project.godot`，等待资源导入完成后按 F5。源码包不含引擎。以下 Windows 启动方式适用于已将 Godot 放入项目 `.tools/godot/` 的工作区。
+### 方式一：直接下载发行包即玩
+前往 [GitHub Releases](https://github.com/nightcat7788/StartupRoad/releases) 下载对应平台的免安装发行包：
+- **Windows (x64)**：解压 `StartupRoad_v3.8.0_win64.zip` 后双击 `StartupRoad.exe`
+- **macOS (Apple Silicon / Intel Universal)**：解压 `StartupRoad_v3.8.0_macos.zip` 后运行 `Startup Road.app`
+- **Android (arm64-v8a)**：安装已签名的 `StartupRoad_v3.8.0_android.apk`
 
-双击运行 [godot_v2/launch_zgc_v2.bat](godot_v2/launch_zgc_v2.bat)，或在命令行执行：
+### 方式二：从源码运行（Godot 4.3）
+1. 安装官方 [**Godot Engine 4.3-stable**](https://godotengine.org/download/archive/4.3-stable/)（标准版即可，无需 Mono/.NET）。
+2. 克隆本仓库后，打开 Godot 4.3 导入 `godot_v2/project.godot`，等待首次资源导入完成后按 `F5` 运行。
+3. 命令行启动或跑测试（支持通过环境变量 `GODOT_BIN`、系统 `PATH` 中的 `godot` 或仓库 `.tools/godot/` 目录定位引擎）：
 
 ```powershell
-.\.tools\godot\Godot_v4.3-stable_win64.exe --path godot_v2
+godot --path godot_v2
 ```
 
 ## 创建创始人
@@ -261,4 +281,10 @@ P1 回归套件已接入 `run_all_tests.ps1` 与 CI（通过隔离 `APPDATA` 保
 - **两步向导式开局（图1 → 图2）与多剧本重玩**：第 1 步支持 5 位主角身世 + `1984 / 2000 / 2010` 三大年代剧本 + 硬核/无尽开关；第 2 步以 4 张 `512×512` 彩绘建筑舞台卡展示起步办公楼、三联指标槽与资金跑道安全条。
 - **Design System V2.8 与代理选品/在售货架重构**：全项目 UI 面板实现零裸 `#HEX` 硬编码与 `>=12px` 字号保底；货架拆分精简双排控制台、需关注筛选项、批量续约/停产清仓与在期代理两步防误触退租；选品大厅引入单台毛利/预估月利/预计回本三联指标与多维筛选排序。
 - **四时代双路径目标链、上市后资本运作与多平台商业化**：新增 `era_quests.json` + `QuestSim` 双路径阶段目标链、IPO 后股份回购与年度分红、`2027+` 无尽长青模式、`PlatformBridge` 16 项 Steam 成就/Rich Presence/云存档桥接、触屏大按钮模式与 4 时代双声道无缝循环 OGG BGM。
+
+## 开源许可证 (License)
+
+- 本项目源代码以 [**MIT License**](LICENSE) 开源发布。
+- 引擎与第三方字体/设计致谢声明详见 [**THIRD_PARTY_LICENSES.txt**](THIRD_PARTY_LICENSES.txt) 与 [`godot_v2/assets/fonts/LICENSE-OFL-1.1.txt`](godot_v2/assets/fonts/LICENSE-OFL-1.1.txt)。
+- 游戏中所有公司、品牌、人物、产品与商战事件均为致敬 1984—2026 科技创业年代的架空艺术创作，不代表任何现实企业、机构或个人。
 

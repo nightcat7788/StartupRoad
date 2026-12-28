@@ -11,12 +11,12 @@ const AD_TIERS: Array = [
 	{"name": "大牌电视推广", "cost": 10000, "boost": 1.40},
 ]
 
-# 公司级全城品牌广告（直接在中关村 3D 地图上投放，提升全线商品销量、知名度与企业声望）
+# 公司级全城品牌广告（直接在中关村 3D 地图上投放，作为独立品牌乘区提升全线零售与总代提货量、知名度及企业声望）
 const COMPANY_AD_TIERS: Array = [
 	{"tier": 0, "name": "未投放", "short": "未投放", "cost": 0, "sales_bonus": 0.00, "rep_gain": 0, "rep_every": 1, "rep_cap": 0, "aw_gain": 0.0, "spots": "未占用地图品牌广告位"},
-	{"tier": 1, "name": "运河街景灯箱", "short": "街景灯箱", "cost": 12000, "sales_bonus": 0.06, "rep_gain": 1, "rep_every": 2, "rep_cap": 89, "aw_gain": 2.0, "spots": "总部/卖场楼顶灯箱 + 运河 2 组街景灯箱"},
-	{"tier": 2, "name": "电子城巨幕冠名", "short": "巨幕冠名", "cost": 28000, "sales_bonus": 0.12, "rep_gain": 1, "rep_every": 1, "rep_cap": 92, "aw_gain": 4.0, "spots": "硅街电子城巨幕 + 跨河金拱 + 4 组灯箱"},
-	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 95, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
+	{"tier": 1, "name": "运河街景灯箱", "short": "街景灯箱", "cost": 12000, "sales_bonus": 0.10, "rep_gain": 1, "rep_every": 2, "rep_cap": 89, "aw_gain": 3.0, "spots": "总部/卖场楼顶灯箱 + 运河 2 组街景灯箱"},
+	{"tier": 2, "name": "电子城巨幕冠名", "short": "巨幕冠名", "cost": 28000, "sales_bonus": 0.20, "rep_gain": 1, "rep_every": 1, "rep_cap": 92, "aw_gain": 5.5, "spots": "硅街电子城巨幕 + 跨河金拱 + 4 组灯箱"},
+	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.32, "rep_gain": 2, "rep_every": 1, "rep_cap": 95, "aw_gain": 8.5, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
 ]
 
 # 零售铺货和下游提货分开报价。总部自营保留门店毛利，跨区分销需自担更多仓配。
@@ -181,10 +181,10 @@ static func market_reference_price(op: Dictionary) -> int:
 	return maxi(1, roundi(base * (1.0 - maturity * 0.28)))
 
 
-# 同类自研品共享终端客户。按有货的实际需求分配，超过常规客群后拓客的边际收益递减。
-# 新公司前 18 个月不受影响，之后用两年平滑过渡。联销和总代分担门店吞吐，但共享客群。
-static func category_reach_ratio(units: int, market_scale: float, months: int) -> float:
-	var normal := maxf(120.0, 215.0 * market_scale)
+# 同类自研品共享终端客户。按有货的实际需求分配，超过常规客群后拓客的边际收益递减；
+# 扩建连锁卖场、扩编销售团队与投放广告会显著拓宽单品类触达客群基数 reach_mult。
+static func category_reach_ratio(units: int, market_scale: float, months: int, reach_mult: float = 1.0) -> float:
+	var normal := maxf(120.0, 215.0 * market_scale) * maxf(1.0, reach_mult)
 	if units <= normal or months <= 18:
 		return 1.0
 	var excess := units - normal
@@ -540,13 +540,18 @@ static func distributor_offers(state: GameState, data: DataLoader, include_unsto
 	var offers := []
 	var race := state.channel_race
 	var meeting_factor := ExecMeeting.demand_factor(state, true)
+	var sales_cnt_d: int = int(TalentSim.room_power(state, "sales").get("count", 0)) if state != null else 0
+	var co_ad_b_d: float = float(company_ad_info(state, state.company_ad_tier).get("sales_bonus", 0.0)) if state != null else 0.0
+	var b2b_push_m: float = (1.0 + minf(0.38, float(maxi(0, sales_cnt_d - 2)) * 0.055)) * (1.0 + co_ad_b_d * 0.80)
 	for op in state.own_products:
 		if bool(op.get("obsolete", false)) or (not include_unstocked and int(op.get("stock", 0)) <= 0):
 			continue
 		var ci := OperationsSim.own_product_competitiveness(state, data, op)
 		var bid := 0 if race.is_empty() else RivalAiSim.channel_bid(ci, int(race.focus), state.distributor_policy, op)
 		var quote := distributor_quote(state, op, ci)
-		var pull := float(ci.dist_pull_mult) * float(quote.demand_mult) * meeting_factor * generation_demand_factor(state, op)
+		var ad_t_op: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		var prod_ad_m: float = 1.0 + (float((AD_TIERS[ad_t_op] as Dictionary)["boost"]) - 1.0) * 0.70
+		var pull := float(ci.dist_pull_mult) * float(quote.demand_mult) * meeting_factor * generation_demand_factor(state, op) * b2b_push_m * prod_ad_m
 		offers.append({"op": op, "ci": ci, "bid": bid, "quote": quote, "pull": pull})
 	return offers
 
@@ -583,7 +588,7 @@ static func _distributor_pull(dist: Dictionary, offer: Dictionary) -> float:
 
 static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array, season_mult: float) -> Dictionary:
 	if state.distributors.is_empty() or state.own_products.is_empty():
-		return {"units": 0, "revenue": 0, "cogs": 0}
+		return {"units": 0, "revenue": 0, "sw_revenue": 0, "hw_revenue": 0, "cogs": 0}
 	var pol: Dictionary = distributor_policy_info(state.distributor_policy)
 	var allotment := RivalAiSim.channel_volume_factor(state)
 	var pol_vol_m: float = float(pol.get("vol_mult", 1.0)) * allotment
@@ -599,6 +604,8 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 	var bw_capped: bool = false
 	var tot_u: int = 0
 	var tot_rev: int = 0
+	var sw_rev: int = 0
+	var hw_rev: int = 0
 	var tot_cogs: int = 0
 	var recent_sales := 0
 	var active_names: Array[String] = []
@@ -668,6 +675,10 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 		dist["last_product"] = String(best_op.get("name", ""))
 		tot_u += pulled
 		tot_rev += rev
+		if String(best_op.get("kind", "software")) == "hardware":
+			hw_rev += rev
+		else:
+			sw_rev += rev
 		if not best_op.get("acquired_from_rival", false) and int(best_op.get("age_months", 0)) <= 24:
 			recent_sales += rev
 		tot_cogs += cogs_d
@@ -697,7 +708,7 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 			"units": tot_u,
 			"text": "%s 下游分销代理商本月批量提走 %d 套自研现货，渠道净回款 %s%s！" % [who_txt, tot_u, ThemeFactory.fmt_compact_money(tot_rev), bw_note],
 		})
-	return {"units": tot_u, "revenue": tot_rev, "cogs": tot_cogs, "recent_sales": recent_sales}
+	return {"units": tot_u, "revenue": tot_rev, "sw_revenue": sw_rev, "hw_revenue": hw_rev, "cogs": tot_cogs, "recent_sales": recent_sales}
 
 
 static func restock_batch_profile(state: GameState) -> Dictionary:
@@ -1205,11 +1216,12 @@ static func step_category_markets(state: GameState, data: DataLoader, rng: Rando
 		state.category_markets[key] = rec
 		# 品类生命周期两次一次性提示：进入退潮期（预警，给玩家 24+ 个月转向）与正式退市
 		if lc_phase == "decline" and state.turn_index == int(lc_c.get("peak_month", -99)):
+			var decline_txt: String = "【%s】传统形态进入换代期：%s。旧代际需求温和过渡，%d 年起赛道将全面升级为新一代高速架构，请及时立项换代新品！" % [String(c.get("name", "")), String(lc_c.get("note", "新一代架构演进")), 1984 + int(lc_c.get("sunset_month", 0)) / 12] if bool(c.get("evolves_at_sunset", false)) else "【%s】赛道进入退潮期：%s。未来 %d 个月需求将逐步滑落至 25%%，%d 年正式退市后禁止新立项，建议提前布局迭代或新赛道！" % [String(c.get("name", "")), String(lc_c.get("note", "替代技术成熟")), int(lc_c.get("months_left", 0)), 1984 + int(lc_c.get("sunset_month", 0)) / 12]
 			events.append({
 				"type": "category_decline",
 				"room": "lab",
 				"title": "产业退潮预警 · %s" % String(c.get("name", "")),
-				"text": "【%s】赛道进入退潮期：%s。未来 %d 个月需求将逐步滑落至 25%%，%d 年正式退市后禁止新立项，建议提前布局迭代或新赛道！" % [String(c.get("name", "")), String(lc_c.get("note", "替代技术成熟")), int(lc_c.get("months_left", 0)), 1984 + int(lc_c.get("sunset_month", 0)) / 12],
+				"text": decline_txt,
 			})
 		elif lc_phase == "sunset" and state.turn_index == int(lc_c.get("sunset_month", -99)):
 			events.append({
@@ -1301,7 +1313,13 @@ static func set_product_ad_tier(state: GameState, product_key: String, tier: int
 	var pct: int = int(round((float(info["boost"]) - 1.0) * 100.0))
 	var lbl: String = ad_tier_label(state, clamped, false)
 	var map_hint: String = "，地图广告牌已同步点亮！" if clamped > 0 else "。"
-	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）%s" % [String(target.get("name", "")), lbl, cost, pct, map_hint]}
+	var stock_warn: String = ""
+	if clamped > 0 and state != null and not state.auto_restock_active():
+		var cur_stk_a: int = int(target.get("stock", 0))
+		var need_stk_a: int = maxi(25, int(round(float(maxi(15, int(target.get("last_month_sold", 18)))) * float(info["boost"]) * 1.2)))
+		if cur_stk_a < need_stk_a:
+			stock_warn = "（提示：未开自动补货且当前库存 %d 偏少，建议点「批量操作 → 一键补齐低库存」备货以免热推断货）" % cur_stk_a
+	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）%s%s" % [String(target.get("name", "")), lbl, cost, pct, map_hint, stock_warn]}
 
 
 static func company_ad_cost(state: GameState, tier: int) -> int:
@@ -1375,10 +1393,13 @@ static func set_company_ad_tier(state: GameState, tier: int, slogan: Variant = n
 		return {"ok": true, "msg": "已停止公司级全城品牌广告，地图品牌广告位已撤下。"}
 	var pct: int = int(round(float(info["sales_bonus"]) * 100.0))
 	var capacity_warning: String = company_ad_capacity_warning(state)
+	var restock_tip_co: String = ""
+	if not state.auto_restock_active() and int(bulk_restock_plan(state, false).get("count", 0)) > 0:
+		restock_tip_co = "（提示：未开自动补货，建议顺手执行「批量操作 → 一键补齐低库存」以承接广宣客流增量）"
 	return {
 		"ok": true,
-		"msg": "已开启公司级广告「%s」（月费 ¥%d，销售需求修正 +%d%%）：%s！%s" % [
-			String(info["name"]), cost, pct, String(info["spots"]), ("（%s）" % capacity_warning) if not capacity_warning.is_empty() else ""
+		"msg": "已开启公司级广告「%s」（月费 ¥%d，全线需求 ×%.2f）：%s！%s%s" % [
+			String(info["name"]), cost, 1.0 + float(info["sales_bonus"]), String(info["spots"]), ("（%s）" % capacity_warning) if not capacity_warning.is_empty() else "", restock_tip_co
 		],
 	}
 
@@ -1389,7 +1410,7 @@ static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
 			state.ad_low_roi_months = 0
 		return
 	var ad_roi: Dictionary = company_ad_roi_info(state, state.company_ad_tier)
-	if bool(ad_roi.get("capped", false)) or float(ad_roi.get("roi_ad", 0.0)) < 0.8:
+	if bool(ad_roi.get("capped", false)):
 		state.ad_low_roi_months += 1
 		if state.ad_low_roi_months >= 2 and (state.auto_ops_mode >= 2 or int(state.executives.get("coo", -1)) >= 0):
 			var old_t: int = state.company_ad_tier
@@ -1399,7 +1420,7 @@ static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
 				"type": "company_ad_downgrade",
 				"room": "market",
 				"title": "满载广宣自动降档",
-				"text": "门店吞吐接近满载（利用率 %d%%），托管系统已将全司广告由 %d 档调降至 %d 档以节省经费。" % [int(round(float(ad_roi.get("utilization", 1.0)) * 100.0)), old_t, state.company_ad_tier],
+				"text": "门店吞吐已达物理满载（利用率 %d%%），托管系统已将全司广告由 %d 档调降至 %d 档以节省经费；扩建卖场后可重新拉满。" % [int(round(float(ad_roi.get("utilization", 1.0)) * 100.0)), old_t, state.company_ad_tier],
 			})
 			if state.company_ad_tier <= 0:
 				return
@@ -1658,14 +1679,14 @@ static func company_ad_roi_info(state: GameState, tier: int = -1) -> Dictionary:
 	var u: float = store_capacity_utilization(state)
 	var cost: int = company_ad_cost(state, t)
 	if t <= 0 or cost <= 0:
-		return {"tier": t, "cost": 0, "utilization": u, "roi_ad": 0.0, "est_gain": 0, "capped": u >= 0.95}
+		return {"tier": t, "cost": 0, "utilization": u, "roi_ad": 0.0, "est_gain": 0, "capped": u >= 0.98}
 	var info: Dictionary = company_ad_info(state, t)
 	var boost: float = float(info.get("sales_bonus", 0.0))
 	var last_gp: int = maxi(0, int(state.last_turn_breakdown.get("gross_profit", 0)))
-	var headroom: float = clampf(1.0 - maxf(0.0, u - 0.85) / 0.15, 0.0, 1.0)
+	var headroom: float = clampf(1.0 - maxf(0.0, u - 0.88) / 0.14, 0.0, 1.0)
 	var est_gain: int = int(round(float(last_gp) * boost * headroom))
 	var roi_ad: float = float(est_gain) / float(maxi(1, cost))
-	return {"tier": t, "cost": cost, "utilization": u, "roi_ad": roi_ad, "est_gain": est_gain, "capped": u >= 0.95}
+	return {"tier": t, "cost": cost, "utilization": u, "roi_ad": roi_ad, "est_gain": est_gain, "capped": u >= 0.98}
 
 
 static func estimate_ad_roi(state: GameState, prod: Dictionary, is_agency: bool, tier: int) -> Dictionary:
@@ -1682,11 +1703,20 @@ static func estimate_ad_roi(state: GameState, prod: Dictionary, is_agency: bool,
 	var extra_raw: float = float(cur_sold) * boost
 	var eff_extra: float = minf(extra_raw, float(maxi(0, cap - load_now))) if state != null and state.last_store_cap > 0 else extra_raw
 	var est_extra_profit: int = int(round(eff_extra * float(unit_m)))
+	var dist_sold: int = 0
+	if not is_agency and state != null and not state.distributors.is_empty():
+		dist_sold = maxi(0, int(prod.get("last_month_sold", 0)) - int(prod.get("store_last_month_sold", 0)))
+	var dist_extra_u: float = float(dist_sold) * boost * 0.70
+	var dist_est_gain: int = maxi(0, int(round(dist_extra_u * float(maxi(0, unit_m)) * 0.86)))
+	var total_est_gain: int = est_extra_profit + dist_est_gain
 	var roi_ad: float = float(est_extra_profit) / float(maxi(1, ad_c)) if ad_c > 0 else 0.0
 	return {
 		"cost": ad_c,
 		"est_gain": est_extra_profit,
 		"net_delta": est_extra_profit - ad_c,
+		"dist_est_gain": dist_est_gain,
+		"total_est_gain": total_est_gain,
+		"total_net_delta": total_est_gain - ad_c,
 		"roi_ad": roi_ad,
 		"utilization": u,
 		"capped": u >= 0.95,
@@ -1724,7 +1754,7 @@ static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> 
 		# 品类退市后存量自研品视同技术老化：停自动补货、退出广告/招标/分销选品，仅余温清仓
 		var cat_dead: bool = false
 		if data != null:
-			cat_dead = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
+			cat_dead = OperationsSim.is_own_product_sunset(state, data.categories_by_id.get(int(op.get("category_id", -1)), {}), op)
 		op["obsolete"] = cat_dead or age_m >= OperationsSim.product_obsolete_age(max_life)
 		if bool(op["obsolete"]):
 			op["ad_tier"] = 0
@@ -1836,6 +1866,13 @@ static func bulk_restock_plan(state: GameState, automatic: bool = false, data: D
 		var stock := int(product.get("stock", 0))
 		var base := int(bp.ag_small) if agency else own_base
 		var demand := _monthly_demand(product, base)
+		var prod_ad_t: int = clampi(int(product.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		var cur_store_cap_r: int = EstateSim.total_store_capacity(state)
+		var cap_expanded_after_ov: bool = state.last_store_overflow_pct > 0 and state.last_store_cap > 0 and cur_store_cap_r > state.last_store_cap
+		if prod_ad_t > 0 or state.company_ad_tier > 0 or cap_expanded_after_ov:
+			var ad_m_r: float = float((AD_TIERS[prod_ad_t] as Dictionary)["boost"]) * (1.0 + float(company_ad_info(state, state.company_ad_tier).get("sales_bonus", 0.0)))
+			var cap_rel_m: float = clampf(float(cur_store_cap_r) / float(maxi(1, state.last_store_cap)), 1.0, 2.2) if cap_expanded_after_ov else 1.0
+			demand = maxi(demand, ceili(float(maxi(demand, ceili(float(base) * 0.35))) * ad_m_r * cap_rel_m))
 		var months := 3
 		if agency:
 			months = mini(3, _agency_sale_window(state, data, product))
@@ -2698,48 +2735,69 @@ static func _market_demand_context(state: GameState, data: DataLoader) -> Dictio
 	var sales_count: int = int(sales_info.get("count", 0))
 	var partner_sales: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "sales")) * 0.08)
 
-	# 门店店长与销售团队 biz_skill 正式进入带货公式 + 传奇渠道特质
+	# 门店店长、连锁专卖卖场引流与销售团队 biz_skill（骨干锚定防新人稀释）+ 传奇渠道特质
 	var manager_ids: Dictionary = {}
 	var biz_w_sum: float = 0.0
 	var biz_w_tot: float = 0.0
+	var top_biz: float = 55.0
+	var active_store_cnt: int = 0
+	var store_extra_lvs: int = 0
 	for s in state.owned_sites:
 		var r_s: String = String(s.get("role", ""))
 		if EstateSim.is_site_inactive(String(s.get("mode", ""))) or (r_s != "store" and r_s != "hq"):
 			continue
+		if r_s == "store":
+			active_store_cnt += 1
+			store_extra_lvs += maxi(0, int(s.get("level", 1)) - 1)
 		var mgr: Dictionary = EstateSim.get_site_manager(state, s)
 		if not mgr.is_empty():
 			var mid: int = int(mgr.get("id", -1))
 			manager_ids[mid] = true
-			biz_w_sum += float(int(mgr.get("biz_skill", 60))) * 2.0
+			var m_biz: float = float(int(mgr.get("biz_skill", 60)))
+			top_biz = maxf(top_biz, m_biz)
+			biz_w_sum += m_biz * 2.0
 			biz_w_tot += 2.0
 	var leg_sales_bonus: float = 0.0
 	for m in state.staff:
 		if String(m.get("room", "")) == "sales":
 			var mid2: int = int(m.get("id", -1))
+			var s_biz: float = float(int(m.get("biz_skill", 60)))
+			top_biz = maxf(top_biz, s_biz)
 			if not manager_ids.has(mid2):
-				biz_w_sum += float(int(m.get("biz_skill", 60)))
+				biz_w_sum += s_biz
 				biz_w_tot += 1.0
 			var tb_s: float = float(TalentSim.legend_trait_bonus(m, "sales").get("sales_mult_bonus", 0.0))
 			if tb_s > 0.0:
 				leg_sales_bonus += tb_s * (1.25 if manager_ids.has(mid2) else 1.0)
 	leg_sales_bonus = minf(0.20, leg_sales_bonus)
-	var eff_biz: float = (biz_w_sum / biz_w_tot) if biz_w_tot > 0.0 else 55.0
-	var biz_bonus: float = clampf((eff_biz - 55.0) * 0.006, -0.06, 0.28)
+	var avg_biz: float = (biz_w_sum / biz_w_tot) if biz_w_tot > 0.0 else 55.0
+	var eff_biz: float = maxf(avg_biz, top_biz * 0.65 + avg_biz * 0.35) if biz_w_tot > 0.0 else 55.0
+	if sales_count >= 2 and top_biz >= 55.0:
+		eff_biz = maxf(55.0, eff_biz)
+	var biz_bonus: float = clampf((eff_biz - 55.0) * 0.0065, -0.06, 0.32)
+	# 专卖卖场街头曝光引流：首座专卖卖场 +8%，第 2 座起每座连锁卖场 +14%，卖场扩建升级每级 +5%（上限 +56%）
+	var first_store_b: float = 0.08 if active_store_cnt >= 1 else 0.0
+	var store_network_bonus: float = minf(0.56, first_store_b + float(maxi(0, active_store_cnt - 1)) * 0.14 + float(store_extra_lvs) * 0.05)
 
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
 	var fac_sales_bonus: float = float(fac_b.get("sales_demand_bonus", 0.0))
 	var dist_b: Dictionary = EstateSim.district_bonus_summary(state, data)
 	var district_traffic_mult: float = float(dist_b.get("mall_traffic_mult", 1.0))
 
-	# 重归一化销售乘数：人数系数收紧至 0.07/人（上限 0.30），引入 biz_skill、展厅设施、公司品牌广告、传奇渠道与商圈客流
+	# 销售团队人数平滑成长（解除原 4 人 0.30 硬墙，扩编至 10~12 人持续贡献带货）+ 品牌广告独立乘区（不被其他加成稀释）
 	var co_ad_info: Dictionary = company_ad_info(state, state.company_ad_tier)
 	var co_ad_sales_bonus: float = float(co_ad_info.get("sales_bonus", 0.0))
 	var retail_hype_m: float = float(V38StrategySim.mandate_modifiers(state).get("retail_hype_mult", 1.0))
 	var co_ad_aw_gain: float = float(co_ad_info.get("aw_gain", 0.0)) * retail_hype_m
-	var headcount_bonus: float = minf(0.30, float(sales_count) * 0.07)
+	var headcount_bonus: float = minf(
+		0.68,
+		float(mini(sales_count, 3)) * 0.07
+		+ float(clampi(sales_count - 3, 0, 5)) * 0.065
+		+ float(maxi(0, sales_count - 8)) * 0.035
+	)
 	var exec_sales_bonus: float = float(TalentSim.executive_bonus_summary(state).get("sales_mult_bonus", 0.0))
-	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + state.temp_sales_penalty + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + exec_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
-	sales_mult *= ExecMeeting.demand_factor(state, false) * retail_hype_m
+	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + state.temp_sales_penalty + store_network_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + exec_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
+	sales_mult *= (1.0 + co_ad_sales_bonus) * ExecMeeting.demand_factor(state, false) * retail_hype_m
 
 	var macro_demand_m: float = float(EstateSim.macro_cycle_info(state.year, state.month).get("demand_mult", 1.0))
 	var season_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0)) * macro_demand_m
@@ -2762,6 +2820,26 @@ static func _market_demand_context(state: GameState, data: DataLoader) -> Dictio
 		"strat_vol_m": strat_vol_m,
 		"biz_bonus": biz_bonus,
 		"fac_sales_bonus": fac_sales_bonus,
+		"store_network_bonus": store_network_bonus,
+		"headcount_bonus": headcount_bonus,
+		"co_ad_sales_bonus": co_ad_sales_bonus,
+		"active_store_cnt": active_store_cnt,
+		"sales_count": sales_count,
+	}
+
+
+static func sales_power_breakdown(state: GameState, data: DataLoader = null) -> Dictionary:
+	var ctx: Dictionary = _market_demand_context(state, data)
+	var sm: float = float(ctx.get("sales_mult", 1.0)) * float(ctx.get("district_traffic_mult", 1.0))
+	return {
+		"total_mult": sm,
+		"total_lift_pct": int(round((sm - 1.0) * 100.0)),
+		"store_pct": int(round(float(ctx.get("store_network_bonus", 0.0)) * 100.0)),
+		"team_pct": int(round((float(ctx.get("headcount_bonus", 0.0)) + float(ctx.get("biz_bonus", 0.0))) * 100.0)),
+		"brand_ad_pct": int(round(float(ctx.get("co_ad_sales_bonus", 0.0)) * 100.0)),
+		"showroom_pct": int(round(float(ctx.get("fac_sales_bonus", 0.0)) * 100.0)),
+		"store_count": int(ctx.get("active_store_cnt", 0)),
+		"sales_count": int(ctx.get("sales_count", 0)),
 	}
 
 
@@ -3708,11 +3786,11 @@ static func _shelf_attention(s_cnt: int, s_ref: int) -> float:
 
 
 static func agency_portfolio_rank_mult(rank_0based: int, s_ref: int, year: int) -> float:
-	# 1984–1992 倒爷起步期及前 2 款主力代理全额曝光；1993 起第 3 款起按货架容量 s_ref 严格单调衰减（多店/展厅零售网 s_ref>=8 享更高尾席曝光）
+	# 1984–1992 倒爷起步期及前 2 款主力代理全额曝光；1993 起第 3 款起按货架容量 s_ref 单调释放（2 座以上卖场/展厅 s_ref>=6 显著抬升多柜位曝光）
 	if year < 1993 or rank_0based < 2:
 		return 1.0
-	var base_w: float = clampf(0.13 + 0.040 * float(maxi(0, s_ref - 4)) + 0.14 * float(maxi(0, s_ref - 7)), 0.13, 0.85)
-	return base_w / (1.0 + 0.35 * float(rank_0based - 2))
+	var base_w: float = clampf(0.13 + 0.045 * float(maxi(0, s_ref - 4)) + 0.135 * float(maxi(0, s_ref - 5)), 0.13, 0.88)
+	return base_w / (1.0 + 0.32 * float(rank_0based - 2))
 
 
 static func agency_effective_shelf_mult(state: GameState, rank_0based: int, total_count: int = -1, capacity: int = -1) -> float:
@@ -3828,7 +3906,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var base_life: int = OperationsSim.product_base_life(op, state.year)
 		var max_life: int = OperationsSim.product_max_life(op, state.year)
 		# 与 sync_product_lifecycle_flags 同口径：品类退市的存量自研品同样视同技术老化（防止本行覆盖回 false）
-		var cat_dead_m: bool = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
+		var cat_dead_m: bool = OperationsSim.is_own_product_sunset(state, data.categories_by_id.get(int(op.get("category_id", -1)), {}), op)
 		var is_obsolete: bool = cat_dead_m or age_m >= OperationsSim.product_obsolete_age(max_life)
 		op["obsolete"] = is_obsolete
 		if is_obsolete:
@@ -3931,8 +4009,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var saturated_categories := 0
 	var ag_rank_map := _add_demand_plans(cat_buckets, ag_plans, true)
 	_add_demand_plans(cat_buckets, own_plans, false)
+	var reach_store_cnt: int = EstateSim.sites_by_role(state, "store").size()
+	var reach_sales_cnt: int = int(TalentSim.room_power(state, "sales").get("count", 0))
+	var base_reach_m: float = 1.0 + float(maxi(0, reach_store_cnt - 1)) * 0.25 + minf(0.45, float(maxi(0, reach_sales_cnt - 2)) * 0.06) + float(state.company_ad_tier) * 0.20
 	for bucket in cat_buckets.values():
 		var asked := 0
+		var max_cat_ad: int = 0
 		for rk in range(bucket.size()):
 			var entry_b: Dictionary = bucket[rk] as Dictionary
 			var c_mult: float = category_cannibalization_mult(rk + 1)
@@ -3946,10 +4028,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				ag_p["raw"] = mini(int((ag_p["ag"] as Dictionary).get("stock", 0)), ag_adj)
 			else:
 				var ow_p: Dictionary = own_plans[idx_b] as Dictionary
+				var ow_op_d: Dictionary = ow_p["op"] as Dictionary
+				max_cat_ad = maxi(max_cat_ad, clampi(int(ow_op_d.get("ad_tier", 0)), 0, 2))
 				var ow_adj: int = maxi(1, int(round(float(int(ow_p["raw"])) * c_mult)))
-				ow_p["raw"] = mini(int((ow_p["op"] as Dictionary).get("stock", 0)), ow_adj)
+				ow_p["raw"] = mini(int(ow_op_d.get("stock", 0)), ow_adj)
 				asked += int(ow_p.raw)
-		var reach := category_reach_ratio(asked, mkt_era_scale, elapsed_months)
+		var reach := category_reach_ratio(asked, mkt_era_scale, elapsed_months, base_reach_m + float(max_cat_ad) * 0.22)
 		if reach < 1.0:
 			saturated_categories += 1
 			for entry in bucket:
@@ -4159,8 +4243,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				else:
 					kept_coh.append(coh)
 			op["saas_cohorts"] = kept_coh
-			var sub_cap: float = float(maxi(50, maxi(raw_u_o, int(op.get("in_stock_demand", 40))) * 10))
-			paying = minf(sub_cap, paying)
+			# 保留分销与政企大单沉淀的真实付费订户池，仅按月自然流失率 h_churn 收敛（防止零售单月断货或衰退期直接削顶抹掉存量订户）
+			paying = minf(500000.0, paying)
 			var h_churn: float = 0.055 if state.rd_tech_platforms.has("saas_engine") else 0.070
 			if bool(state.story_flags.get("v38_copilot_saas", false)):
 				h_churn -= 0.01
@@ -4179,6 +4263,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				state.record_ledger("other_operating_rev", net_mrr)
 				op["total_revenue"] = int(op.get("total_revenue", 0)) + net_mrr
 				op["total_gross_profit"] = int(op.get("total_gross_profit", 0)) + net_mrr
+				op["last_month_gross_profit"] = int(op.get("last_month_gross_profit", 0)) + net_mrr
 		if (age_m >= max_life and int(op.get("stock", 0)) <= 0) or age_m >= max_life + 12:
 			var salv_own: int = OperationsSim.salvage_own_product_stock(state, op)
 			# salvage_own_product_stock 已入账 cash/total_revenue/sales_revenue，此处仅累计供月度摘要展示，绝不重复加进 month_rev
@@ -4207,7 +4292,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var dist_rev: int = int(dist_res.get("revenue", 0))
 	var dist_u: int = int(dist_res.get("units", 0))
 	month_rev += dist_rev
-	own_sw_rev_total += dist_rev
+	own_sw_rev_total += int(dist_res.get("sw_revenue", dist_rev))
+	own_hw_rev_total += int(dist_res.get("hw_revenue", 0))
 	month_cogs += int(dist_res.get("cogs", 0))
 	month_units += dist_u
 
