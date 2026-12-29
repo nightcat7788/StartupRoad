@@ -123,7 +123,7 @@ static func render(
 		{"separator": true, "label": "订单自动托管"},
 		{
 			"id": "toggle_auto",
-			"label": "● 供销托管运行中（点此切回手动）" if state.auto_orders_active() else "○ 开启供销托管（自动按月履约无抽成）",
+			"label": "● 切回手动（关闭托管和自动调价）" if state.auto_orders_active() else "○ 开启供销托管（自动按月履约无抽成）",
 		},
 	]
 	top_hb.add_child(UiWidgets.make_batch_menu_button("批量操作 ▾", batch_items, func(act_id: String) -> void:
@@ -132,7 +132,7 @@ static func render(
 		elif act_id == "toggle_auto":
 			if state.auto_orders_active():
 				state.set_auto_ops_mode(0)
-				on_notify.call({"ok": true, "msg": "已切回手动模式：客户订单需亲自交付。"}, "click")
+				on_notify.call({"ok": true, "msg": "已关闭托管和自动调价，客户订单需手动交付。"}, "click")
 			else:
 				state.set_auto_ops_mode(maxi(2, state.auto_ops_mode))
 				on_notify.call({"ok": true, "msg": "已开启【供销托管】：下月起自动补货并交付管理上限内客户订单！"}, "click")
@@ -265,6 +265,7 @@ static func _render_order_inspector(
 	var stock_txt: String = "现货齐 (%d/%d)" % [int(pv.get("stock", 0)), int(od["qty"])] if deficit == 0 else "缺 %d台 (补%s)" % [deficit, ThemeFactory.fmt_compact_money(rcost)]
 	var expiry_txt: String = "补救剩 %d 月" % int(od["expires_in"]) if is_late else "剩 %d 月到期" % int(od["expires_in"])
 	var true_profit: int = int(pv.get("true_profit", pv.get("net_gain", 0)))
+	var is_saas: bool = pv.get("is_saas", false)
 
 	# 1. 头部抬头
 	var hdr: HBoxContainer = HBoxContainer.new()
@@ -308,7 +309,7 @@ static func _render_order_inspector(
 
 	# 2. 合同回款与毛利三联舱
 	host.add_child(UiWidgets.make_metric_triplet_bay([
-		{"label": "订单总回款", "value": ThemeFactory.fmt_compact_money(tot), "color": ThemeFactory.COL_GREEN_DARK},
+		{"label": "首年回款" if is_saas else "订单总回款", "value": ThemeFactory.fmt_compact_money(tot), "color": ThemeFactory.COL_GREEN_DARK},
 		{"label": "预估毛利", "value": "%s%s" % ["+" if true_profit >= 0 else "", ThemeFactory.fmt_compact_money(true_profit)], "color": ThemeFactory.COL_GREEN_DARK if true_profit >= 0 else ThemeFactory.COL_RED_DARK},
 		{"label": "库存与备货", "value": stock_txt, "color": ThemeFactory.COL_GREEN_DARK if deficit == 0 else ThemeFactory.COL_RED_DARK},
 	], false))
@@ -337,6 +338,12 @@ static func _render_order_inspector(
 	var p_lbl: Label = UiWidgets.make_label("采购规模与结算单价：%s" % price_txt, ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT)
 	p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dvb.add_child(p_lbl)
+	if is_saas:
+		var subscription := UiWidgets.make_label("首年收取合同净额的 55%%。云成本 %s（12%%），本次净入账 %s。第 13 个月起按留存订户另计续费。" % [
+			ThemeFactory.fmt_money(int(pv.cloud_cost)), ThemeFactory.fmt_money(int(pv.net_gain))
+		], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		subscription.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dvb.add_child(subscription)
 	if is_t and not is_late:
 		var bpv_m: Dictionary = MarketSim.tender_bid_preview(state, data, od)
 		var bid_info: Label = UiWidgets.make_label("重点招标冲标：当前综合竞争力 %d · 加价 +12%% 胜率 %d%% · 成交总回款 %s（额外 +%s，声望 +1；流标则订单取消）" % [

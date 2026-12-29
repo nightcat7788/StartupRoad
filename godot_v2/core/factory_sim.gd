@@ -120,7 +120,8 @@ static func odm_reserved_capacity(state: GameState) -> int:
 		return 0
 	var reserved: int = 0
 	for act_v in state.global_odm_active:
-		reserved += maxi(0, int((act_v as Dictionary).get("monthly_units", 0)))
+		if int((act_v as Dictionary).get("last_settled_turn", -1)) != state.turn_index:
+			reserved += maxi(0, int(act_v.get("monthly_units", 0)))
 	return reserved
 
 

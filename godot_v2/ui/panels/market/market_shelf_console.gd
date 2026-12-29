@@ -22,11 +22,15 @@ static func _cur_auto_mode(state: GameState) -> int:
 	var cur_mode: int = state.auto_ops_mode
 	if cur_mode == 0 and state.auto_restock_enabled:
 		cur_mode = 1
+	if cur_mode == 0 and state.active_autopilot_count() > 0:
+		return -1  # 独立开关仍在工作，不高亮全手动。
 	return cur_mode
 
 
 static func _mode_name(mode_id: int) -> String:
 	match mode_id:
+		-1:
+			return "自选"
 		1:
 			return "自动补货"
 		2:
@@ -78,8 +82,10 @@ static func render_kpi_strip(
 	strip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 10, 5))
 	body.add_child(strip)
 
-	var khb: HBoxContainer = HBoxContainer.new()
-	khb.add_theme_constant_override("separation", 10)
+	# 大额货值、托管例外与仓库页签同时出现时按容器可用宽度换行。
+	var khb := HFlowContainer.new()
+	khb.add_theme_constant_override("h_separation", 10)
+	khb.add_theme_constant_override("v_separation", 5)
 	strip.add_child(khb)
 
 	khb.add_child(_kpi_cell("货架总货值", ThemeFactory.fmt_compact_money(state.total_inventory_cost()), ThemeFactory.COL_TEXT))
@@ -136,15 +142,15 @@ static func render_kpi_strip(
 		khb.add_child(b_ex_n)
 		if has_rd_conflict:
 			var b_pause_a: Button = Button.new()
-			b_pause_a.text = "暂停自动补货"
-			b_pause_a.tooltip_text = "切回全手动，保留现金优先用于研发立项"
+			b_pause_a.text = "切回手动"
+			b_pause_a.tooltip_text = "关闭托管和自动调价，保留现金优先用于研发立项"
 			b_pause_a.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(26.0))
 			b_pause_a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			UiWidgets.style_console_key(b_pause_a, false, ThemeFactory.COL_RED, true)
 			UiWidgets.attach_button_juice(b_pause_a)
 			b_pause_a.pressed.connect(func() -> void:
 				state.set_auto_ops_mode(0)
-				on_notify.call({"ok": true, "msg": "已暂停托管，保留现金优先用于研发立项。"}, "click")
+				on_notify.call({"ok": true, "msg": "已关闭托管和自动调价，保留现金优先用于研发立项。"}, "click")
 			)
 			khb.add_child(b_pause_a)
 
@@ -219,7 +225,7 @@ static func make_batch_menu(
 	)
 	items.append({"separator": true, "label": cov_lbl})
 	var mode_entries: Array = [
-		{"id": "mode_0", "m": 0, "lbl": "手动模式（全亲自运营）"},
+		{"id": "mode_0", "m": 0, "lbl": "手动模式（关闭托管和自动调价）"},
 		{"id": "mode_1", "m": 1, "lbl": "自动补货（1档·保留现金垫）"},
 		{"id": "mode_2", "m": 2, "lbl": "供销托管（2档·补货+自动交单）"},
 		{"id": "mode_3", "m": 3, "lbl": "全托管（3档·补货+交单+续约+稳忠）"},
@@ -253,7 +259,7 @@ static func make_batch_menu(
 				on_notify.call(MarketSim.run_expo_campaign(state, data), "unlock")
 			"mode_0":
 				state.set_auto_ops_mode(0)
-				on_notify.call({"ok": true, "msg": "已切换为【手动】模式，恢复手动运营。"}, "click")
+				on_notify.call({"ok": true, "msg": "已切回手动，关闭托管和自动调价。"}, "click")
 			"mode_1":
 				state.set_auto_ops_mode(1)
 				on_notify.call({"ok": true, "msg": "已开启【自动补货】：每月销售前自动补齐托管上限内低库存商品（保留安全现金垫）！"}, "click")

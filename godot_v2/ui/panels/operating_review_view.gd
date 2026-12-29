@@ -48,9 +48,9 @@ static func _month(body: VBoxContainer, rec: Dictionary) -> void:
 	var details := VBoxContainer.new()
 	details.visible = false
 	content.add_child(details)
-	_label(details, "营业收入 %s  −  销售成本 %s  −  固定成本 %s  −  运营支出 %s  =  营业净利 %s" % [
+	_label(details, "营业收入 %s  −  销售成本 %s  −  固定成本 %s  −  运营成本（含折旧） %s  =  营业净利 %s" % [
 		ThemeFactory.fmt_money(Review.revenue(rec)), ThemeFactory.fmt_money(int(rec.get("sales_cogs", 0))),
-		ThemeFactory.fmt_money(int(rec.get("fixed_cost", 0))), ThemeFactory.fmt_money(int(rec.get("operating_expense", 0))), _signed(earned, true)
+		ThemeFactory.fmt_money(int(rec.get("fixed_cost", 0))), ThemeFactory.fmt_money(Review.operating_cost(rec)), _signed(earned, true)
 	], ThemeFactory.COL_TEXT_SUB)
 	var service_cost := int(rec.get("service_cost", 0))
 	if service_cost > 0:
@@ -120,9 +120,29 @@ static func render(body: VBoxContainer, state: GameState, data: DataLoader, on_t
 
 
 static func append_market_notes(parent: VBoxContainer, state: GameState, service_cost: int) -> void:
+	var row := state.last_month_summary
+	var investment := int(row.get("renewal_cost", 0))
+	var saving := int(row.get("network_savings", 0))
+	var depreciation := int(row.get("equipment_depreciation", 0))
+	if investment + saving + depreciation > 0:
+		var policy := "按近一年销售额自动投入，优先留足周转金和预计税款。"
+		if int(row.get("settled_year", 0)) >= 2021:
+			policy = "按近一年销售额和售后需求自动更新。留足周转、税款和还债资金后，才用结余补投。多品牌跨网点运营会影响设备共享。"
+		_label(parent, "自营售后设备 · 新投入 %s，节省外包费 %s，折旧 %s。%s折旧不再扣现金。" % [ThemeFactory.fmt_compact_money(investment), ThemeFactory.fmt_compact_money(saving), ThemeFactory.fmt_compact_money(depreciation), policy], ThemeFactory.COL_TEXT_SUB, ThemeFactory.FONT_META)
+	var income := int(row.get("ma_operating_income", 0))
+	var cost := int(row.get("ma_operating_cost", 0))
+	var integration := int(row.get("ma_integration_cost", 0))
+	var admin := int(row.get("group_admin_cost", 0))
+	if income + cost + integration > 0:
+		var delta := income - cost - integration
+		_label(parent, "并购业务净贡献 %s · 子公司收入 %s，运营 %s，整合 %s。已计入营业净利。" % [_signed(delta), ThemeFactory.fmt_compact_money(income), ThemeFactory.fmt_compact_money(cost), ThemeFactory.fmt_compact_money(integration)], _color(delta), ThemeFactory.FONT_META)
+	if float(row.get("group_admin_rate", 0)) > 0:
+		_label(parent, "集团管理 %s · 多园区、跨厂调度与子公司统筹共分摊经营结余的 %.1f%%，亏损月免收。" % [ThemeFactory.fmt_compact_money(admin), float(row.group_admin_rate) * 100.0], ThemeFactory.COL_TEXT_SUB, ThemeFactory.FONT_META)
 	if service_cost > 0:
 		var cutoff := TurnEngine.service_allowance(int(state.last_month_summary.get("settled_year", state.year)))
-		var support := UiWidgets.make_label("售后与技术支持 %s，已计入运营支出。单月商品毛利在 %s 以内免收，超出部分按 25%% 计，超过两倍额度的部分按 65%% 计。" % [ThemeFactory.fmt_compact_money(service_cost), ThemeFactory.fmt_compact_money(cutoff)], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		var savings := int(state.last_turn_breakdown.get("support_savings", 0))
+		var discount := "同品类迭代复用已节省 %s（上限为基础售后费的 4%%）。" % ThemeFactory.fmt_compact_money(savings) if savings > 0 else ""
+		var support := UiWidgets.make_label("售后与技术支持 %s，已计入运营支出。%s商品毛利与其他经营收入（不含物业租金和子公司收入）之和在 %s 以内免收，超出部分按 25%% 计，超过两倍额度的部分按 65%% 计。" % [ThemeFactory.fmt_compact_money(service_cost), discount, ThemeFactory.fmt_compact_money(cutoff)], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 		support.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent.add_child(support)
 	var saturated := int(state.last_month_summary.get("saturated_categories", 0))

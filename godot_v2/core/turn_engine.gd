@@ -55,13 +55,13 @@ const DIFFICULTY_PROFILES: Dictionary = {
 		"badge": "",
 	},
 	"challenge": {
-		"id": "challenge", "label": "挑战", "npc_growth": 1.12, "rival_quality_offset": 3,
+		"id": "challenge", "label": "挑战", "npc_growth": 1.045, "rival_quality_offset": 3,
 		"rival_pace_mult": 0.85, "aggression_mult": 1.25, "grey_freq": 1.3, "grey_depth": 0.10,
 		"loan_monthly_rate": 0.0095, "short_triggers": 2, "short_drop": 0.24, "short_init_p": 115,
 		"badge": "挑战",
 	},
 	"hardcore": {
-		"id": "hardcore", "label": "硬核", "npc_growth": 1.25, "rival_quality_offset": 6,
+		"id": "hardcore", "label": "硬核", "npc_growth": 1.085, "rival_quality_offset": 6,
 		"rival_pace_mult": 0.75, "aggression_mult": 1.50, "grey_freq": 1.6, "grey_depth": 0.12,
 		"loan_monthly_rate": 0.0100, "short_triggers": 2, "short_drop": 0.26, "short_init_p": 130,
 		"badge": "★硬核",
@@ -238,7 +238,7 @@ static func create_new_game(
 
 
 static func repayment_preview(state: GameState, data: DataLoader, amount: int) -> Dictionary:
-	var payment := clampi(amount, 0, maxi(state.debt, 0))
+	var payment := clampi(amount, 0, maxi(0, mini(state.debt, state.cash)))
 	var after := state.cash - payment
 	var interest_saved := state.debt_interest() - state.debt_interest(state.debt - payment)
 	var next_cost := maxi(0, estimate_monthly_fixed_cost(state, data) - interest_saved)
@@ -254,20 +254,13 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	if pay <= 0:
 		return {"ok": false, "msg": "现金不足，暂无法还款。"}
 	state.cash -= pay
+	state.debt_monthly_rate = state.rate_for_remaining_debt(state.debt - pay)
 	state.debt -= pay
 	EstateSim.sync_mortgages_to_total_debt(state)
 	state.record_ledger("financing_out", pay)
 	var rep_note: String = ""
-	if state.debt == 0:
-		state.debt_monthly_rate = 0.0
-		state.debt_cycle_peak = 0
-		# 记录实际计息的本金，分期清偿仍有信用奖励，同月借还不计。
-		var eligible := state.serviced_principal >= 10000
-		state.serviced_principal = 0
-		if state.last_debt_rep_year != state.year and eligible:
-			state.last_debt_rep_year = state.year
-			state.add_reputation(5)
-			rep_note = "（按期清偿，行业声望 %s）" % GameState.fmt_rep_delta(state.rep_last_delta)
+	if state.finish_debt_cycle(true):
+		rep_note = "（按期清偿，行业声望 %s）" % GameState.fmt_rep_delta(state.rep_last_delta)
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
 
@@ -322,7 +315,11 @@ static func estimate_monthly_fixed_cost(state: GameState, data: DataLoader = nul
 	interest += overdraft_fee
 	var holding_cost: int = EstateSim.monthly_holding_cost(state, EstateSim.resolve_data(data))
 	var shield_cost: int = int(round(float(RivalrySim.current_shield_fee(state)) * (1.0 - ops_disc))) if state.legal_shield_active else 0
-	return payroll + frontline_payroll + rent + ad_spend + interest + holding_cost + shield_cost
+	var discount := 0
+	if state.owned_sites.size() >= 2:
+		# 与 advance_month 同口径：商圈折扣按上月销售额复算，rent 基数同样是折后净租（不含门店营业额抽成）。
+		discount = int(EmpireSim.savings_preview(state, data, holding_cost, rent, ad_spend).total)
+	return payroll + frontline_payroll + rent + ad_spend + interest + holding_cost + shield_cost - discount
 
 
 # v3.7 B7 后期服务刹车改为年代相对口径（随市场规模演进），纳入 SaaS 净 MRR 与海外毛利。
@@ -336,6 +333,132 @@ static func product_service_cost(state: GameState, gross_profit: int) -> int:
 		return 0
 	var extra := gross_profit - allowance
 	return roundi(0.25 * mini(extra, allowance) + 0.65 * maxi(0, extra - allowance))
+
+
+# 远程诊断、网点联网和跨品牌核算在 2021 至 2023 年逐步普及。
+static func network_maturity(year: int) -> float:
+	return clampf((EstateSim.era_market_scale(year) - 7.0) / 0.75, 0.0, 1.0)
+
+
+static func service_network_savings(state: GameState, service: int, extra_units: int = 0) -> int:
+	if service <= 0 or state.service_equipment <= 0:
+		return 0
+	var maturity := network_maturity(state.year)
+	var rate := 0.004
+	if maturity > 0:
+		var sites := 0
+		var plants := 0
+		for site in state.owned_sites:
+			if site.get("mode") != "owned":
+				continue
+			if int(site.get("store_capacity", 0)) > 0:
+				sites += 1
+			elif int(site.get("factory_capacity", 0)) > 0:
+				plants += 1
+		# 工厂共用基础收件渠道。增设自有销售网点才能支持更多工厂独立返修。
+		var coverage := mini(4, sites + mini(plants, 1 + sites))
+		var units := state.acquired_rival_ids.size() + extra_units
+		# 即使全部租用场地，多品牌也仍然共用一套售后调度。
+		var overlap := RivalrySim._group_overhead(state, units) if units > 2 else 0.0
+		var sharing := (0.006 + 0.0007 * coverage) * maxf(0.12, 1.0 - 0.45 * maxi(1, coverage) * overlap)
+		rate += maturity * (0.001 + sharing)
+	return mini(roundi(state.service_equipment * rate), floori(service * (0.04 + maturity * 0.09)))
+
+
+# 成熟企业按最近一年实际销售额布置售后网点。设备从下月开始节省外包费。
+# 折旧影响账面资产与计税利润，不重复扣现金。投资不挤占工资、研发与年末缴税。
+static func _renew_service_network(state: GameState, fixed: int, profit: int) -> int:
+	if state.year < 2000 or state.history.size() < 12 or profit <= 0:
+		return 0
+	var sales := 0
+	var service := 0
+	for i in range(state.history.size() - 12, state.history.size()):
+		var row: Dictionary = state.history[i]
+		sales += int(row.get("sales_revenue", 0))
+		service += int(row.get("service_cost", 0)) + int(row.get("network_savings", 0))
+	var average := sales / 12.0
+	var maturity := network_maturity(state.year)
+	var demand := maxf(0.0, average - 3.0 * service_allowance(state.year))
+	# 新增设备还须有真实售后需求，低毛利走量或外包需求萎缩时不追投。
+	var capacity := mini(roundi(demand * 8.4), roundi(service * 1.5))
+	var target := roundi(lerpf(demand * 5.6, float(capacity), maturity))
+	var tax := ceili(maxi(0, state.tax_year_profit + profit) * 0.33)
+	var protected := maxi(6 * fixed, roundi(average * 1.5)) + tax
+	var gap := target - state.service_equipment
+	if gap <= 0 or state.cash <= protected:
+		return 0
+	# 留足基本周转和税款后，每多出一个月销售额，逐步加快更新，最多按四个月计。
+	var headroom := clampf((state.cash - protected) / maxf(1.0, 4.0 * average), 0.0, 1.0)
+	var limit := mini(floori(average * lerpf(0.04, 0.10, headroom)), floori(profit * lerpf(0.35, 0.65, headroom)))
+	# 补投仅动用留存资金，另留足债务和两个月销售周转，不改变常规预算。
+	var reserve := maxi(6 * fixed, roundi(average * 2.0)) + tax + state.debt
+	if maturity > 0.0 and capacity > state.service_equipment + limit:
+		var surplus := maxi(0, state.cash - limit - reserve)
+		limit += mini(capacity - state.service_equipment - limit, floori(surplus * 0.10 * maturity))
+	var investment := mini(mini(gap, state.cash - protected), limit)
+	state.service_equipment += investment
+	state.cash -= investment
+	state.record_ledger("investing_out", investment)
+	return investment
+
+
+# 新购楼、空地与海外物业不能立即提供本地经营支持。
+static func established_sites(state: GameState) -> int:
+	var count := 0
+	for site in state.owned_sites:
+		if site.get("mode") != "owned" or site.get("city", "zgc") == "sv":
+			continue
+		if state.turn_index - int(site.get("bought_turn", state.turn_index)) < 60:
+			continue
+		if int(site.get("store_capacity", 0)) > 0 or int(site.get("factory_capacity", 0)) > 0:
+			count += 1
+	return count
+
+
+# 多品牌并表后由总部承担统一渠道、法务和审计。只对有经营结余的月份分摊。
+static func group_admin_rate(state: GameState, new_sites: int = 0, new_units: int = 0, new_factories: int = 0) -> float:
+	var sites := new_sites
+	var factories := new_factories
+	for site in state.owned_sites:
+		# 硅谷属海外分部：既不占国内网点名额，也不参与国内工厂调度分摊。
+		if site.get("city", "zgc") == "sv":
+			continue
+		if int(site.get("factory_capacity", 0)) > 0:
+			factories += 1
+		if site.get("mode") == "owned":
+			sites += 1
+	var units := new_units
+	if not state.acquired_rival_ids.is_empty():
+		for rv in state.rivals:
+			if rv.has("subsidiary") and state.acquired_rival_ids.has(str(int(rv.id))):
+				units += 1
+	if sites <= 1 and units <= 2 and factories <= 1:
+		return 0.0
+	var managers := int(TalentSim.room_power(state, "mgmt").count)
+	# 首处自用免分摊。多厂共享同一套总部，跨厂调度与园区管理取高，不重复收费。
+	var network_rate := 0.11 + 0.07 * (sites - 2) if sites >= 2 else 0.0
+	# 规模化仓配逐步降低跨区成本。园区管理与多厂调度共用后台，按较高的一项分摊。
+	var coordination := clampf((5.6 - EstateSim.era_market_scale(state.year)) / 3.6, 0.0, 1.0) if sites >= 4 or factories >= 2 else 0.0
+	if sites >= 4:
+		network_rate = minf(0.45, network_rate + 0.04 * (sites - 3))
+		network_rate += minf(0.10, 0.07 * (sites - 3)) * coordination
+	if factories >= 2:
+		# 跨厂基础调度按自有园区数分档。第四处起与区域管理层对应，之后由园区费率接管。
+		const DISPATCH_RATES := [0.18, 0.215, 0.25, 0.27, 0.34]
+		var dispatch := float(DISPATCH_RATES[clampi(sites, 0, DISPATCH_RATES.size() - 1)]) + 0.085 * (factories - 2)
+		dispatch = minf(0.45, dispatch) + 0.0675 * mini(sites, 2) * coordination
+		network_rate = maxf(network_rate, dispatch)
+	network_rate = minf(0.50, network_rate)
+	# 高息市场的成熟自营网点可共用周转资金，按基准年利差冲减区域分摊。
+	# 用市场牌价，避免创始人或财务总监的贷款优惠反而提高管理成本。
+	if sites >= 4 and state.year > 2020:
+		var spread := float(difficulty_profile(state.npc_difficulty).loan_monthly_rate) - float(DIFFICULTY_PROFILES.standard.loan_monthly_rate)
+		if spread > 0.0:
+			var shared := clampi(established_sites(state) - 3, 0, 2)
+			network_rate -= minf(0.012, 12.0 * spread) * shared * network_maturity(state.year)
+	var legal_rate := minf(0.015, 0.001 * maxi(0, units - 2 - mini(8, managers)))
+	var discount := float(V38StrategySim.mandate_modifiers(state).get("ga_mult", 1.0))
+	return (network_rate + legal_rate) * discount
 
 
 static func _expansion_ga_rate(state: GameState) -> float:
@@ -353,42 +476,36 @@ static func _expansion_ga_rate(state: GameState) -> float:
 	return minf(0.08, 0.008 * float(maxi(0, lines_n - 6)) + 0.015 * float(maxi(0, sites_n - 2)) + 0.03 * float(maxi(0, cities_n - 1))) * ga_mult
 
 
-static func _settle_annual_income_tax(state: GameState, events: Array) -> Dictionary:
-	# v3.7 B5 企业所得税（12 月年结，含 1988 中关村「三免三减半」、高新 15% 与 5 年亏损结转）
-	var profit: int = state.tax_year_profit
-	state.tax_year_profit = 0
-	var elapsed_m: int = state.turn_index - (state.start_year - 1984) * 12 + 1
+# 备货前只估计已实现利润对应的税款，不冻结资金或消耗结转亏损。
+static func expansion_tax_reserve(state: GameState) -> int:
+	if state.month < 10 or state.tax_year_profit <= 0:
+		return 0
+	return int(_annual_tax_forecast(state, false).tax)
+
+
+static func _annual_tax_forecast(state: GameState, include_current: bool) -> Dictionary:
+	var elapsed_m := state.turn_index - (state.start_year - 1984) * 12 + 1 + (12 - state.month)
+	var taxable := maxi(0, state.tax_year_profit)
 	# 清理超过 5 年的亏损结转桶
-	var kept_buckets: Array = []
+	var final_buckets: Array = []
 	for b_v in state.tax_loss_buckets:
 		var bd: Dictionary = b_v as Dictionary
-		if state.year - int(bd.get("year", 1984)) <= 5 and int(bd.get("loss", 0)) > 0:
-			kept_buckets.append(bd)
-	if profit <= 0:
-		if profit < 0:
-			kept_buckets.append({"year": state.year, "loss": -profit})
-		state.tax_loss_buckets = kept_buckets
-		var info_loss: Dictionary = {"year": state.year, "taxable": 0, "rate": 0.0, "tax": 0, "hitech": false, "holiday": "亏损结转"}
-		state.last_income_tax_info = info_loss
-		return info_loss
-	var taxable: int = profit
-	for b_i in range(kept_buckets.size()):
-		if taxable <= 0:
-			break
-		var bd2: Dictionary = kept_buckets[b_i] as Dictionary
-		var use_l: int = mini(taxable, int(bd2["loss"]))
-		taxable -= use_l
-		bd2["loss"] = int(bd2["loss"]) - use_l
-	var final_buckets: Array = []
-	for b_f in kept_buckets:
-		if int((b_f as Dictionary).get("loss", 0)) > 0:
-			final_buckets.append(b_f)
-	state.tax_loss_buckets = final_buckets
+		var loss := int(bd.get("loss", 0))
+		if state.year - int(bd.get("year", 1984)) > 5 or loss <= 0:
+			continue
+		var used := mini(taxable, loss)
+		taxable -= used
+		if loss > used:
+			final_buckets.append({"year": int(bd.get("year", 1984)), "loss": loss - used})
+	if state.tax_year_profit <= 0:
+		if state.tax_year_profit < 0:
+			final_buckets.append({"year": state.year, "loss": -state.tax_year_profit})
+		return {"year": state.year, "taxable": 0, "rate": 0.0, "tax": 0, "hitech": false, "holiday": "亏损结转", "buckets": final_buckets}
 	var base_rate: float = 0.33 if state.year <= 2007 else 0.25
 	# 高新技术企业 15%（1991-03 起，近 12 月自研营收占比 >= 30% 且历史自研 >= 2 款；计入当月 12 月自身实绩）
-	var own_12m: int = int(state.last_turn_breakdown.get("own_rev", 0))
-	var tot_12m: int = int(state.month_ledger.get("sales_revenue", 0))
-	var n_h: int = mini(11, state.history.size())
+	var own_12m: int = int(state.last_turn_breakdown.get("own_rev", 0)) if include_current else 0
+	var tot_12m: int = int(state.month_ledger.get("sales_revenue", 0)) if include_current else 0
+	var n_h: int = mini(11 if include_current else 12, state.history.size())
 	for hi in range(state.history.size() - n_h, state.history.size()):
 		var hrow: Dictionary = state.history[hi] as Dictionary
 		own_12m += int(hrow.get("own_rev", 0))
@@ -403,23 +520,32 @@ static func _settle_annual_income_tax(state: GameState, events: Array) -> Dictio
 		eff_rate *= 0.5
 		holiday_lbl = "三减半优惠"
 	var tax_due: int = maxi(0, roundi(float(taxable) * eff_rate))
+	return {"year": state.year, "taxable": taxable, "rate": eff_rate, "tax": tax_due, "hitech": is_hitech,
+		"holiday": holiday_lbl, "exempt_months_left": maxi(0, 36 - elapsed_m), "half_months_left": maxi(0, 72 - elapsed_m),
+		"buckets": final_buckets}
+
+
+static func _settle_annual_income_tax(state: GameState, events: Array) -> Dictionary:
+	var res_info := _annual_tax_forecast(state, true)
+	state.tax_loss_buckets = res_info.buckets
+	res_info.erase("buckets")
+	state.tax_year_profit = 0
+	state.last_income_tax_info = res_info
+	var tax_due := int(res_info.tax)
 	if tax_due > 0:
 		state.cash -= tax_due
 		state.record_ledger("income_tax", tax_due)
-		var rate_pct: int = int(round(eff_rate * 100.0))
-		var tag_s: String = ("高新 15%" if is_hitech else "%d%% 基准" % int(round(base_rate * 100.0))) + ((" · " + holiday_lbl) if not holiday_lbl.is_empty() else "")
+		var rate_pct := roundi(float(res_info.rate) * 100.0)
+		var tag_s := "高新 15%" if res_info.hitech else ("33% 基准" if state.year <= 2007 else "25% 基准")
+		if not String(res_info.holiday).is_empty():
+			tag_s += " · " + String(res_info.holiday)
 		events.append({
 			"type": "income_tax",
 			"room": "finance",
 			"title": "%d 年度企业所得税汇算" % state.year,
 			"amount": -tax_due,
-			"text": "全年应税利润 %s，按 %d%%（%s）缴纳企业所得税 %s。" % [ThemeFactory.fmt_compact_money(taxable), rate_pct, tag_s, ThemeFactory.fmt_compact_money(tax_due)],
+			"text": "全年应税利润 %s，按 %d%%（%s）缴纳企业所得税 %s。" % [ThemeFactory.fmt_compact_money(res_info.taxable), rate_pct, tag_s, ThemeFactory.fmt_compact_money(tax_due)],
 		})
-	var res_info: Dictionary = {
-		"year": state.year, "taxable": taxable, "rate": eff_rate, "tax": tax_due,
-		"hitech": is_hitech, "holiday": holiday_lbl, "exempt_months_left": maxi(0, 36 - elapsed_m), "half_months_left": maxi(0, 72 - elapsed_m),
-	}
-	state.last_income_tax_info = res_info
 	return res_info
 
 
@@ -441,7 +567,13 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	# 1. 市场销售与订单生成（含时代/情报临时景气加成）
 	var war_at_sale := state.rival_price_war.duplicate()
+	# 结算时商品可能退市，广告按本月参与销售的商品计费。
+	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
 	var mkt: Dictionary = MarketSim.settle_monthly_market(state, data, rng, events)
+	ProductLegacy.settle(state)
+	# 交单时已入账，月报仅合并来源，避免重复收款或再扣渠道费。
+	var own_sw_rev := int(mkt.get("own_sw_rev", 0)) + int(state.month_ledger.get("own_sw_order_rev", 0))
+	var own_hw_rev := int(mkt.get("own_hw_rev", 0)) + int(state.month_ledger.get("own_hw_order_rev", 0))
 	TradeContracts.settle(state, mkt["retail"], events)
 	if state.temp_sales_months > 0:
 		state.temp_sales_months -= 1
@@ -454,7 +586,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			state.temp_sales_penalty = 0.0
 
 	# 2. 研发项目推进、在建大楼施工推进、新品上市、对外专利版税与自有大厦物业/NPC租客收租结算
-	OperationsSim.settle_monthly_research(state, data, rng, events)
+	var reuse_savings := OperationsSim.settle_monthly_research(state, data, rng, events)
 	EstateSim.settle_monthly_construction(state, data, events)
 	var patent_rev: int = OperationsSim.settle_monthly_patent_royalties(state, events)
 	var prop_res: Dictionary = EstateSim.settle_monthly_tenants(state, data, events)
@@ -476,7 +608,6 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	# 3. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；管理部与设施折减租金/广宣与部分薪酬杂费）
 	var raw_rent: int = EstateSim.total_monthly_rent(state)
-	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
 	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
 	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)) + float(ProgressionSim.era_and_strategy_bonuses(state).get("ops_cost_discount", 0.0)), 0.0, 0.32)
@@ -503,10 +634,18 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var overdraft_fee: int = int(round(float(-state.cash) * overdraft_rate)) if state.cash < 0 else 0
 	interest += overdraft_fee
 	var holding_cost: int = EstateSim.monthly_holding_cost(state, data)
+	var sm_var_cost: int = roundi(float(int(mkt.get("own_rev", 0))) * 0.06 + float(int(mkt.get("agency_rev", 0))) * 0.045)
+	var empire_savings := 0
+	if state.owned_sites.size() >= 2:
+		var shared := EmpireSim.savings_for(state, data, holding_cost, rent - store_turnover_fee, ad_spend, sm_var_cost)
+		holding_cost -= int(shared.maintenance)
+		rent -= int(shared.rent)
+		ad_spend -= int(shared.ads)
+		sm_var_cost -= int(shared.sales)
+		empire_savings = int(shared.total)
 	var fixed_cost: int = payroll + frontline_payroll + rent + ad_spend + interest + holding_cost
 	state.cash -= fixed_cost
-	# v3.7 B2/B3 销售渠道变动费（自研 6% / 代理 2%）与扩张复杂度摩擦（G&A 上限 8%）
-	var sm_var_cost: int = roundi(float(int(mkt.get("own_rev", 0))) * 0.06 + float(int(mkt.get("agency_rev", 0))) * 0.045)
+	# v3.7 B2/B3 销售渠道变动费（自研 6% / 代理 4.5%）与扩张复杂度摩擦（G&A 上限 8%）
 	var ga_rate: float = _expansion_ga_rate(state)
 	var ga_cost: int = roundi(ga_rate * float(maxi(0, int(frontline_info.get("rev_avg", 0)))))
 	if sm_var_cost + ga_cost > 0:
@@ -520,7 +659,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	state.last_turn_breakdown = {
 		"revenue": int(mkt.get("revenue", 0)),
-		"own_rev": int(mkt.get("own_rev", 0)),
+		"own_rev": own_sw_rev + own_hw_rev,
 		"sales_revenue": int(state.month_ledger.get("sales_revenue", 0)),
 		"dist_rev": int(mkt.get("dist_rev", 0)),
 		"dist_units": int(mkt.get("dist_units", 0)),
@@ -550,6 +689,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	}
 	var stock_moves := StockSim.sample_stock_moves(state, data, rng)
 	var save_note: String = "（管理部/设施降本省 ¥%d）" % cost_saved if cost_saved > 0 else ""
+	if empire_savings > 0:
+		save_note += " 商圈协同共节省 %s，已从相应费用扣减。" % ThemeFactory.fmt_compact_money(empire_savings)
 	events.append({
 		"type": "fixed_expense",
 		"room": "finance",
@@ -571,6 +712,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	MarketSim.settle_company_ad_monthly(state, events)
 	TalentSim.run_auto_stabilize_if_enabled(state, events)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
+	TalentSim.run_auto_staffing(state, data, events)
 	TalentSim.tick_monthly_poach_talks(state)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
 	OperationsSim.step_monthly_tech_projects(state, events)
@@ -582,17 +724,32 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	EndgameChronicle.step_monthly_narrative(state, events)
 	# 股价必须读取本结算月经营结果；待标准授权、平台分成、海外收入及运维成本全部入账后再计算股价与年度分红。
 	var sales_gp_m: int = int(state.month_ledger.get("sales_revenue", 0)) - int(state.month_ledger.get("sales_cogs", 0))
-	var non_prop_other_rev: int = maxi(0, int(state.month_ledger.get("other_operating_rev", 0)) - property_rev)
+	var other_income := int(state.month_ledger.get("other_operating_rev", 0))
+	var ma_income := int(state.month_ledger.get("ma_operating_income", 0))
+	var product_income := maxi(0, other_income - property_rev - ma_income)
 	state.last_turn_breakdown["gross_profit"] = sales_gp_m
-	var service_cost := product_service_cost(state, sales_gp_m + non_prop_other_rev)
+	var standard_service := product_service_cost(state, sales_gp_m + product_income)
+	var support_savings := mini(reuse_savings, floori(standard_service * 0.04))
+	var network_savings := service_network_savings(state, standard_service)
+	var service_cost := standard_service - support_savings - network_savings
+	state.last_turn_breakdown["support_savings"] = support_savings
 	if service_cost > 0:
 		state.cash -= service_cost
 		state.record_ledger("operating_expense", service_cost)
 	state.last_turn_breakdown["service_cost"] = service_cost
-	state.last_turn_breakdown["other_operating_rev"] = int(state.month_ledger.get("other_operating_rev", 0))
+	var depreciation := mini(state.service_equipment, ceili(state.service_equipment * 0.005))
+	state.service_equipment -= depreciation
+	state.last_turn_breakdown["equipment_depreciation"] = depreciation
+	var operating_profit := sales_gp_m + other_income - fixed_cost - int(state.month_ledger.get("operating_expense", 0)) - depreciation
+	var group_rate := group_admin_rate(state)
+	var group_cost := roundi(maxi(0, operating_profit) * group_rate)
+	state.cash -= group_cost
+	state.record_ledger("operating_expense", group_cost)
+	var network_investment := _renew_service_network(state, fixed_cost, operating_profit - group_cost)
+	state.last_turn_breakdown["other_operating_rev"] = other_income
 	state.last_turn_breakdown["operating_expense"] = int(state.month_ledger.get("operating_expense", 0))
 	# v3.7 B5 应税利润月度累计与 12 月年结企业所得税
-	var month_taxable_delta: int = sales_gp_m + non_prop_other_rev - fixed_cost - int(state.month_ledger.get("operating_expense", 0))
+	var month_taxable_delta := operating_profit - group_cost
 	state.tax_year_profit += month_taxable_delta
 	var annual_tax_paid: int = 0
 	if state.month == 12:
@@ -813,7 +970,10 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var fin_out: int = int(led.get("financing_out", 0))
 	var fin_net: int = fin_in - fin_out
 	# other_cash_net 现在是纯残差校验项：理想值恒为 0（任何 >0 都意味着有现金变动漏记账桶）
-	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - op_exp - income_tax_led + non_op - inv_buy + inv_net + fin_net)
+	# 卖楼增值税单列 property_tax 桶：investing_in 记成交总额、property_tax 记税额，
+	# 两者相抵后才是净回款，故残差公式里要同时减去 property_tax。
+	var property_tax_led: int = int(led.get("property_tax", 0))
+	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - op_exp - income_tax_led - property_tax_led + non_op - inv_buy + inv_net + fin_net)
 
 	state.last_turn_breakdown["fixed_cost"] = fixed_cost
 	state.last_turn_breakdown["cash_open"] = cash_open
@@ -845,7 +1005,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"dist_units": mkt["dist_units"],
 		"turn": settled_turn,
 		"settled_year": settled_year,
-		"revenue": int(mkt.get("revenue", 0)) + patent_rev + property_rev,
+		"revenue": int(mkt.get("revenue", 0)) + patent_rev + property_rev + ma_income,
 		"units": int(mkt.get("units", 0)),
 		"overflow_pct": int(mkt.get("overflow_pct", 0)),
 		"payroll": payroll,
@@ -857,10 +1017,11 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"ga_cost": ga_cost,
 		"ga_rate": ga_rate,
 		"income_tax": income_tax_led,
-		"own_sw_rev": int(mkt.get("own_sw_rev", 0)),
-		"own_hw_rev": int(mkt.get("own_hw_rev", 0)),
-		"own_rev": int(mkt.get("own_rev", 0)),
-		"agency_rev": int(mkt.get("agency_rev", 0)),
+		"own_sw_rev": own_sw_rev,
+		"own_hw_rev": own_hw_rev,
+		"own_rev": own_sw_rev + own_hw_rev,
+		"agency_rev": int(mkt.get("agency_rev", 0)) + int(state.month_ledger.get("agency_order_rev", 0)),
+		"agency_cogs": int(led.get("agency_cogs", 0)),
 		"cost_saved": cost_saved,
 		"interest": interest + shield_cost,
 		"holding_cost": holding_cost,
@@ -874,6 +1035,16 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"other_operating_rev": other_op_rev,
 		"operating_expense": op_exp,
 		"service_cost": service_cost,
+		"support_savings": support_savings,
+		"network_savings": network_savings,
+		"equipment_depreciation": depreciation,
+		"renewal_cost": network_investment,
+		"ma_integration_cost": int(led.get("ma_integration_cost", 0)),
+		"ma_operating_cost": int(led.get("ma_operating_cost", 0)),
+		"ma_operating_income": ma_income,
+		"group_admin_cost": group_cost,
+		"group_admin_rate": group_rate,
+		"empire_savings": empire_savings,
 		"non_operating": non_op,
 		"inventory_purchase": inv_buy,
 		"pilot_stock_transfer": pilot_transfer,
@@ -882,6 +1053,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"property_rev": property_rev,
 		"inventory_cost_end": inv_cost_end,
 		"investing_in": inv_in,
+		"property_tax": property_tax_led,
 		"investing_out": inv_out,
 		"investing_net": inv_net,
 		"financing_in": fin_in,
@@ -892,10 +1064,13 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"debt_end": state.debt,
 		"reputation": state.reputation,
 	}
+	for key in ["renewal_cost", "ma_integration_cost", "ma_operating_cost", "ma_operating_income", "group_admin_cost", "network_savings"]:
+		state.last_turn_breakdown[key] = summary[key]
 	state.last_month_summary = summary
 	state.history.append(summary)
 	if state.history.size() > 120:
 		state.history.remove_at(0)
+	EmpireSim.settle(state, data, summary)
 	V38StrategySim.step_post_summary_v38(state, summary, events)
 	# 升级提示与当月结算后的评分使用同一窗口，含本月，尤其是最后一个十二月。
 	ProgressionSim.check_grade_promotion(state, data, events)
@@ -1131,6 +1306,10 @@ static func _build_last_auto_ops_report(state: GameState, events: Array) -> void
 		"renew_cost": 0,
 		"raise_count": 0,
 		"raise_add_payroll": 0,
+		"staffing_count": 0,
+		"staffing_cost": 0,
+		"staffing_pending": 0,
+		"staffing_text": "",
 		"pricing_count": 0,
 		"total_actions": 0,
 	}
@@ -1149,12 +1328,17 @@ static func _build_last_auto_ops_report(state: GameState, events: Array) -> void
 			"agency_renewed":
 				rep["renew_count"] = int(rep["renew_count"]) + 1
 				rep["renew_cost"] = int(rep["renew_cost"]) + int(ev.get("cost", 0))
+			"auto_staffing":
+				rep["staffing_count"] = int(ev.get("count", 0))
+				rep["staffing_cost"] = maxi(0, -int(ev.get("amount", 0)))
+				rep["staffing_pending"] = int(ev.get("pending", 0))
+				rep["staffing_text"] = String(ev.get("text", ""))
 			"auto_raise":
 				rep["raise_count"] = int(rep["raise_count"]) + int(ev.get("count", 1))
 				rep["raise_add_payroll"] = int(rep["raise_add_payroll"]) + int(ev.get("add_payroll", 0))
 			"auto_pricing":
 				rep["pricing_count"] = int(rep["pricing_count"]) + int(ev.get("count", 1))
-	rep["total_actions"] = int(rep["restock_count"]) + int(rep["orders_count"]) + int(rep["renew_count"]) + int(rep["raise_count"]) + int(rep["pricing_count"])
+	rep["total_actions"] = int(rep["restock_count"]) + int(rep["orders_count"]) + int(rep["renew_count"]) + int(rep["raise_count"]) + int(rep["pricing_count"]) + int(rep["staffing_count"])
 	state.last_auto_ops_report = rep
 
 
@@ -1285,6 +1469,7 @@ static func _check_a4_hooks(state: GameState, data: DataLoader, events: Array) -
 	var overtaken: Array = ov_raw as Array
 	var rk_info: Dictionary = RivalAiSim.company_rankings(state, data)
 	var rk_list: Array = rk_info.get("list", []) as Array
+	var player_value := int(rk_info.get("player_value", player_nw))
 	var player_rank: int = int(rk_info.get("player_rank", 99))
 
 	if is_legacy_silent:
@@ -1315,9 +1500,9 @@ static func _check_a4_hooks(state: GameState, data: DataLoader, events: Array) -
 			"major": true,
 			"rival_name": runner_up,
 			"title": "登顶中关村！财富榜首易主",
-			"text": "%s 净资产达 %s，力压【%s】首次登顶中关村科技企业财富榜第 1 名！" % [state.company_name, ThemeFactory.fmt_compact_money(player_nw), runner_up],
+			"text": "%s 企业估值达 %s，力压【%s】首次登顶中关村科技企业财富榜第 1 名！" % [state.company_name, ThemeFactory.fmt_compact_money(player_value), runner_up],
 		})
-		state.add_chronicle("登顶中关村", "公司净资产达 %s，力压【%s】首次登顶中关村财富榜第 1 名！" % [ThemeFactory.fmt_compact_money(player_nw), runner_up])
+		state.add_chronicle("登顶中关村", "公司估值达 %s，力压【%s】首次登顶中关村财富榜第 1 名！" % [ThemeFactory.fmt_compact_money(player_value), runner_up])
 		fired_top_ev = true
 
 	if not fired_top_ev and player_rank < rk_list.size() and not dominant_by_id.is_empty():
@@ -1339,7 +1524,7 @@ static func _check_a4_hooks(state: GameState, data: DataLoader, events: Array) -
 				"rival_id": d_rid2,
 				"rival_name": rv_nm,
 				"title": "反超巨头！%s 超越【%s】" % [state.company_name, rv_nm],
-				"text": "历史性时刻！%s 净资产达 %s，正式反超曾长期霸榜中关村第 1 的巨头【%s】！" % [state.company_name, ThemeFactory.fmt_compact_money(player_nw), rv_nm],
+				"text": "历史性时刻！%s 企业估值达 %s，正式反超曾长期霸榜中关村第 1 的巨头【%s】！" % [state.company_name, ThemeFactory.fmt_compact_money(player_value), rv_nm],
 			})
-			state.add_chronicle("反超巨头", "公司净资产达 %s，首次反超曾长期领跑中关村的巨头【%s】！" % [ThemeFactory.fmt_compact_money(player_nw), rv_nm])
+			state.add_chronicle("反超巨头", "公司估值达 %s，首次反超曾长期领跑中关村的巨头【%s】！" % [ThemeFactory.fmt_compact_money(player_value), rv_nm])
 			break

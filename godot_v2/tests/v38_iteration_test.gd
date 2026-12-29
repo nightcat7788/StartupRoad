@@ -1,13 +1,13 @@
 extends SceneTree
 
-# v3.8.0 ("聚链成局 · 智造远航") Black-Box Acceptance & Regression Suite
+# v4.0.0 ("聚链成局 · 智造远航") Black-Box Acceptance & Regression Suite
 # Written against SPEC.md §5.2 and docs/design/v3.8-*.md:
 # 1. Quarterly Strategic Mandate (parity, unlock gates, quarter-lock/rollover, G&A, R&D speed, float acc, payroll, export cap, inst_trust cap 80 & recovery, quarter-end tracking)
 # 2. Product Service Pack (SP cost, one-time v38_free_sp_voucher, score cap 99, bug_risk cut, 6m cooldown, sp_life_bonus <= 12 in product_max_life + MarketSim, SaaS churn, legacy sp_patched migration, release_maintenance_patch delegation, sv_joint_signed)
 # 3. Cross-Border Global ODM Contracts (1996+ & factory & export gate, node filtering on overseas_companies, max 2 concurrent, Month-T reservation BEFORE factory_used_this_month reset, shortage ledger other_cash_net==0, completion & chronicle)
 # 4. 7 Historical Events (1991-04..2023-10), 6 set_flag effects, 3 new achievements (23 -> 26, 4-stage progress, zero !/banned trademarks)
 # 5. Save/Load Round-Trip & v3.7.0 Backward Compatibility
-# 6. Art (7 v38 SVG icons, 2 v38 banners, ThemeFactory tokens, GameFeelConfig, 3D factory_yield_level >= 2 signature), Responsive Desktop & Mobile UI Layout (ReportPanel, ExecBriefPanel, FinancePanel, ResearchPanel), and perf-baseline.json 3.8.0 check
+# 6. Art (7 v38 SVG icons, 2 v38 banners, ThemeFactory tokens, GameFeelConfig, 3D factory_yield_level >= 2 signature), Responsive Desktop & Mobile UI Layout (ReportPanel, ExecBriefPanel, FinancePanel, ResearchPanel), and perf-baseline.json 4.0.0 check
 
 const SAFE_INSETS := Vector4(44, 32, 18, 28)
 const BANNED_TRADEMARKS := [
@@ -45,9 +45,9 @@ func _settle(frames: int = 8) -> void:
 
 
 func _run() -> void:
-	print("=== ZGC V2 v3.8.0 Black-Box Acceptance Suite ===")
+	print("=== ZGC V2 v4.0.0 Black-Box Acceptance Suite ===")
 	_data = DataLoader.load_all("res://data")
-	_assert(_data.is_valid(), "DataLoader valid for v3.8.0")
+	_assert(_data.is_valid(), "DataLoader valid for v4.0.0")
 
 	_test_strategic_mandate()
 	_test_service_pack_and_sv_joint()
@@ -55,11 +55,402 @@ func _run() -> void:
 	_test_events_flags_and_achievements()
 	_test_save_roundtrip_and_compat()
 	_test_audit_regressions()
+	_test_settlement_sources()
+	_test_competition_curve()
+	_test_business_valuation()
+	_test_consolidated_finance()
+	_test_expansion_limits()
+	_test_factory_network()
+	_test_mature_market()
+	_test_expansion_finance()
 	await _test_art_3d_and_responsive_ui()
 
 	print("V38_ITERATION_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_expansion_finance() -> void:
+	var st := _new_game_at("heir", "长期经营", 39501, 2026, 12)
+	st.staff.clear()
+	st.owned_sites.clear()
+	for i in 5:
+		st.owned_sites.append({"mode": "owned", "bought_turn": st.turn_index - 60, "store_capacity": 100})
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(st), 0.40), "No change to standard property costs")
+	st.npc_difficulty = "hardcore"
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(st), 0.376), "Five established local sites share at most 2.4 points in expensive credit markets")
+	st.owned_sites[4].bought_turn += 1
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(st), 0.388), "A property held 59 months has no working capital benefit")
+	st.owned_sites[3].city = "sv"
+	st.owned_sites[2].store_capacity = 0
+	st.owned_sites[1].erase("bought_turn")
+	# 硅谷自有产权不占国内网点名额：海外分部既不替代中关村主址，也不抬高国内集团分摊。
+	# 该处退出分摊基数后只剩 3 处国内自有，费率回落到 0.29（与「国内空置不计入」同口径）。
+	_assert(TurnEngine.established_sites(st) == 1 and is_equal_approx(TurnEngine.group_admin_rate(st), 0.29), "Overseas, idle and undated properties grant no network credit")
+	st.owned_sites.clear()
+	st.rivals.clear()
+	st.reset_month_ledger()
+	for i in 12:
+		st.rivals.append({"id": i, "subsidiary": {"basis": 1000000, "strength": 1.0, "value": 1000000}})
+		st.acquired_rival_ids[str(i)] = true
+	var start_cash := st.cash
+	RivalrySim._settle_subsidiaries(st)
+	var marked := RivalrySim.subsidiary_value(st)
+	_assert(marked < 12000000 and marked > 11800000, "Overloaded businesses converge gradually to a lower valuation")
+	_assert(st.cash > start_cash and st.cash - start_cash == st.month_ledger.ma_operating_income - st.month_ledger.ma_operating_cost, "Risk adjustment does not charge a second operating cost")
+	var end_cash := st.cash
+	RivalrySim._settle_subsidiaries(st)
+	_assert(RivalrySim.subsidiary_value(st) == marked and st.cash == end_cash, "Duplicate settlement cannot apply another discount or cash flow")
+	st.acquired_rival_ids = {"0": true, "1": true}
+	st.turn_index += 1
+	RivalrySim._settle_subsidiaries(st)
+	_assert(RivalrySim.subsidiary_value(st) * 6 > marked, "Positive performance restores value when the group is within capacity")
+
+
+func _test_mature_market() -> void:
+	var st := _new_game_at("heir", "联网售后", 39401, 2026, 12)
+	st.owned_sites.clear()
+	st.staff.clear()
+	st.cash = 300000000
+	st.tax_year_profit = 9000000
+	st.reset_month_ledger()
+	for i in 12:
+		st.history.append({"sales_revenue": 30000000, "service_cost": 0})
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) == 0, "Large turnover alone cannot justify remote service investment")
+	for row in st.history:
+		row.service_cost = 10000000
+	var before := st.net_worth(_data)
+	var invested := TurnEngine._renew_service_network(st, 1000000, 1000000)
+	_assert(invested == 650000 + 23605000 and invested == st.service_equipment, "Retained funds exclude the ordinary budget, sales reserve and accrued tax")
+	_assert(st.net_worth(_data) == before and st.month_ledger.investing_out == invested, "Reinvestment booked once, with no instant gain")
+	st.debt = 250000000
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) <= 650000, "Borrowed funds are unavailable for additional investment")
+	st.debt = 0
+	_assert(TurnEngine._renew_service_network(st, 1000000, 0) == 0, "No extra investment in break-even months")
+	st.cash = 300000000
+	st.service_equipment = 100000000
+	for row in st.history:
+		row.service_cost = 5000000
+	_assert(TurnEngine._renew_service_network(st, 1000000, 5000000) == 0, "Trailing service volume caps investment even when sales are high")
+	_assert(TurnEngine.service_network_savings(st, 0) == 0 and TurnEngine.service_network_savings(st, 1000000) == 130000, "No cash rebate on idle equipment and no savings beyond actual outsourcing")
+	var single := TurnEngine.service_network_savings(st, 30000000)
+	st.owned_sites.append({"mode":"owned", "factory_capacity":600})
+	var workshop := TurnEngine.service_network_savings(st, 30000000)
+	st.owned_sites.append({"mode":"owned", "factory_capacity":850})
+	_assert(workshop > single and TurnEngine.service_network_savings(st, 30000000) == workshop, "Extra factories share the original intake channel until a customer-facing site opens")
+	st.owned_sites.append({"mode":"owned", "store_capacity":150})
+	_assert(TurnEngine.service_network_savings(st, 30000000) > workshop, "Customer-facing sites enable additional repair throughput")
+	st.owned_sites.clear()
+	_assert(TurnEngine.service_network_savings(st, 30000000, 10) < single, "Overloaded brands still coordinate service across leased locations")
+	st.owned_sites.append({"mode":"rent", "store_capacity":200})
+	st.owned_sites.append({"mode":"owned", "role":"lab"})
+	_assert(TurnEngine.service_network_savings(st, 30000000) == single, "Renting or owning idle space cannot create a repair network")
+	st.owned_sites[0].mode = "owned"
+	var connected := TurnEngine.service_network_savings(st, 30000000)
+	_assert(connected > single and single > ceili(st.service_equipment * 0.005), "Mature self-service recovers depreciation when actually used")
+	st.acquired_rival_ids = {"10":true, "11":true}
+	st.last_month_summary = {"service_cost":30000000}
+	var expected := connected - TurnEngine.service_network_savings(st, 30000000, 1)
+	_assert(expected > 0 and RivalrySim.ma_extra_coordination_cost(st) == expected, "Acquisition quote includes diminished service capacity of existing sites")
+	st.year = 2020
+	_assert(TurnEngine.service_network_savings(st, 30000000) == 400000, "Historical equipment economics unchanged before rollout")
+
+	var firm := {"id":7, "cash":600000000, "warehouse_level":3}
+	st.rival_products = [{"id":8, "rival_id":7}]
+	var offer := {"pid":8, "quality":90}
+	var mature := _new_game_at("heir", "仓配结算", 39402, 2026)
+	mature.rival_products = st.rival_products
+	var own := RivalAiSim._wholesale_order(mature, firm.duplicate(), offer, 2000.0)
+	var agent := RivalAiSim._wholesale_order(mature, firm.duplicate(), {}, 2000.0)
+	var idle := RivalAiSim._wholesale_order(mature, firm.duplicate(), offer, 0.0)
+	_assert(own.volume == agent.volume and own.profit > agent.profit and idle.profit == 0, "Warehouse efficiency needs shipments and distinguishes own service from agency")
+	var huge := firm.duplicate()
+	huge.cash *= 2
+	var saturated := RivalAiSim._wholesale_order(mature, huge, offer, 2000.0)
+	_assert(saturated.volume == own.volume and saturated.profit < own.profit, "Warehouse returns diminish beyond market capacity")
+	mature.cash = 1000000000
+	_assert(RivalAiSim._wholesale_order(mature, firm.duplicate(), offer, 2000.0).profit == own.profit, "NPC orders do not depend on player wealth")
+	mature.year = 2021
+	var old := RivalAiSim._wholesale_order(mature, firm.duplicate(), offer, 2000.0)
+	_assert(old.volume == own.volume and old.profit < own.profit, "Warehouse productivity improves without invented demand")
+
+
+func _test_factory_network() -> void:
+	var st := _new_game_at("heir", "采购网络", 39302, 2000)
+	st.owned_sites.clear()
+	st.owned_sites.append({"landmark_id": 2, "mode": "owned", "role": "factory", "factory_capacity": 600})
+	var single := EstateSim.hardware_cost_multiplier(st)
+	_assert(is_equal_approx(single, 0.86 - 600.0 / 11000.0 - 0.06), "Single plant keeps its existing volume and district discounts")
+	st.owned_sites.append({"landmark_id": 13, "mode": "owned", "role": "factory", "factory_capacity": 850})
+	var early := EstateSim.hardware_cost_multiplier(st)
+	var early_rate := TurnEngine.group_admin_rate(st)
+	_assert(is_equal_approx(early_rate, 0.385) and is_equal_approx(TurnEngine.group_admin_rate(st, 1), 0.405) and is_equal_approx(TurnEngine.group_admin_rate(st, 2), 0.475), "Early two-plant and multi-site dispatch take the higher rate without stacking")
+	var full := EstateSim.site_factory_capacity(st, 1450)
+	_assert(is_equal_approx(early, 0.86 - 910.0 / 11000.0 - 0.10) and early < single, "Only a portion of a second plant shares procurement savings")
+	_assert(EstateSim.total_factory_capacity(st) == full, "Cross-plant procurement does not cut manufacturing capacity")
+	st.owned_sites.reverse()
+	_assert(is_equal_approx(early, EstateSim.hardware_cost_multiplier(st)), "Factory order cannot change unit costs")
+	st.owned_sites.append({"city": "sv", "landmark_id": 100, "mode": "rent", "role": "factory", "factory_capacity": 5000})
+	_assert(is_equal_approx(early, EstateSim.hardware_cost_multiplier(st)) and full == EstateSim.total_factory_capacity(st) and is_equal_approx(early_rate, TurnEngine.group_admin_rate(st)), "Silicon Valley properties do not grant domestic procurement or dispatch credit")
+	# 硅谷自有产权同样不占国内网点名额：SV 总部只是海外分部，不替代中关村主址。
+	var sv_owned: Dictionary = {"city": "sv", "landmark_id": 101, "mode": "owned", "role": "hq", "factory_capacity": 0, "staff_capacity": 24}
+	st.owned_sites.append(sv_owned)
+	_assert(is_equal_approx(early_rate, TurnEngine.group_admin_rate(st)), "Silicon Valley owned property does not raise the domestic group admin rate")
+	st.owned_sites.remove_at(st.owned_sites.size() - 1)
+	st.year = 2015
+	var mature := EstateSim.hardware_cost_multiplier(st)
+	_assert(is_equal_approx(mature, 0.86 - 1270.0 / 11000.0 - 0.10) and mature < early and mature >= 0.64, "Procurement savings grow with distribution maturity, within the discount cap")
+	_assert(early_rate > TurnEngine.group_admin_rate(st) and early_rate < 0.50, "Multi-plant dispatch costs ease over time")
+	st.owned_sites[0].mode = "rent"
+	st.owned_sites[1].mode = "rent"
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(st), 0.18), "Leased production does not carry the property coordination surcharge")
+
+
+func _test_expansion_limits() -> void:
+	var st := _new_game_at("heir", "营运资金保护", 39201, 2018, 12)
+	st.cash = 300000000
+	st.tax_year_profit = 9000000
+	st.reset_month_ledger()
+	for i in 11:
+		st.history.append({"sales_revenue": 30000000})
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) == 0, "No extrapolation from a partial sales year")
+	st.history.append({"sales_revenue": 30000000})
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) == 650000, "Cash-rich service spending cannot consume more than 65% of profit")
+	st.cash = 45000000 + 3300000 + 1200
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) == 1200 and st.cash == 48300000, "Sales reserve and accrued tax have priority over service spending")
+	st.cash = 60000000 + 3300000
+	_assert(TurnEngine._renew_service_network(st, 10000000, 1000000) == 0, "Six months of fixed costs override the sales buffer")
+	st.cash = 300000000
+	st.service_equipment = roundi((30000000 - 3 * TurnEngine.service_allowance(st.year)) * 5.6) - 300
+	_assert(TurnEngine._renew_service_network(st, 1000000, 1000000) == 300, "Capex never exceeds remaining service capacity needs")
+	st.owned_sites.clear()
+	var values := []
+	for lid in [1, 2, 3, 5, 6, 8, 9, 12, 13]:
+		var lm: Dictionary = _data.landmarks_by_id[lid]
+		var value := EstateSim.site_market_value(lm, "owned", st.year, st.month)
+		values.append([value, EstateSim.current_buy_price(lm, 1984)])
+		st.owned_sites.append({"landmark_id": lid, "mode": "owned", "bought_turn": 0})
+	values.sort_custom(func(a, b): return a[0] < b[0])
+	var expected := 0.0
+	var rates := [0.004, 0.004, 0.014, 0.020, 0.026, 0.032, 0.038, 0.038, 0.038]
+	for i in values.size():
+		var base := int(values[i][0]) if i < 2 else maxi(0, int(values[i][0]) - int(values[i][1]))
+		expected += base * float(rates[i]) / 12.0
+	var charge := EstateSim.monthly_holding_cost(st, _data)
+	st.owned_sites.reverse()
+	_assert(charge == roundi(expected) and charge == EstateSim.monthly_holding_cost(st, _data), "Portfolio maintenance uses marginal rates on appreciation, independent of purchase order")
+
+
+func _test_consolidated_finance() -> void:
+	const Review := preload("res://core/operating_review.gd")
+	var st := _new_game_at("heir", "集团现金流", 39102, 2018, 6)
+	st.cash = 300000000
+	st.reset_month_ledger()
+	for i in 12:
+		st.history.append({"sales_revenue": 30000000})
+	var worth := st.net_worth(_data)
+	var paid := TurnEngine._renew_service_network(st, 1000000, 6000000)
+	_assert(paid == 3000000 and st.service_equipment == paid and st.month_ledger.investing_out == paid and st.net_worth(_data) == worth, "Service capex transfers cash into equipment without immediate net worth or expense")
+	_assert(TurnEngine._renew_service_network(st, 1000000, -1) == 0 and TurnEngine._renew_service_network(st, 100000000, 1000000) == 0, "Unprofitable or cash-tight months skip equipment expansion")
+	var rt := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	_assert(rt.service_equipment == paid, "Service equipment survives a mid-month save")
+	var legacy := st.to_dict()
+	legacy.erase("service_equipment")
+	_assert(GameState.from_dict(legacy).service_equipment == 0, "Old saves start with no invented equipment")
+	rt.cash += 40000000
+	rt.record_ledger("sales_revenue", 40000000)
+	_assert(EstateSim.buy_landmark(rt, _data, 2, "factory").ok, "Buy an operating building")
+	var start_tax := rt.tax_year_profit
+	TurnEngine.advance_month(rt, _data)
+	var rec := rt.last_month_summary
+	_assert(rec.property_rev > 0 and rt.tax_year_profit - start_tax == Review.profit(rec), "Rent included once in tax base, along with actual depreciation")
+	_assert(rec.equipment_depreciation == ceili(paid * 0.005) and rec.network_savings > 0 and rt.service_equipment == paid + rec.renewal_cost - rec.equipment_depreciation, "Only opening equipment depreciates and earns service savings")
+	_assert(rec.other_cash_net == 0 and Review.adjustments(rec).has(["加回设备折旧", rec.equipment_depreciation]), "Noncash depreciation reconciles in the cash bridge")
+	_assert(StockSim.player_operating_profit(rt) == Review.profit(rec), "Stock profit and reports agree")
+	var site := EstateSim.get_site_by_landmark(rt, 2)
+	var lm: Dictionary = _data.landmarks_by_id[2]
+	site.buy_cost = 2000000
+	site.bought_turn = rt.turn_index - 48
+	var before_levy := EstateSim.estimate_sale_price(lm, "owned", rt.year, rt.month)
+	var proceeds := EstateSim.site_sale_price(rt, lm, site)
+	_assert(proceeds == before_levy - roundi((before_levy - 2000000) * 0.30), "Only sale appreciation bears a levy")
+	_assert(EstateSim.sale_levy({}, 2000000) == 0 and EstateSim.sale_levy(site, 1200000) == 0, "No levy on disposals below cost or undocumented legacy bases")
+	var quote := RivalAiSim.company_valuation(rt, _data)
+	_assert(quote.estate_adjustment == proceeds - rt.asset_breakdown(_data).estate_value, "Enterprise ranking marks property to realizable value")
+	var old_cash := rt.cash
+	var sale := EstateSim.sell_owned_site(rt, _data, 2)
+	_assert(sale.ok and rt.cash - old_cash == proceeds and RivalAiSim.company_valuation(rt, _data).value == quote.value, "Sale matches quote without double levy or a jump in ranking value")
+	_assert(TurnEngine.group_admin_rate(rt, 1) == 0 and is_equal_approx(TurnEngine.group_admin_rate(rt, 2), 0.11) and is_equal_approx(TurnEngine.group_admin_rate(rt, 3), 0.18), "The first property is exempt and the third no longer triggers a 25 point jump")
+	_assert(TurnEngine.group_admin_rate(rt, 36, 72, 5) <= 0.4651, "Multi-factory and legal shares are capped")
+	var mature_four := TurnEngine.group_admin_rate(rt, 4)
+	var mature_five := TurnEngine.group_admin_rate(rt, 5, 0, 2)
+	_assert(is_equal_approx(mature_four, 0.29) and is_equal_approx(mature_five, 0.40), "Mature portfolios retain regional costs even without a second factory")
+	var year_before := rt.year
+	rt.year = 2000
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(rt, 4), 0.36) and is_equal_approx(TurnEngine.group_admin_rate(rt, 5, 0, 2), 0.50), "Early cross-region management is higher but capped")
+	rt.year = 2008
+	_assert(TurnEngine.group_admin_rate(rt, 4) > mature_four and TurnEngine.group_admin_rate(rt, 4) < 0.36, "Regional costs taper as the market matures")
+	rt.year = year_before
+	var site_before := rt.owned_sites.duplicate(true)
+	rt.owned_sites = [{"mode": "owned", "factory_capacity": 600}]
+	var projected := TurnEngine.group_admin_rate(rt, 1, 0, 1)
+	var hint := EstatePanel.purchase_hint(rt, _data.landmarks_by_id[13], {})
+	_assert(hint.contains("%.1f%%" % (100 * projected)) and hint.contains("租作工厂"), "Factory preview covers both buying and leasing")
+	rt.owned_sites.append({"mode": "rent", "factory_capacity": 680})
+	_assert(is_equal_approx(TurnEngine.group_admin_rate(rt, 1), projected) and projected > TurnEngine.group_admin_rate(rt), "Converting a leased plant to ownership does not add a third plant")
+	rt.owned_sites[1].mode = "owned"
+	_assert(is_equal_approx(projected, TurnEngine.group_admin_rate(rt)) and is_equal_approx(projected, 0.25), "Shared dispatch and site overhead are not added twice")
+	rt.owned_sites = site_before
+	var leader := {"cash": 10000000, "monthly_operating_gain": 110000, "warehouse_level": 0}
+	var base := RivalAiSim._rival_business_value(leader, 3)
+	leader.warehouse_level = 1
+	_assert(RivalAiSim._rival_business_value(leader, 3) > base, "Sustained gains with a paid distribution network can earn a growth premium")
+	leader.monthly_operating_gain = 0
+	_assert(RivalAiSim._rival_business_value(leader, 3) == 0, "A warehouse alone earns no valuation premium")
+
+
+func _test_business_valuation() -> void:
+	var st := _new_game_at("heir", "迭代与估值", 39001, 2010)
+	st.cash = 2000000
+	var cash := st.cash
+	var assets := st.net_worth(_data)
+	var stock := st.total_inventory_cost()
+	var first := RivalAiSim.company_valuation(st, _data)
+	_assert(first.value == assets + first.brand and first.brand > 0, "Opening value only adds brand to book assets")
+	st.history.append({"gross_profit": 9999999})
+	for month in 36:
+		st.history.append({"gross_profit": 15000, "other_operating_rev": 2000, "operating_expense": 3000,
+			"fixed_cost": 4000, "financing_in": 5000000, "non_operating": 6000000})
+	var proven := RivalAiSim.company_valuation(st, _data)
+	_assert(proven.earnings == roundi(360000 * 0.08), "Only last 36 months of operating profits support earnings")
+	st.history[-1].operating_expense += 370000
+	_assert(RivalAiSim.company_valuation(st, _data).earnings == 0, "Losses count and negative profits do not add a premium")
+	st.history.clear()
+	var item := {"category_id": 3, "version": 1, "age_months": 15, "weighted_score": 88,
+		"total_gross_profit": 210000, "last_month_gross_profit": 30000, "dev_cost": 100000}
+	st.own_products.append(item)
+	var supported := RivalAiSim.company_valuation(st, _data)
+	_assert(supported.technology > 0 and supported.technology <= item.dev_cost, "Technology value backed by gross profit")
+	var pr := {"id": 109, "category_id": 3, "version": 2, "budget": 120000, "progress": 35.0, "pace_q_weight": 0.0}
+	st.active_projects.append(pr)
+	var opening := RivalAiSim.company_rankings(st, _data)
+	_assert(opening.valuation == supported and opening.player_value == supported.value, "Inherited progress and signing alone cannot add value")
+	pr.pace_q_weight = 15.0
+	pr.last_progress_turn = st.turn_index
+	var current := RivalAiSim.company_rankings(st, _data)
+	var v: Dictionary = current.valuation
+	_assert(v.pipeline > 0 and v.pipeline < pr.budget and v.technology > supported.technology, "Actual iteration changes the ranking snapshot within the same month")
+	_assert(v.value == assets + v.pipeline + v.technology + v.brand + v.earnings and current.list[int(current.player_rank)-1].value == v.value, "All valuation components reconcile with ranking")
+	_assert(st.cash == cash and st.net_worth(_data) == assets and st.total_inventory_cost() == stock, "Ranking never changes liquidity, inventory or book equity")
+	var rt := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	_assert(RivalAiSim.company_valuation(rt, _data) == v, "Valuation survives a JSON round trip")
+	_assert(OperationsSim._support_reuse(st, pr, 10.0) == 600 and OperationsSim._support_reuse(st, pr, 1.0) == 120, "Reuse limited by the earlier generation margin and real work")
+	_assert(OperationsSim._support_reuse(st, pr, 0.0) == 0, "No savings on stalled work")
+	pr.last_progress_turn = st.turn_index - 8
+	_assert(RivalAiSim.company_valuation(st, _data) == supported, "Stale research loses pipeline and continuity premium")
+	pr.erase("last_progress_turn")
+	rt = GameState.from_dict(st.to_dict())
+	rt.turn_index += 8
+	_assert(RivalAiSim.company_valuation(rt, _data).pipeline == 0, "Stalled legacy projects also depreciate")
+	item.acquired_from_rival = true
+	_assert(RivalAiSim.company_valuation(st, _data).technology == 0 and OperationsSim._support_reuse(st, pr, 5.0) == 0, "Acquired products cannot duplicate own technology or support savings")
+	item.acquired_from_rival = false
+	item.age_months = 49
+	_assert(RivalAiSim.company_valuation(st, _data).technology == 0, "Aged technology expires")
+	st.active_projects.clear()
+	_assert(RivalAiSim.company_valuation(st, _data).pipeline == 0, "Cancelled projects leave no residual value")
+	var rival := {"cash": 2000000, "monthly_operating_gain": 1000000}
+	_assert(RivalAiSim._rival_business_value(rival, 1.0) < 2000000, "Outsize NPC earnings cannot bypass the industry ceiling")
+	rival.monthly_operating_gain = -200000
+	_assert(RivalAiSim._rival_business_value(rival, 1.0) == 0, "NPC losses add no premium")
+
+
+func _test_competition_curve() -> void:
+	var prior_growth := 0.0
+	var prior_rate := 0.0
+	var initial_cash := -1
+	for mode in ["easy", "standard", "challenge", "hardcore"]:
+		var st := TurnEngine.create_new_game(_data, "heir", "研发企业", 8080, 1, "1984", false, false, "pure_rd", "", "tsinghua", false, mode)
+		if initial_cash < 0:
+			initial_cash = st.cash
+		var profile := TurnEngine.difficulty_profile(mode)
+		_assert(st.cash == initial_cash and st.npc_difficulty == mode and not st.hardcore_mode, "Difficulty does not alter starting cash or enable legacy penalties: " + mode)
+		_assert(profile.npc_growth > prior_growth and profile.loan_monthly_rate > prior_rate, "Difficulty preserves tier order: " + mode)
+		prior_growth = profile.npc_growth
+		prior_rate = profile.loan_monthly_rate
+	var early := RivalAiSim._channel_scale(1984)
+	_assert(RivalAiSim._funded_reach(early, 80000, 1.0) < RivalAiSim._funded_reach(early, 500000, 1.0), "Early expansion needs working capital")
+	var prev := early
+	for year in range(1985, 2030):
+		var reach := RivalAiSim._channel_scale(year)
+		_assert(reach <= prev and reach > 0.0, "Channel premium declines with market maturity: %d" % year)
+		prev = reach
+
+
+func _test_settlement_sources() -> void:
+	# 两份代工分别在首月、末月交货，集采只消耗真实缺口。生产不足时仍只处罚一次。
+	for shortage in [false, true]:
+		var st := _new_game_at("heir", "排产测试", 38107, 2010)
+		_give_factory_and_node(st)
+		var cap := FactorySim.raw_available_capacity(st)
+		var units := maxi(1, cap / 5)
+		st.global_odm_active = [
+			{"id": 1, "monthly_units": units, "monthly_net": 5000, "months_left": 1},
+			{"id": 2, "monthly_units": units, "monthly_net": 6000, "months_left": 3, "penalty_fee": 2000},
+		]
+		var need := maxi(1, units / 2)
+		st.factory_used_this_month = cap - units * (1 if shortage else 2) - need
+		st.domestic_tender_active = {"kind": "hardware", "monthly_units": need, "unit_cost": 1000, "monthly_net": 90000, "months_left": 6}
+		_assert(FactorySim.odm_reserved_capacity(st) == units * 2, "Reserve both open ODM contracts")
+		var before := st.cash
+		V38StrategySim.settle_monthly_odm_contracts(st, _data, [])
+		_assert(FactorySim.available_capacity(st) == need, "Completed and missed orders release this month's reservation")
+		DomesticSimExt.settle_active_tender_monthly(st)
+		V38StrategySim.settle_monthly_odm_contracts(st, _data, [])
+		DomesticSimExt.settle_active_tender_monthly(st)
+		_assert(st.cash == before + 95000 + (-2000 if shortage else 6000) and st.outsource_used_this_month == 0 and st.factory_used_this_month == cap, "Joint settlement never bills or reserves twice")
+		st.turn_index += 1
+		_assert(FactorySim.odm_reserved_capacity(st) == units, "Only ongoing agreements reserve next month")
+
+	var sales := _new_game_at("heir", "订单汇算", 4411, 2018, 12)
+	sales.set_auto_ops_mode(0)
+	sales.cash = 50000000
+	sales.total_own_products_launched = 2
+	sales.tax_year_profit = 1000000
+	sales.own_products = [{"id": 710, "category_id": 0, "name": "软件", "kind": "software", "business_model": "buyout",
+		"version": 1, "weighted_score": 88, "unit_cost": 100, "base_price": 1000, "sell_price": 1000,
+		"stock": 10, "stock_cost": 1000, "age_months": 1, "awareness": 80, "sales_channel": 0}]
+	sales.pending_orders = [{"id": 1, "qty": 10, "unit_price": 1000, "product_key": "own:710", "client_name": "客户", "product_name": "软件", "expires_in": 3, "quoted_channel": 0}]
+	sales.reset_month_ledger()
+	_assert(bool(MarketSim.fulfill_order(sales, 1).get("ok", false)), "Deliver own software order in December")
+	sales = GameState.from_dict(JSON.parse_string(JSON.stringify(sales.to_dict())))
+	TurnEngine.advance_month(sales, _data)
+	var rec := sales.last_month_summary
+	var tax := sales.last_income_tax_info
+	_assert(rec.sales_revenue == 10000 and rec.own_rev == 10000 and rec.own_sw_rev == 10000 and rec.other_cash_net == 0, "Direct customer orders survive reload, count once")
+	_assert(tax.hitech and tax.tax > 0 and tax.tax == roundi(float(tax.taxable) * 0.15), "Own order qualifies for high-tech rate")
+	const Review := preload("res://core/operating_review.gd")
+	_assert(Review.adjustments(rec).has(["企业所得税", -int(tax.tax)]) and Review.largest_cash_outflow(sales.last_turn_breakdown).label == "企业所得税", "Tax appears in cash reconciliation and largest expense")
+	_assert(Review.largest_cash_outflow({"payroll": 3, "frontline_payroll": 4, "financing_out": 6, "investing_out": 5}).amount == 7, "Payroll includes frontline wages")
+	_assert(Review.largest_cash_outflow({"financing_out": 6, "investing_out": 5}).amount == 6 and Review.largest_cash_outflow({"investing_out": 9}).amount == 9, "Financing and investment outflows included")
+
+	var ad := _new_game_at("heir", "末月广告", 777, 1984)
+	ad.set_auto_ops_mode(0)
+	_assert(bool(MarketSim.sign_agency(ad, _data, 55, 175).ok), "Sign agency for last-month ad test")
+	ad.agencies[0].months_left = 1
+	MarketSim.set_product_ad_tier(ad, "ag:55", 2)
+	var ad_quote := MarketSim.total_monthly_ad_spend(ad)
+	TurnEngine.advance_month(ad, _data)
+	_assert(ad_quote > 0 and ad.agencies.is_empty() and ad.last_turn_breakdown.ad_spend == ad_quote, "Final month advertising is billed before expiry")
+
+	var short := _new_game_at("heir", "做空文案", 4411, 2013)
+	short.ipo_completed = true
+	short.listing_venue = "na"
+	CapitalShortSim.start_short_war(short, _data)
+	short.short_war["months_elapsed"] = 2
+	var short_events := []
+	CapitalShortSim.step_monthly_capital_short(short, _data, RandomNumberGenerator.new(), short_events)
+	_assert(short_events.any(func(e): return e.type == "short_war_defeat" and "10%" in e.text and "12 个月" in e.text), "Short defeat notice shows loss and freeze duration")
 
 
 func _new_game_at(protag: String, cname: String, seed_val: int, yr: int, mo: int = 1) -> GameState:
@@ -996,12 +1387,12 @@ func _test_audit_regressions() -> void:
 				var net_yr: float = gross_yr - 0.004 # minimum first-2-site holding cost 0.4%/yr
 				if net_yr > max_net_yield:
 					max_net_yield = net_yr
-	_assert(max_net_yield < 0.0612 and max_net_yield >= 0.050,
+	_assert(max_net_yield < 0.0612 and max_net_yield >= 0.045 and max_net_yield <= 0.047,
 		"Commercial tower full-occupancy net cash yield stays rewarding yet strictly below min bank loan 6.12%% (peak=%.2f%%)" % (max_net_yield * 100.0))
 	# Era convergence: 1984 yield > 2024 yield & batch fill_available_npc_tenants + Lv.3 upgrade unlock
 	var y_1984: float = float(EstateSim.estimated_full_rental_income(lm_20f, 1984, 2, 6)["annual_yield_pct"])
 	var y_2024: float = float(EstateSim.estimated_full_rental_income(lm_20f, 2024, 2, 6)["annual_yield_pct"])
-	_assert(y_1984 > y_2024 and y_1984 >= 5.2 and y_2024 >= 4.1,
+	_assert(y_1984 > y_2024 and is_equal_approx(y_1984, 4.2) and is_equal_approx(y_2024, 3.2),
 		"Commercial rent yield converges across eras (1984=%.1f%% > 2024=%.1f%%)" % [y_1984, y_2024])
 	var st_tn: GameState = _new_game_at("heir", "招商测试", 4109, 1996, 6)
 	st_tn.cash = 100000000
@@ -1240,13 +1631,13 @@ func _test_art_3d_and_responsive_ui() -> void:
 			fn = v38_dir.get_next()
 		v38_dir.list_dir_end()
 
-	# perf-baseline.json version == 3.8.0 & budgets intact
+	# perf-baseline.json version == 4.0.0 & budgets intact
 	var pb_f := FileAccess.open("res://perf-baseline.json", FileAccess.READ)
 	_assert(pb_f != null, "res://perf-baseline.json readable")
 	if pb_f != null:
 		var pb: Variant = JSON.parse_string(pb_f.get_as_text())
 		pb_f.close()
-		_assert(pb is Dictionary and String((pb as Dictionary).get("version", "")) == "3.8.0", "perf-baseline.json version == 3.8.0")
+		_assert(pb is Dictionary and String((pb as Dictionary).get("version", "")) == "4.0.0", "perf-baseline.json version == 4.0.0")
 		var bud: Dictionary = (pb as Dictionary).get("budgets", {}) as Dictionary
 		_assert(int(bud.get("max_3d_multimesh_batches", 999)) <= 80 and int(bud.get("max_labels_draws_in_probe", 999)) <= 32 and int(bud.get("max_office_static_redraws", 999)) <= 4 and int(bud.get("max_layout_violations", 1)) == 0, "perf-baseline.json budgets preserved")
 

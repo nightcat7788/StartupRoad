@@ -681,18 +681,7 @@ func _layout_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 		_twin_city_capsule.offset_left = 14 + pl
 		_twin_city_capsule.offset_top = (-142 if is_touch else -126) - pb
 		_twin_city_capsule.offset_bottom = (-88 if is_touch else -76) - pb
-	if _short_war_strip != null:
-		if is_touch or vp_w_sa < 1240.0:
-			_short_war_strip.anchor_left = 0.06
-			_short_war_strip.anchor_right = 0.94
-			var sw_top: int = (182 if is_touch else 140) if narrow_map_top else (128 if is_touch else 102)
-			_short_war_strip.offset_top = sw_top + pt
-			_short_war_strip.offset_bottom = sw_top + (48 if is_touch else 30) + pt
-		else:
-			_short_war_strip.anchor_left = 0.30
-			_short_war_strip.anchor_right = 0.69
-			_short_war_strip.offset_top = 62 + pt
-			_short_war_strip.offset_bottom = 92 + pt
+	_layout_short_war_strip()
 	if _office_view != null:
 		_office_view.apply_safe_area(pl, pt, pr, pb)
 	if _banner_panel != null:
@@ -701,6 +690,29 @@ func _layout_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 		banner_wrap.offset_bottom = 152 + pt
 		banner_wrap.offset_right = -350 - pr
 	_reposition_toast()
+
+
+func _layout_short_war_strip() -> void:
+	if _short_war_strip == null:
+		return
+	var touch := ThemeFactory.touch_mode_active
+	var width := get_viewport_rect().size.x
+	var safe_width := width - _safe_insets.x - _safe_insets.z
+	var top := 62.0 + _safe_insets.y
+	var left := width * 0.30
+	var right := width * 0.69
+	if touch or safe_width < 1240.0:
+		# 与广告并排，避免矮屏下移广告后又挡住缩放工具。左右浮卡展开时也预留反击热区。
+		top = _map_district_bar.offset_bottom + 8.0
+		right = width - _safe_insets.z - 14.0
+		for tool: Control in [_map_ad_btn_wrap, _map_ad_popover, _autopilot_popover]:
+			if tool.visible:
+				right = minf(right, width + tool.offset_left - 8.0)
+		left = maxf(_safe_insets.x + 14.0, minf(_guide_wrap.offset_right + 8.0, right - 420.0))
+	_short_war_strip.offset_left = left
+	_short_war_strip.offset_right = right
+	_short_war_strip.offset_top = top
+	_short_war_strip.offset_bottom = top + (48 if touch else 30)
 
 
 func _process(delta: float) -> void:
@@ -1074,7 +1086,7 @@ func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
 		var seal: PanelContainer = PanelContainer.new()
 		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_BORDER, 7, 1, 8, 2))
-		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.8.0")).left(3), 11, Color.WHITE, true))
+		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "4.0.0")).left(3), 11, Color.WHITE, true))
 		trow.add_child(seal)
 	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_DARK, true))
 	return plaque
@@ -1196,8 +1208,8 @@ func _build_title_menu_subview() -> void:
 	st_spc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hb.add_child(st_spc)
-	st_hb.add_child(UiWidgets.make_label("中关村启示录 · 四十三载科技创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
-	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.8.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
+	st_hb.add_child(UiWidgets.make_label("商业帝国 · 四十三载科技创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
+	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "4.0.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
 
 
 func _build_wizard_step1_subview() -> void:
@@ -2437,7 +2449,7 @@ func _refresh_start_wizard_styles() -> void:
 		if selected_difficulty == "hardcore":
 			m_parts.append("★硬核(友商品质+6·竞争与利率升级)")
 		elif selected_difficulty == "challenge":
-			m_parts.append("◆挑战(友商品质+3·1988起强竞争)")
+			m_parts.append("◆挑战(友商品质+3·新品竞争提速)")
 		elif selected_difficulty == "easy":
 			m_parts.append("○轻松(友商成长偏慢·月息0.80%)")
 		if selected_endless:
@@ -2799,7 +2811,8 @@ func _build_top_hud() -> void:
 	rk_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 0))
 	b_top.add_child(rk_wrap)
-	_lbl_rank_badge = UiWidgets.make_label("第9/9名", 12, ThemeFactory.COL_GOLD_DARK, true)
+	_lbl_rank_badge = UiWidgets.make_label("估值 —", 12, ThemeFactory.COL_GOLD_DARK, true)
+	_lbl_rank_badge.mouse_filter = Control.MOUSE_FILTER_PASS
 	rk_wrap.add_child(_lbl_rank_badge)
 	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 12, ThemeFactory.COL_HUD_MUTED)
 	_lbl_era.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -3239,12 +3252,6 @@ func _build_map_overlays() -> void:
 	_game_layer.add_child(_twin_city_capsule)
 
 	_short_war_strip = ShortWarStrip.new()
-	_short_war_strip.anchor_left = 0.25
-	_short_war_strip.anchor_right = 0.75
-	_short_war_strip.anchor_top = 0.0
-	_short_war_strip.anchor_bottom = 0.0
-	_short_war_strip.offset_top = 56
-	_short_war_strip.offset_bottom = 84
 	_short_war_strip.open_defense_requested.connect(func() -> void: _open_ui_panel("global_trade", 3))
 	_game_layer.add_child(_short_war_strip)
 	var cp_hb: HBoxContainer = HBoxContainer.new()
@@ -3587,7 +3594,7 @@ func _build_map_overlays() -> void:
 	_autopilot_body = _add_popover_body(ap_root, 6)
 
 	_build_era_quest_card()
-	_city_view.set_hud_occluder_controls([_guide_card, _cmd_strip, _zoom_pod, _city_pulse_pill, _twin_city_capsule, _map_filter_bar, _map_filter_popup, _map_district_bar, _map_ad_btn_wrap, _map_ad_popover, _autopilot_popover, _era_card])
+	_city_view.set_hud_occluder_controls([_guide_card, _short_war_strip, _cmd_strip, _zoom_pod, _city_pulse_pill, _twin_city_capsule, _map_filter_bar, _map_filter_popup, _map_district_bar, _map_ad_btn_wrap, _map_ad_popover, _autopilot_popover, _era_card])
 
 
 func _build_era_quest_card() -> void:
@@ -3662,7 +3669,7 @@ func _refresh_era_quest_card() -> void:
 	var p_rank: int = int(rank_info.get("player_rank", 0))
 	var r_total: int = int(rank_info.get("total", 0))
 	if _era_card_rank != null:
-		_era_card_rank.text = ("全村第 %d 名" % p_rank) if p_rank > 0 else "— 名"
+		_era_card_rank.text = ("估值第 %d 名" % p_rank) if p_rank > 0 else "— 名"
 
 	if _era_card_paths != null:
 		for ch in _era_card_paths.get_children():
@@ -3782,7 +3789,7 @@ func _build_bottom_dock_and_turn_pod() -> void:
 
 	_btn_report = UiWidgets.make_icon_button("总裁看板", "report", 86)
 	_btn_report.add_theme_font_size_override("font_size", 12)
-	_btn_report.tooltip_text = "现金流趋势图、全村财富榜、公司编年史与成就 (快捷键 R)"
+	_btn_report.tooltip_text = "现金流趋势图、企业估值与财富榜、公司编年史与成就 (快捷键 R)"
 	ThemeFactory.style_hud_button(_btn_report, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_btn_report.pressed.connect(func() -> void:
 		_open_ui_panel("report", 4 if state != null and not TradeContracts.active(state).is_empty() else 0)
@@ -4361,6 +4368,7 @@ func _sync_map_overlay_visibility() -> void:
 			_set_ad_tools_open(false)
 	if _map_ad_btn_wrap != null:
 		_map_ad_btn_wrap.visible = show_map_tools and not any_panel and not show_ad_card and not _autopilot_popover.visible
+	_layout_short_war_strip()
 	_sync_era_card_visibility()
 	if _city_view != null:
 		_city_view.call("_mark_labels_dirty")
@@ -4536,7 +4544,7 @@ func _refresh_autopilot_ui() -> void:
 
 	var cov: Dictionary = MarketSim.auto_ops_coverage(state)
 	var cov_lbl: Label = UiWidgets.make_label(
-		"已启 %d/5 项策略 · 管理部月托管上限 %d 款" % [on_cnt, int(cov.get("cap", 3))],
+		"运营 %d/5 项 · 每月托管 %d 款 · 人事补员%s" % [on_cnt, int(cov.get("cap", 3)), "已开" if state.auto_staffing_active() else "已关"],
 		11, ThemeFactory.COL_TEXT_SUB, true
 	)
 	cov_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4545,10 +4553,10 @@ func _refresh_autopilot_ui() -> void:
 	mode_row.add_theme_constant_override("separation", 4)
 	_autopilot_body.add_child(mode_row)
 	for m_spec in [
-		{"m": 0, "t": "手动", "tip": "关闭全部月度托管"},
+		{"m": 0, "t": "手动", "tip": "关闭全部月度托管和智能公允调价"},
 		{"m": 1, "t": "自动补货", "tip": "低库存商品自动安全补货"},
 		{"m": 2, "t": "供销托管", "tip": "自动备货并交付盈利订单。可在货架切换门店留货或订单优先。"},
-		{"m": 3, "t": "全权托管", "tip": "补货 + 交单 + 代理自动续约 + 低忠自动稳忠"},
+		{"m": 3, "t": "全权托管", "tip": "补货、交单、续约、稳忠，可按原岗位补员。在人才页可单独关闭补员。"},
 	]:
 		var mv: int = int(m_spec["m"])
 		var mb: Button = Button.new()
@@ -4557,10 +4565,11 @@ func _refresh_autopilot_ui() -> void:
 		mb.clip_text = true
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mb.custom_minimum_size = Vector2(0, 28)
-		UiWidgets.style_console_key(mb, state.auto_ops_mode == mv, ThemeFactory.COL_AGENCY, true)
+		var selected := (on_cnt == 0) if mv == 0 else (state.auto_ops_mode == mv)
+		UiWidgets.style_console_key(mb, selected, ThemeFactory.COL_AGENCY, true)
 		mb.pressed.connect(func() -> void:
 			state.set_auto_ops_mode(mv)
-			_show_toast("运营自动驾驶已切换至【%s】。" % String(m_spec["t"]))
+			_show_toast("已切回手动，关闭托管和自动调价。" if mv == 0 else "运营自动驾驶已切换至【%s】。" % String(m_spec["t"]))
 			_sync_all_views()
 		)
 		mode_row.add_child(mb)
@@ -4622,6 +4631,9 @@ func _refresh_autopilot_ui() -> void:
 			tail_parts.append("调价 %d 款" % int(ap_rep.get("pricing_count", 0)))
 		if not tail_parts.is_empty():
 			rep_lines.append("• 日常维护：" + " · ".join(tail_parts))
+		var staffing := String(ap_rep.get("staffing_text", "")).strip_edges()
+		if not staffing.is_empty():
+			rep_lines.append("• " + staffing)
 		if rep_lines.is_empty():
 			var idle_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 			_autopilot_body.add_child(idle_c)
@@ -4637,7 +4649,7 @@ func _refresh_autopilot_ui() -> void:
 			var rep_hdr_l: Label = UiWidgets.make_label("上月托管实绩（共执行 %d 项）" % rep_tot, 12, ThemeFactory.COL_GREEN_DARK, true)
 			rep_hdr_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			rep_vb.add_child(rep_hdr_l)
-			for rl in rep_lines.slice(0, 3):
+			for rl in rep_lines:
 				var r_lbl: Label = UiWidgets.make_label(rl, 11, ThemeFactory.COL_TEXT)
 				r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				rep_vb.add_child(r_lbl)
@@ -5263,11 +5275,12 @@ func _play_ipo_celebration(raised_cash: int) -> void:
 		"raised": raised_cash,
 		"valuation": state.ipo_valuation,
 		"year": state.ipo_year,
+		"month": state.ipo_month,
 	})
 
 
 func _play_ending_celebration() -> void:
-	# ③ 终局 104 分成就殿堂（3s 全屏）：六维分项与总分全部取自终局评定结果
+	# ③ 终局成就殿堂（3s 全屏）：各维度分项与总分全部取自终局评定结果
 	if _celebration == null or state == null or data == null:
 		return
 	var end_payload: Dictionary = HallOfFamePanel.build_ending_gala_payload(state, data)
@@ -6444,7 +6457,8 @@ func _sync_all_views() -> void:
 		var rk_hud: Dictionary = RivalAiSim.company_rankings(state, data)
 		var prk: int = int(rk_hud.get("player_rank", 9))
 		var tot_co: int = int(rk_hud.get("total", 9))
-		_lbl_rank_badge.text = "第1名 · 榜首" if prk == 1 else "第%d/%d名" % [prk, tot_co]
+		_lbl_rank_badge.text = "估值榜首" if prk == 1 else "估值#%d/%d" % [prk, tot_co]
+		_lbl_rank_badge.tooltip_text = "企业估值 %s · 第 %d / %d 名\n在总裁看板的财富榜查看估值构成。" % [ThemeFactory.fmt_compact_money(int(rk_hud.get("player_value", 0))), prk, tot_co]
 	if SHOW_CITY_PULSE and _lbl_city_pulse != null and _city_view != null:
 		var lcs: Dictionary = _city_view.get_living_city_stats()
 		var v_n: int = int(lcs.get("vehicles", 32))
@@ -6653,7 +6667,7 @@ func _refresh_dock_labels() -> void:
 			_btn_report.tooltip_text = "季度合约 · %s / %s，点击查看进度和经营看板" % [
 				TradeContracts.amount(deal.route, TradeContracts.total(deal)), TradeContracts.amount(deal.route, deal.target)]
 		else:
-			_btn_report.tooltip_text = "现金流、季度合约、时代目标、财富榜和成就 (R)"
+			_btn_report.tooltip_text = "现金流、季度合约、时代目标、企业估值与财富榜、成就 (R)"
 	if _btn_rivalry != null:
 		_btn_rivalry.visible = riv_open
 		if _compact_dock:

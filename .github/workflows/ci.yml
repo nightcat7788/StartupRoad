@@ -6,11 +6,21 @@ on:
   pull_request:
     branches: [main]
 
+# 同一分支/PR 的新提交取消旧的未完成运行，避免 CI 队列堆积与「旧结果覆盖新结果」。
+# 注意：cancel-in-progress 不会取消已完成的运行，也不会影响 main 分支上排队中的发布验证。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  verify:
+  # ==========================================================================
+  # guards —— 纯静态守卫，不启动 Godot，不跑任何测试套件。
+  # 负责「代码结构/数据/UI token/继承/套件一致性」五类红线。
+  # ==========================================================================
+  guards:
+    name: Static guards (architecture, data, tokens, parity)
     runs-on: ubuntu-latest
-    env:
-      GODOT_VERSION: "4.3-stable"
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,8 +39,48 @@ jobs:
       - name: Guard against inherited-inversion calls (parent calling subclass method)
         run: python3 tools/check_inheritance_inversion.py godot_v2
 
+      - name: Guard core layering & write discipline (ratchet)
+        run: python3 tools/check_core_architecture.py godot_v2
+
+      # 数字字面量漂移守卫：唯一能防住「顺手把 0.06 改成 0.08」的护栏。
+      # 字面量既不是依赖边也不是写入形态，改它不触发任何其它检查。
+      - name: Guard numeric-literal drift (no player-visible value changes)
+        run: python3 tools/check_numeric_drift.py godot_v2
+
+      # 转发体纯净度守卫：防止 facade 转发层「被偷偷加逻辑」而变成第二个实现。
+      - name: Guard facade forwarding purity (ratchet)
+        run: python3 tools/check_facade_purity.py godot_v2
+
+      # preload 是依赖图上看不见的影子依赖通道；class_name 重名会让引擎加载期直接报错。
+      - name: Guard preload count / class_name uniqueness / extends whitelist
+        run: python3 tools/check_preload_policy.py godot_v2
+
+      # 基准值守卫：守住「preview 本身算对」——复用型配对的一致性断言天生恒绿。
+      - name: Guard golden-value baseline (covers reuse-type blind spot)
+        run: python3 tools/gen_baseline_values.py godot_v2 --check
+
+      - name: Guard CI/local test-suite parity (anti "all-green illusion")
+        run: python3 tools/check_ci_suite_parity.py
+
+      - name: Verify known-probe-failure baseline is self-consistent
+        run: python3 tools/check_probe_ratchet.py --self-check
+
       - name: Verify source manifest integrity
         run: python3 tools/update_source_manifest.py --check
+
+  # ==========================================================================
+  # fast —— 轻量套件。目标：绝大多数日常改动在 2 分钟内拿到信号。
+  # 与 heavy / guards 之间没有任何 needs 依赖，三者真并行。
+  # ==========================================================================
+  fast:
+    name: Fast test suites (18 suites)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      assertions: ${{ steps.count_assertions.outputs.assertions }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Install Godot 4.3 headless binary
         run: |
@@ -42,44 +92,291 @@ jobs:
       - name: Import Godot project assets
         run: godot --headless --path godot_v2 --import --quit
 
-      - name: Run all Godot V2 test suites & enforce perf-baseline gate
+      - name: Run fast Godot V2 test suites
+        id: count_assertions
+        env:
+          GODOT_VERSION: "4.3-stable"
+          SUITE_TIMEOUT_SEC: "600"
         run: |
-          set -euo pipefail
+          set -uo pipefail
           total_passed=0
+          failed_suites=""
           for suite in \
             res://tests/run_tests.gd \
             res://tests/deep_qa_suite.gd \
             res://tests/ui_smoke_test.gd \
             res://tests/deep_ui_e2e.gd \
+            res://tests/office_layout_test.gd \
             res://tests/audio_suite.gd \
             res://tests/stage2_anim_test.gd \
             res://tests/stage3_sim_test.gd \
             res://tests/p1_regression.gd \
-            res://tests/compile_shaders.gd; do
+            res://tests/acquisition_balance_test.gd \
+            res://tests/rival_economy_test.gd \
+            res://tests/notice_budget_test.gd \
+            res://tests/v37_systems_test.gd \
+            res://tests/preview_execute_consistency_test.gd \
+            res://tests/v400_empire_test.gd \
+            res://tests/v400_map_test.gd \
+            res://tests/v400_product_test.gd \
+            res://tests/compile_shaders.gd;
+            do
             echo ">>> Running ${suite}"
             suite_rc=0
-            out="$(godot --headless --path godot_v2 -s "${suite}" 2>&1)" || suite_rc=$?
+            # Per-suite wall-clock cap: one hung suite must not consume the whole
+            # job budget. GNU timeout is preinstalled on ubuntu-latest runners.
+            out="$(timeout --signal=KILL "${SUITE_TIMEOUT_SEC}" \
+              godot --headless --path godot_v2 -s "${suite}" 2>&1)" || suite_rc=$?
             echo "${out}"
-            if [ "${suite_rc}" -ne 0 ]; then
-              echo "::error::Suite ${suite} exited with non-zero code ${suite_rc}"
-              exit 1
-            fi
-            if ! printf '%s\n' "${out}" | grep -Fq "[SUITE_COMPLETE]"; then
-              echo "::error::Missing [SUITE_COMPLETE] sentinel in ${suite}"
-              exit 1
-            fi
-            if printf '%s\n' "${out}" | grep -Eq "(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|(^|[[:space:]])ERROR:|ObjectDB instances leaked|failed=[1-9])"; then
-              echo "::error::Runtime error, leak, or assertion failure in ${suite}"
-              exit 1
-            fi
-            p_cnt="$(printf '%s\n' "${out}" | grep -Eo 'passed=[0-9]+' | tail -n 1 | cut -d= -f2 || true)"
+            # 判定收敛到 tools/ci_suite_verdict.py —— 与本地 runner 共用同一实现，
+            # 避免「同一支探针本地放行、CI 阻断」这类两处漂移（TR13 类缺陷）。
+            suite_name="$(basename "${suite}" .gd)"
+            verdict="$(SUITE_OUT="${out}" python3 tools/ci_suite_verdict.py \
+              --suite "${suite_name}" --exit-code "${suite_rc}" 2>&1)" || true
+            echo "${verdict}"
+            v="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT=//p' | tail -n 1)"
+            reason="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT_REASON=//p' | tail -n 1)"
+            p_cnt="$(printf '%s\n' "${verdict}" | sed -n 's/^ASSERTIONS=//p' | tail -n 1)"
+            case "${v}" in
+              PASS)
+                ;;
+              KNOWN_FAIL)
+                # 存量经济债务（棘轮基线内）：显式告警但不阻断。
+                echo "::warning::KNOWN-FAIL ${suite}: ${reason}"
+                ;;
+              *)
+                echo "::error::${suite}: ${reason:-判定失败}"
+                failed_suites="${failed_suites} ${suite}"
+                continue
+                ;;
+            esac
             if [ -n "${p_cnt}" ]; then
               total_passed=$((total_passed + p_cnt))
             fi
           done
-          min_asserts="$(python3 -c "import json; print(json.load(open('godot_v2/perf-baseline.json', encoding='utf-8'))['budgets']['min_automated_assertions'])")"
-          echo ">>> Total counted assertions: ${total_passed} (min budget: ${min_asserts})"
-          if [ "${total_passed}" -lt "${min_asserts}" ]; then
-            echo "::error::Total assertions ${total_passed} below perf-baseline.json budget ${min_asserts}"
+          echo ">>> Fast job counted assertions: ${total_passed}"
+          echo "assertions=${total_passed}" >> "$GITHUB_OUTPUT"
+          if [ -n "${failed_suites}" ]; then
+            echo "::error::Fast suites failed:${failed_suites}"
             exit 1
           fi
+
+  # ==========================================================================
+  # heavy —— 慢套件（蒙特卡洛探针 / 移动面板 / v38 迭代 / 3 支强制经济探针）。
+  # 与 fast / guards 之间没有任何 needs 依赖，三者真并行。
+  #
+  # 关于 mobile_panels_test 的 ObjectDB 泄漏（历史 blocker，已解除）：
+  #   根因在**测试侧 teardown 时序** —— `queue_free()` 之后只等 1 帧不足以 flush
+  #   删除队列，Godot 退出时仍有未释放实例 ⇒ 打印 "ObjectDB instances leaked"。
+  #   **产品代码无泄漏**。修法：tests/mobile_panels_test.gd 的 `await process_frame`
+  #   改为 `await _settle()`（复用该文件既有的「等 8 帧」抽象）。
+  #   修后实测 passed=9477 failed=0 且零泄漏。
+  #   ⇒ 泄漏检查（ci_suite_verdict.py 的 has_leak 分支）**保留**，它是防回归的
+  #     长期守卫；若将来再次出现泄漏，仍应判红，而不是被悄悄白名单掉。
+  # ==========================================================================
+  heavy:
+    name: Heavy test suites (3 suites)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      assertions: ${{ steps.count_assertions.outputs.assertions }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3 headless binary
+        run: |
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+
+      - name: Import Godot project assets
+        run: godot --headless --path godot_v2 --import --quit
+
+      - name: Run heavy Godot V2 test suites
+        id: count_assertions
+        env:
+          GODOT_VERSION: "4.3-stable"
+          SUITE_TIMEOUT_SEC: "600"
+        run: |
+          set -uo pipefail
+          total_passed=0
+          failed_suites=""
+          for suite in \
+            res://tests/grade_distribution_probe.gd \
+            res://tests/mobile_panels_test.gd \
+            res://tests/v38_iteration_test.gd;
+            do
+            echo ">>> Running ${suite}"
+            suite_rc=0
+            # Per-suite wall-clock cap: one hung suite must not consume the whole
+            # job budget. GNU timeout is preinstalled on ubuntu-latest runners.
+            out="$(timeout --signal=KILL "${SUITE_TIMEOUT_SEC}" \
+              godot --headless --path godot_v2 -s "${suite}" 2>&1)" || suite_rc=$?
+            echo "${out}"
+            # 判定收敛到 tools/ci_suite_verdict.py —— 与本地 runner 共用同一实现，
+            # 避免「同一支探针本地放行、CI 阻断」这类两处漂移（TR13 类缺陷）。
+            suite_name="$(basename "${suite}" .gd)"
+            verdict="$(SUITE_OUT="${out}" python3 tools/ci_suite_verdict.py \
+              --suite "${suite_name}" --exit-code "${suite_rc}" 2>&1)" || true
+            echo "${verdict}"
+            v="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT=//p' | tail -n 1)"
+            reason="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT_REASON=//p' | tail -n 1)"
+            p_cnt="$(printf '%s\n' "${verdict}" | sed -n 's/^ASSERTIONS=//p' | tail -n 1)"
+            case "${v}" in
+              PASS)
+                ;;
+              KNOWN_FAIL)
+                # 存量经济债务（棘轮基线内）：显式告警但不阻断。
+                echo "::warning::KNOWN-FAIL ${suite}: ${reason}"
+                ;;
+              *)
+                echo "::error::${suite}: ${reason:-判定失败}"
+                failed_suites="${failed_suites} ${suite}"
+                continue
+                ;;
+            esac
+            if [ -n "${p_cnt}" ]; then
+              total_passed=$((total_passed + p_cnt))
+            fi
+          done
+          echo ">>> Heavy job counted assertions: ${total_passed}"
+          echo "assertions=${total_passed}" >> "$GITHUB_OUTPUT"
+          if [ -n "${failed_suites}" ]; then
+            echo "::error::Heavy suites failed:${failed_suites}"
+            exit 1
+          fi
+
+  # ==========================================================================
+  # probes —— 3 支强制经济探针（单独成 job 的理由见下）。
+  #
+  # 为什么不并进 heavy —— CI 关键路径分析：
+  #   一个 job 的时长 = 该 job 内各套件耗时之**和**（不是最大值）。
+  #   heavy 若含 3 支探针：177 + 60 + 12 + 120 = 369s ≈ 6.2 min。
+  #   拆出后：heavy = 177 + 60 + 12 = 249s ≈ 4.2 min，probes = 120s ≈ 2 min。
+  #   ⇒ 关键路径从 ~7.3 min（含 checkout + import）降到 ~5.3 min，省约 2 分钟。
+  #   代价是多一次 checkout + import（~40s），但它与其它 job 并行，不进关键路径。
+  #
+  # 语义上的理由：探针用「已知失败棘轮」判定（存量经济债务告警不阻断、新增失败
+  # 必阻断），与普通套件的硬门禁语义不同。混在一个 job 里，探针转红会连累同 job
+  # 的慢套件一起重跑；拆开后经济探针可以独立重跑、独立定位。
+  # ==========================================================================
+  probes:
+    name: Economy probe suites (3 suites)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      assertions: ${{ steps.count_assertions.outputs.assertions }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3 headless binary
+        run: |
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+
+      - name: Import Godot project assets
+        run: godot --headless --path godot_v2 --import --quit
+
+      - name: Run economy probe suites
+        id: count_assertions
+        env:
+          GODOT_VERSION: "4.3-stable"
+          SUITE_TIMEOUT_SEC: "600"
+        run: |
+          set -uo pipefail
+          total_passed=0
+          failed_suites=""
+          for suite in \
+            res://tests/dominance_probe.gd \
+            res://tests/route_divergence_probe.gd \
+            res://tests/midgame_density_probe.gd;
+            do
+            echo ">>> Running ${suite}"
+            suite_rc=0
+            out="$(timeout --signal=KILL "${SUITE_TIMEOUT_SEC}" \
+              godot --headless --path godot_v2 -s "${suite}" 2>&1)" || suite_rc=$?
+            echo "${out}"
+            # 判定收敛到 tools/ci_suite_verdict.py —— 与本地 runner 共用同一实现。
+            # 探针以 exit 非 0 表示「有断言失败」，这与「套件崩溃」不同：
+            # 前者走已知失败棘轮（存量经济债务不阻断、新增失败必阻断），
+            # 后者（超时/缺哨兵/脚本错误/对象泄漏）永远阻断、棘轮无权放行。
+            suite_name="$(basename "${suite}" .gd)"
+            verdict="$(SUITE_OUT="${out}" python3 tools/ci_suite_verdict.py \
+              --suite "${suite_name}" --exit-code "${suite_rc}" 2>&1)" || true
+            echo "${verdict}"
+            v="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT=//p' | tail -n 1)"
+            reason="$(printf '%s\n' "${verdict}" | sed -n 's/^VERDICT_REASON=//p' | tail -n 1)"
+            p_cnt="$(printf '%s\n' "${verdict}" | sed -n 's/^ASSERTIONS=//p' | tail -n 1)"
+            case "${v}" in
+              PASS)
+                ;;
+              KNOWN_FAIL)
+                echo "::warning::KNOWN-FAIL ${suite}: ${reason}"
+                ;;
+              *)
+                echo "::error::${suite}: ${reason:-判定失败}"
+                failed_suites="${failed_suites} ${suite}"
+                continue
+                ;;
+            esac
+            if [ -n "${p_cnt}" ]; then
+              total_passed=$((total_passed + p_cnt))
+            fi
+          done
+          echo ">>> Probes job counted assertions: ${total_passed}"
+          echo "assertions=${total_passed}" >> "$GITHUB_OUTPUT"
+          if [ -n "${failed_suites}" ]; then
+            echo "::error::Probe suites failed:${failed_suites}"
+            exit 1
+          fi
+
+  # ==========================================================================
+  # assertion-gate —— 【唯一的断言预算门禁】
+  # 本 job 是全仓唯一做「总断言数 vs perf-baseline 预算」判定的地方。
+  # 它 needs: [fast, heavy, probes]，读三个 job 的 outputs 并相加，
+  # 因此判定的一定是 fast + heavy 的**总和**，不会出现
+  # 「每个 job 各自都过门禁、但总和不足」的漏洞。
+  # ==========================================================================
+  assertion-gate:
+    name: Assertion budget gate (fast + heavy + probes total)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [fast, heavy, probes]
+    if: always()
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Enforce total assertion budget against perf-baseline.json
+        env:
+          FAST_ASSERTIONS: ${{ needs.fast.outputs.assertions }}
+          HEAVY_ASSERTIONS: ${{ needs.heavy.outputs.assertions }}
+          PROBE_ASSERTIONS: ${{ needs.probes.outputs.assertions }}
+        run: |
+          set -uo pipefail
+          if [ -z "${FAST_ASSERTIONS}" ] || [ -z "${HEAVY_ASSERTIONS}" ] || [ -z "${PROBE_ASSERTIONS}" ]; then
+            echo "::error::Missing assertion counts from upstream jobs (fast='${FAST_ASSERTIONS}', heavy='${HEAVY_ASSERTIONS}', probes='${PROBE_ASSERTIONS}')."
+            echo "::error::An upstream test job likely failed or was cancelled before publishing its count."
+            exit 1
+          fi
+          total=$((FAST_ASSERTIONS + HEAVY_ASSERTIONS + PROBE_ASSERTIONS))
+          min_asserts="$(python3 -c "import json; print(json.load(open('godot_v2/perf-baseline.json', encoding='utf-8'))['budgets']['min_automated_assertions'])")"
+          echo ">>> fast assertions   : ${FAST_ASSERTIONS}"
+          echo ">>> heavy assertions  : ${HEAVY_ASSERTIONS}"
+          echo ">>> probes assertions : ${PROBE_ASSERTIONS}"
+          echo ">>> TOTAL assertions  : ${total} (min budget: ${min_asserts})"
+          if [ "${total}" -lt "${min_asserts}" ]; then
+            echo "::error::Total assertions ${total} below perf-baseline.json budget ${min_asserts}"
+            exit 1
+          fi
+          echo ">>> Assertion budget gate PASSED (${total} >= ${min_asserts})"

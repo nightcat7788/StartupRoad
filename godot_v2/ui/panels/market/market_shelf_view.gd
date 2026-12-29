@@ -88,14 +88,15 @@ static func render(
 		items.append({"key": key, "is_agency": true, "data": ag_d})
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
+	var compact := MarketSourcingView.compact_layout(body)
 	var split: Dictionary = UiWidgets.make_master_detail_split(
-		vp_w,
+		0.0 if compact else vp_w,
 		narrow_detail_open and not items.is_empty(),
 		func() -> void:
 			narrow_detail_open = false
 			on_tab.call(0),
 		0.38,
-		520.0,
+		160.0 if compact else 520.0,
 		"MarketShelfSplit"
 	)
 	body.add_child(split["root"] as Control)
@@ -116,14 +117,16 @@ static func render(
 		var auto_btn := Button.new()
 		auto_btn.name = "ShelfAutoRestock"
 		auto_btn.text = "自动补货 · 已开" if enabled else "开启自动补货"
-		auto_btn.tooltip_text = "每月销售前检查托管商品，库存偏低时按上月销量备约 3 个月的货。受现金储备、合同和产能限制。再次点击可关闭。"
+		auto_btn.tooltip_text = "每月销售前检查托管商品，库存偏低时按上月销量备约 3 个月的货。受现金储备、合同和产能限制。再次点击只关闭自动补货。"
 		auto_btn.custom_minimum_size.y = ThemeFactory.eff_btn_height(32.0)
 		UiWidgets.style_console_key(auto_btn, enabled, ThemeFactory.COL_GREEN_DARK, true)
 		UiWidgets.attach_button_juice(auto_btn)
 		auto_btn.pressed.connect(func() -> void:
 			var renew := state.auto_renew_agencies
+			var pricing := state.auto_fair_pricing
 			state.set_auto_ops_mode(0 if enabled else 1)
 			state.auto_renew_agencies = renew
+			state.auto_fair_pricing = pricing
 			var cov := MarketSim.auto_ops_coverage(state)
 			var msg := "已关闭自动补货。" if enabled else "已开启自动补货，覆盖 %d/%d 款。每月销售前按需备货，预留运营资金。" % [cov["managed_count"], cov["total_active"]]
 			# 触摸松开时仍在分发模拟鼠标事件，等分发结束再刷新整个货架。

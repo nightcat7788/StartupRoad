@@ -601,6 +601,11 @@ static func settle_monthly_odm_contracts(state: GameState, _data: DataLoader, ev
 	var kept: Array = []
 	for c_v in state.global_odm_active:
 		var c: Dictionary = c_v as Dictionary
+		if int(c.get("last_settled_turn", -1)) == state.turn_index:
+			kept.append(c)
+			continue
+		# 本月已排产或已判定缺货。下一回合再为这份合同预留产能。
+		c["last_settled_turn"] = state.turn_index
 		var units: int = int(c.get("monthly_units", 0))
 		var co_name: String = String(c.get("company_name", "海外客户"))
 		var avail: int = FactorySim.raw_available_capacity(state)

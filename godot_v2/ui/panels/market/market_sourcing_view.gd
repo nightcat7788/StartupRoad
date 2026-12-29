@@ -566,6 +566,7 @@ static func _render_catalog_inspector(
 	var meta_l: Label = UiWidgets.make_label("%s · %s · %d 年上市" % [String(p["vendor"]), short_cat, rel_yr], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 	meta_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hvb.add_child(meta_l)
+	EmpireView.add_agency(hvb, state)
 
 	# 2. 行业实况简介
 	var brief_pc: PanelContainer = PanelContainer.new()

@@ -1,5 +1,5 @@
 {
-  "version": "3.8.0",
+  "version": "4.0.0",
   "renderer": "gl_compatibility",
   "resolution": "1366x820",
   "reference_gpu": "Intel Arc 130T GPU (OpenGL 3.3.0)",
@@ -21,6 +21,9 @@
     "max_labels_draws_in_probe": 32,
     "max_office_static_redraws": 4,
     "max_layout_violations": 0,
-    "min_automated_assertions": 2225
+    "min_automated_assertions": 16000,
+    "_note_min_assertions": "2026-12-29 从 2225 归位。此前 CI 只跑 9 套/4200 断言(24.9%)，下限 2225 允许净损失 14612 条断言(86.8%)仍判通过——「删测试不被发现」的结构性漏洞。CI 现已补全 20 套(本地实测 16837 断言)，下限取 16000 留约 5% 余量。",
+    "min_ci_suites": 24,
+    "_note_min_ci_suites": "2026-12-29 新增：套件数量下界。check_ci_suite_parity.py 的全部价值在于「提取到的东西是真的」——若 ci.yml 与 run_all_tests.ps1 的写法同时变化，正则可能两边都提取到同一个非空子集 ⇒ 集合相等成立 ⇒ 恒真通过。空集已有 `if not ci_set` 防护，本字段补上「非空子集」这一档。套件集合变化时只需改这里的数字，不必改守卫代码。"
   }
 }

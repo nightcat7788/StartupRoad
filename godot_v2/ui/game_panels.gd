@@ -489,6 +489,8 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	elif panel_id == "estate":
 		if arg >= 0 and arg <= 3:
 			_estate_tab = arg
+	elif panel_id == "rivalry" and arg >= 0 and arg <= 3:
+		_rivalry_tab = arg
 	elif panel_id == "report":
 		if arg >= 0 and arg <= 5:
 			_report_tab = arg

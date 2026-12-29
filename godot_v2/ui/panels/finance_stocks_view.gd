@@ -1,6 +1,8 @@
 class_name FinanceStocksView
 extends RefCounted
 
+const Review := preload("res://core/operating_review.gd")
+
 # Design System V2.8 对照设计稿 #05 & #23：中关村证券交易所行情终端、IPO 市值管理与商业银行双轨授信子视图（零裸色值）
 static var stock_filter: String = "all"
 static var _stock_list_scroll_y: int = 0
@@ -172,8 +174,14 @@ class StockSparkChart extends Control:
 			draw_string(bold_f, Vector2(avg_x, 31), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_DARK)
 
 
-static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool, compact: bool = false) -> void:
-	# 双轨现金流月度盈亏总览卡（对照设计稿 #23：流入轨 / 流出轨 / 月净现金流绿底高亮）
+static func _make_cashflow_card(parent: Container, title: String, amount: int, subs: Array, compact: bool, highlight: bool = false) -> void:
+	var accent := ThemeFactory.COL_GREEN_DARK if amount >= 0 else ThemeFactory.COL_RED_DARK
+	var bg := ThemeFactory.COL_SURFACE
+	var border := ThemeFactory.COL_CARD_BORDER
+	if highlight:
+		bg = ThemeFactory.COL_GREEN_SOFT if amount >= 0 else ThemeFactory.COL_SURFACE_DANGER
+		border = ThemeFactory.COL_GREEN if amount >= 0 else ThemeFactory.COL_RED_DARK
+	var value := ("+" if amount >= 0 else "") + ThemeFactory.fmt_compact_money(amount) + (" ↗" if amount >= 0 else " ↘")
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, border, 8, 1, 8 if compact else 10, 3 if compact else 5, 1 if highlight else 0))
@@ -191,28 +199,27 @@ static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, 
 	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(vl)
 	if not subs.is_empty():
-		var sub_row: HBoxContainer = HBoxContainer.new()
-		sub_row.add_theme_constant_override("separation", 10)
-		vb.add_child(sub_row)
-		for s in subs:
-			var sl: Label = UiWidgets.make_label(String(s), 12, ThemeFactory.COL_TEXT_SUB)
-			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sub_row.add_child(sl)
+		var sl := UiWidgets.make_label("　".join(subs), 12, ThemeFactory.COL_TEXT_SUB)
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(sl)
 
 
 static func render_credit_overview(box: VBoxContainer, state: GameState, data: DataLoader, compact: bool = false, on_action: Callable = Callable()) -> void:
-	# 对照设计稿 #23：双轨现金流月度盈亏总览 + 中关村商业银行授信计量槽 + 借贷业务操作区
-	# 所有金额均取自 state.last_month_summary / state.debt / StockSim.max_bank_credit 真实字段
+	# 经营现金与企业评级口径一致，采购按实际付款，设备折旧不扣现金。
 	var sum: Dictionary = state.last_month_summary
-	var sales_in: int = int(sum.get("sales_revenue", 0)) + int(sum.get("other_operating_rev", 0))
-	var cap_in: int = int(sum.get("investing_in", 0)) + int(sum.get("financing_in", 0))
-	var inflow: int = sales_in + cap_in
+	var sales_in := Review.revenue(sum)
 	var fixed_out: int = int(sum.get("fixed_cost", 0))
 	var oper_out: int = int(sum.get("operating_expense", 0)) + int(sum.get("inventory_purchase", 0))
+	var operating_net := sales_in - fixed_out - oper_out
+	var cap_in: int = int(sum.get("investing_in", 0)) + int(sum.get("financing_in", 0))
 	var cap_out: int = int(sum.get("investing_out", 0)) + int(sum.get("financing_out", 0))
-	var outflow: int = fixed_out + oper_out + cap_out
-	var net_cash: int = inflow - outflow
+	var equipment := int(sum.get("renewal_cost", 0))
+	var tax := int(sum.get("income_tax", 0))
+	var non_op := int(sum.get("non_operating", 0))
+	var classified := operating_net + cap_in - cap_out - tax + non_op
+	var net_cash := Review.cash_change(sum)
+	if not sum.has("month_cash_delta") and not (sum.has("cash_open") and sum.has("cash_end")) and sum.has("sales_revenue"):
+		net_cash = classified + int(sum.get("other_cash_net", 0))
 	var avail_cr: int = StockSim.max_bank_credit(state, data)
 	var credit_limit: int = maxi(1, avail_cr + state.debt)
 	var used_pct: float = clampf(float(state.debt) / float(credit_limit) * 100.0, 0.0, 100.0)
@@ -227,23 +234,35 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		var waiver := "债务免息还剩 %d 个月，透支费照计。" % state.grace_months_left() if state.grace_months_left() > 0 else ""
 		vb.add_child(UiWidgets.make_label(waiver + "银行与过桥新贷将于 %s 恢复。" % TradeContracts.month_label(state.bridge_loan_freeze_until), ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true))
 
-	# ---- 双轨现金流月度盈亏总览（compact 模式下流入/流出并排，避免 1366×820 裁切下方借贷按钮）----
-	var cf_pair: BoxContainer = HBoxContainer.new() if compact else vb
+	# 两栏不足以容纳完整金额时自动换行。
+	var cf_pair: Container = HFlowContainer.new() if compact else vb
 	if compact:
-		cf_pair.add_theme_constant_override("separation", 6)
+		cf_pair.add_theme_constant_override("h_separation", 6)
+		cf_pair.add_theme_constant_override("v_separation", 3)
 		vb.add_child(cf_pair)
-	_make_cashflow_card(cf_pair, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流入 / 收入轨", "+%s ↗" % ThemeFactory.fmt_compact_money(inflow), [
-		"主营 %s" % ThemeFactory.fmt_compact_money(sales_in) if compact else ("月销售与分销总入账 %s" % ThemeFactory.fmt_compact_money(sales_in)),
-		"投融 %s" % ThemeFactory.fmt_compact_money(cap_in) if compact else ("投资与融资入账 %s" % ThemeFactory.fmt_compact_money(cap_in)),
-	], false, compact)
-	# 口径同 TurnEngine 月结：fixed_cost 含薪资/房租/广宣/利息与法务护盾/地产持有；广告不在运营支出里
-	_make_cashflow_card(cf_pair, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流出 / 支出轨", "-%s ↘" % ThemeFactory.fmt_compact_money(outflow), [
-		"固定 -%s" % ThemeFactory.fmt_compact_money(fixed_out) if compact else ("固定支出(薪资/房租/广宣/息费/持有) -%s" % ThemeFactory.fmt_compact_money(fixed_out)),
-		"运营 -%s" % ThemeFactory.fmt_compact_money(oper_out) if compact else ("运营支出(补货/研发/签约/商战) -%s" % ThemeFactory.fmt_compact_money(oper_out)),
-	], false, compact)
-	if cap_out > 0:
-		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s ↘" % ThemeFactory.fmt_compact_money(cap_out), [], false, compact)
-	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK if net_cash >= 0 else ThemeFactory.COL_RED_DARK, ThemeFactory.COL_GREEN_SOFT if net_cash >= 0 else ThemeFactory.COL_SURFACE_DANGER, ThemeFactory.COL_GREEN if net_cash >= 0 else ThemeFactory.COL_RED_DARK, "月净现金流", ("+" if net_cash >= 0 else "") + ThemeFactory.fmt_compact_money(net_cash) + (" ↗" if net_cash >= 0 else " ↘"), [], true, compact)
+	_make_cashflow_card(cf_pair, "经营净流入" if operating_net >= 0 else "经营净流出", operating_net, [
+		"收入 %s" % ThemeFactory.fmt_compact_money(sales_in),
+		"固定 %s" % ThemeFactory.fmt_compact_money(-fixed_out),
+		"运营及进货 %s" % ThemeFactory.fmt_compact_money(-oper_out),
+	], compact)
+	if cap_in or cap_out:
+		var capital: Array[String] = []
+		if cap_in:
+			capital.append("入账 %s" % ThemeFactory.fmt_compact_money(cap_in))
+		# 售后设备已经记入投资支出，拆分后只列剩余投融资支出。
+		if equipment:
+			capital.append("售后设备 %s" % ThemeFactory.fmt_compact_money(-equipment))
+		if cap_out > equipment:
+			capital.append(("其他支出 %s" if equipment else "支出 %s") % ThemeFactory.fmt_compact_money(equipment - cap_out))
+		_make_cashflow_card(cf_pair, "投融资净额", cap_in - cap_out, capital, compact)
+	var adjustments: Array[String] = []
+	if tax:
+		adjustments.append("年度所得税 %s" % ThemeFactory.fmt_compact_money(-tax))
+	if non_op:
+		adjustments.append("营业外 %s" % ThemeFactory.fmt_compact_money(non_op))
+	if net_cash != classified:
+		adjustments.append("其他差额 %s" % ThemeFactory.fmt_compact_money(net_cash - classified))
+	_make_cashflow_card(vb, "上月净现金流", net_cash, adjustments, compact, true)
 
 	var cf_div: ColorRect = ColorRect.new()
 	cf_div.color = ThemeFactory.COL_CARD_BORDER
@@ -893,8 +912,9 @@ static func render_stocks(
 			b_ret_zgc.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			var dual_elig: bool = bool(ipo_req.get("eligible", false))
 			var ok_eq_z: bool = bool(ipo_req.get("ok_eq", true))
-			b_ret_zgc.text = "回归境内科创板二次敲钟（升级双地挂牌）" if dual_elig else ("外部股比已满 45% 红线" if not ok_eq_z else "境内回流双挂牌条件未满")
-			b_ret_zgc.tooltip_text = "北美挂牌企业回归境内主板/科创板公开发行，升级为双地挂牌并补充本币募资（需满足境内上市四项指标且外部股比留有至少 6% 余量）"
+			var ret_board := ProgressionSim.listing_board_label(state.year, state.month)
+			b_ret_zgc.text = "回归境内%s二次敲钟（升级双地挂牌）" % ret_board if dual_elig else ("外部股比已满 45%% 红线" if not ok_eq_z else "境内回流双挂牌条件未满")
+			b_ret_zgc.tooltip_text = "北美挂牌企业回归境内主板/%s公开发行，升级为双地挂牌并补充本币募资（需满足境内上市四项指标且外部股比留有至少 6%% 余量）" % ret_board
 			b_ret_zgc.disabled = not dual_elig
 			ThemeFactory.style_role_button(b_ret_zgc, "gold", 7)
 			b_ret_zgc.pressed.connect(func() -> void: on_action.call(StockSim.execute_ipo(state, data), "fanfare"))

@@ -2,6 +2,7 @@ extends RefCounted
 
 
 static func run(data: DataLoader, check: Callable) -> void:
+	_check_tenant_group(data, check)
 	_check_network(data, check)
 	_check_support(data, check)
 	var op := {"base_price": 1000, "sell_price": 1200, "age_months": 12, "unit_cost": 250}
@@ -56,6 +57,44 @@ static func run(data: DataLoader, check: Callable) -> void:
 	hq.reset_month_ledger()
 	TurnEngine.advance_month(hq, data)
 	check.call(hq.bankrupt, "唯一总部既不能变卖也不能借贷时不可虚增清偿能力")
+
+
+static func _check_tenant_group(data: DataLoader, check: Callable) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "租赁核算", 429)
+	st.cash = 100000000
+	for lid in [0, 1, 2, 3]:
+		check.call(EstateSim.buy_landmark(st, data, lid).ok, "集团招租准备地标 %d" % lid)
+	var rv: Dictionary = RivalAiSim.active_rivals(st)[0]
+	var rid := int(rv.id)
+	rv.cash = 300000
+	rv.relation = 0
+	st.pending_tenant_offers.append({"landmark_id": 2, "rival_id": rid, "expires_turn": 3})
+	check.call(EstateSim.lease_out_to_npc(st, data, 0, rid).ok and st.pending_tenant_offers.is_empty(), "首租占用唯一需求并撤回其他楼报价")
+	check.call(not EstateSim.lease_out_to_npc(st, data, 1, rid).ok, "直接招租也校验集团总需求")
+	for cand in EstateSim.available_npc_tenants(st, data, 1):
+		check.call(int(cand.rival_id) != rid, "已满足租赁需求的企业不会重复询价")
+	rv.cash = 3000000
+	rv.reputation = 64
+	check.call(EstateSim.lease_out_to_npc(st, data, 1, rid).ok and not EstateSim.lease_out_to_npc(st, data, 2, rid).ok, "资金充足允许增租一处")
+	rv.reputation = 65
+	check.call(EstateSim.lease_out_to_npc(st, data, 2, rid).ok and not EstateSim.lease_out_to_npc(st, data, 3, rid).ok, "资金声望双达标后最多承租三栋")
+	check.call(rv.relation == 4, "同一企业多楼签约不重复获得关系")
+	rv.cash = 100000
+	st = GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	var first := EstateSim.settle_monthly_tenants(st, data, [])
+	check.call(first.tenant_count == 3 and first.npc_rev > 0, "既有合同超限时仍然履约收租")
+	for other in st.rivals:
+		if int(other.id) == rid:
+			check.call(int(other.relation) == 5, "多份租约的月度关系增益只结算一次")
+	for lid in [0, 1, 2]:
+		EstateSim.get_site_by_landmark(st, lid).tenants[0].months_left = 1
+	var expiry := EstateSim.settle_monthly_tenants(st, data, [])
+	var renewed := EstateSim.settle_monthly_tenants(st, data, [])
+	check.call(expiry.npc_rev == first.npc_rev and renewed.tenant_count == 1, "最后一期照付，到期后按真实需求续租")
+	st.acquired_rival_ids[str(rid)] = true
+	var forecast := EstateSim.total_owned_rental_income(st, data)
+	var final := EstateSim.settle_monthly_tenants(st, data, [])
+	check.call(final.npc_rev == 0 and final.tenant_count == 0 and forecast == final.total_rev, "已收购子公司不贡献外部租金，预览与月账一致")
 
 
 static func _check_network(data: DataLoader, check: Callable) -> void:

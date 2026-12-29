@@ -1,0 +1,151 @@
+{
+  "edge_rule": "facade-purity/v1：转发体 = 函数体恰一行 `return <核心class_name>.<成员>(...)`；T1 对全部 core 转发体登记指纹（实参列表+调用行），指纹变化即失败；T2 对 facade 层(core/domain/**) 强制纯转发契约（1行/禁分支算术字面量字典state/转发名==目标名/签名逐参数含默认值与类型注解一致）且该层转发体数量单调不增",
+  "node_rule": "file-path-relative-to-godot-root",
+  "scope": "core/**/*.gd",
+  "facade_layer_dir": "domain",
+  "counts": {
+    "forwarders": 10,
+    "facade_layer": 0
+  },
+  "entries": {
+    "core/exec_brief_sim.gd::mandate_recommendation": {
+      "file": "core/exec_brief_sim.gd",
+      "func": "mandate_recommendation",
+      "target": "V38StrategySim",
+      "member": "recommend_mandate",
+      "args": [
+        "state",
+        "data"
+      ],
+      "body": "return V38StrategySim.recommend_mandate(state, data)",
+      "body_lines": 1,
+      "pure": true,
+      "line": 85,
+      "facade_layer": false
+    },
+    "core/factory_sim.gd::produce_own_hardware": {
+      "file": "core/factory_sim.gd",
+      "func": "produce_own_hardware",
+      "target": "OperationsSim",
+      "member": "restock_own_product",
+      "args": [],
+      "body": "if qty <= 0:",
+      "body_lines": 16,
+      "pure": false,
+      "line": 426,
+      "facade_layer": false
+    },
+    "core/game_state.gd::founder_talent": {
+      "file": "core/game_state.gd",
+      "func": "founder_talent",
+      "target": "EstateSim",
+      "member": "protagonist_perk_info",
+      "args": [
+        "founder_talent_id if not founder_talent_id.is_empty() else protagonist_id"
+      ],
+      "body": "return EstateSim.protagonist_perk_info(founder_talent_id if not founder_talent_id.is_empty() else protagonist_id)",
+      "body_lines": 1,
+      "pure": true,
+      "line": 380,
+      "facade_layer": false
+    },
+    "core/industry_sim.gd::apply_choice_action": {
+      "file": "core/industry_sim.gd",
+      "func": "apply_choice_action",
+      "target": "SiliconValleySim",
+      "member": "open_silicon_valley",
+      "args": [],
+      "body": "if state == null or ch.is_empty():",
+      "body_lines": 108,
+      "pure": false,
+      "line": 992,
+      "facade_layer": false
+    },
+    "core/operations_sim.gd::release_service_pack": {
+      "file": "core/operations_sim.gd",
+      "func": "release_service_pack",
+      "target": "V38StrategySim",
+      "member": "release_service_pack",
+      "args": [
+        "state",
+        "data",
+        "prod_id"
+      ],
+      "body": "return V38StrategySim.release_service_pack(state, data, prod_id)",
+      "body_lines": 1,
+      "pure": true,
+      "line": 3044,
+      "facade_layer": false
+    },
+    "core/operations_sim.gd::release_maintenance_patch": {
+      "file": "core/operations_sim.gd",
+      "func": "release_maintenance_patch",
+      "target": "V38StrategySim",
+      "member": "release_service_pack",
+      "args": [
+        "state",
+        "EstateSim.resolve_data(null)",
+        "prod_id"
+      ],
+      "body": "return V38StrategySim.release_service_pack(state, EstateSim.resolve_data(null), prod_id)",
+      "body_lines": 1,
+      "pure": true,
+      "line": 3048,
+      "facade_layer": false
+    },
+    "core/progression_sim.gd::is_unlocked": {
+      "file": "core/progression_sim.gd",
+      "func": "is_unlocked",
+      "target": "RivalrySim",
+      "member": "can_acquire_rivals",
+      "args": [],
+      "body": "if state == null:",
+      "body_lines": 49,
+      "pure": false,
+      "line": 23,
+      "facade_layer": false
+    },
+    "core/save_flow_controller.gd::load_slot": {
+      "file": "core/save_flow_controller.gd",
+      "func": "load_slot",
+      "target": "GameState",
+      "member": "load_from_file",
+      "args": [],
+      "body": "var path: String = _primary_autosave_path() if slot == 0 else (_backup_autosave_path() if slot == -1 else (\"user://zgc_v2_slot%d.json\" % slot))",
+      "body_lines": 2,
+      "pure": false,
+      "line": 71,
+      "facade_layer": false
+    },
+    "core/stock_sim.gd::is_market_open": {
+      "file": "core/stock_sim.gd",
+      "func": "is_market_open",
+      "target": "ProgressionSim",
+      "member": "is_unlocked",
+      "args": [
+        "state",
+        "\"stock_market\""
+      ],
+      "body": "return ProgressionSim.is_unlocked(state, \"stock_market\")",
+      "body_lines": 1,
+      "pure": true,
+      "line": 42,
+      "facade_layer": false
+    },
+    "core/stock_sim.gd::is_ipo_open": {
+      "file": "core/stock_sim.gd",
+      "func": "is_ipo_open",
+      "target": "ProgressionSim",
+      "member": "is_unlocked",
+      "args": [
+        "state",
+        "\"ipo\""
+      ],
+      "body": "return ProgressionSim.is_unlocked(state, \"ipo\")",
+      "body_lines": 1,
+      "pure": true,
+      "line": 46,
+      "facade_layer": false
+    }
+  }
+}

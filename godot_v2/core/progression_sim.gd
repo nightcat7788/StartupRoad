@@ -644,7 +644,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			break
 	var cur_rank_ms: int = int(RivalAiSim.company_rankings(state, data).get("player_rank", 99))
 	if cur_rank_ms == 1 and not state.achieved_milestones.has("ms_village_no1"):
-		state.add_chronicle("问鼎中关村", "公司净资产登顶中关村全村财富榜第 1 名，成就一代科技霸主！")
+		state.add_chronicle("问鼎中关村", "公司估值登顶中关村财富榜第 1 名，成就一代科技霸主！")
 
 	var ms_scen_m: float = 1.0
 	if state.start_year > 1984:
@@ -830,23 +830,27 @@ static func milestone_score(done_count: int) -> int:
 	return mini(26, 16 + int(round(float(n - 8) * 10.0 / 8.0)))
 
 
-# 终局评级阈值。满分 104（净资产绝对+排名 34 + 里程碑 26 + 自研 18 + IPO/自持 8 + 声望 8 + 生态 10）。
-# 标定依据（tests/grade_distribution_probe.gd 12 局 43 年长跑实测，bot 中立选项 neutral_idx）：
-#   · basic（主业代理+自研+IPO，不升设施不并购）：75–83 分 → 稳落 S（海淀科技领军巨头）
-#   · partial（主业 + 设施满级 + 2 栋自有地标，不并购）：88–92 分 → 稳落 SS（中关村传奇教父）
-#   · full（主业 + 设施 + 理性并购 3 家）：95 分 → 稳落 SSS（中国科技时代缔造者），距 104 满分保留 9 分大师冲榜空间
-#   · 相邻档最小间距：basic↔partial = 5 分（>=2），partial↔full = 3 分（>=2）；2010→2026 爬坡均值 +5.75 分（>=+5）
+# 终局评级阈值。满分 110（净资产绝对+排名 34 + 里程碑 26 + 自研 18 + IPO/自持 8 + 声望 8 + 实业根基 9 + 生态 7）。
+# 标定依据（tests/grade_distribution_probe.gd 20 局 43 年长跑实测，2026-12-29 重取）：
+#   · casual（代理+适度自研+基础扩张）：72–75 分 → 稳落 A（海淀科技领军巨头）
+#   · basic（主业代理+自研+IPO，不升设施不并购）：79–85 分 → 稳落 S（中关村产业领袖）
+#   · partial（主业 + 设施满级 + 2 栋自有地标，不并购）：88–93 分 → 稳落 SS（中关村传奇教父）
+#   · full（主业 + 设施 + 理性并购 3 家 + 出海）：96–99 分 → 稳落 SSS（中国科技时代缔造者），距 110 满分保留 11 分大师冲榜空间
+#   · 相邻档最小间距：casual↔basic = 4 分、basic↔partial = 3 分、partial↔full = 3 分（均 >=3）；2010→2026 爬坡均值 +11.63 分（>=+5）
+# 2026-12-29 变更：新增「实业根基」分项（自有产权与设施），原先这两项只算 3 分设施且买楼花掉的钱压低净资产分，
+#   导致 basic 与 partial 同为 82 分、档位轴失效。加入分项后先按实测分布重标定阈值，再跑探针验证。
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
-const GRADE_SSS: int = 93
-const GRADE_SS: int = 84
-const GRADE_S: int = 75
-const GRADE_A: int = 60
+const GRADE_SSS: int = 94
+const GRADE_SS: int = 86
+const GRADE_S: int = 76
+const GRADE_A: int = 61
 const GRADE_B: int = 42
 const SSS_PILLARS_NEED: int = 2
 
 # 终局综合得分上限（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
 # UI 展示「得分 / SCORE_MAX」必须读这个常量，不要硬编码 100。
-const SCORE_MAX: int = 104
+# 七维上限：净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 实业根基 9 + 生态 7 = 110。
+const SCORE_MAX: int = 110
 
 # 破产局的得分折算系数。破产只代表现金断裂，地产、库存、股票与已完成的里程碑
 # 都真实存在，所以 score 不清零；但这些资产要打折变现、经营也已中断，
@@ -1031,7 +1035,6 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.085)))
 	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
-	var fac_pts: int = mini(3, fac_sum / 4)
 	var award_pts: int = mini(1, state.annual_awards.size() / 4)
 	var protag_bonus_pts: int = 2 if state.protag_goal_done else 0
 	var challenge_bonus_pts: int = 2 if not state.challenge_mode.is_empty() else 0
@@ -1039,8 +1042,14 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var ma_eco_pts: int = mini(3, state.ma_deals_done)
 	var late_eco_pts: int = mini(3, state.ecosystem_level) + mini(3, state.overseas_markets.size())
 	var wonder_pts: int = mini(6, state.wonders_built.size() * 2)
-	var eco_pts: int = mini(10, ma_eco_pts + fac_pts + award_pts + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts + std_eco_pts + late_eco_pts + wonder_pts)
-	score += eco_pts
+	# 实业根基分项：自有产权大厦与三部门设施升级。此前这两项只在生态维度里算 3 分设施，
+	# 且买楼花掉的钱会拉低净资产分，导致「重资产实业路线」反而低于「轻资产路线」——
+	# 中档与高档经营者的分数段因此重叠（basic 与 partial 同为 82），档位轴失效。
+	# 这里给自有产权与设施独立计分位：厂房是实业根基，与并购/出海这类生态动作分属两条线。
+	# 每栋自有大厦 3 分：资产越重实业根基越厚，也补上「买楼把钱花在存货上」的净值损失。
+	var hold_pts: int = mini(9, owned_towers * 3 + fac_sum / 4)
+	var eco_pts: int = mini(7, ma_eco_pts + award_pts + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts + std_eco_pts + late_eco_pts + wonder_pts)
+	score += hold_pts + eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
 	var raw_score: int = score
@@ -1053,7 +1062,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var sss_pillar_late: bool = state.ecosystem_level >= 2 or state.overseas_markets.size() >= 1 or not state.wonders_built.is_empty()
 	var sss_pillar_cap: bool = state.ma_deals_done >= 2 or ind_self_hold_ok
 	var sss_pillars: Array = [
-		{"id": "rank_no1", "title": "行业净资产登顶第 1 名", "done": sss_pillar_rank},
+		{"id": "rank_no1", "title": "行业估值登顶第 1 名", "done": sss_pillar_rank},
 		{"id": "standard_leader", "title": "主导至少 1 项行业标准", "done": sss_pillar_std},
 		{"id": "late_expansion", "title": "建成后期平台生态(Lv2+)、全球出海或战略奇观", "done": sss_pillar_late},
 		{"id": "capital_or_ind", "title": "资本并购整合(≥2家)或独立自持巨头", "done": sss_pillar_cap},
@@ -1232,6 +1241,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"epilogue": epilogue,
 		"comment": comment,
 		"net_worth": nw,
+		"company_value": int(rank_info.get("player_value", nw)),
 		"peak_net_worth": maxi(nw, state.peak_net_worth),
 		"total_revenue": state.total_revenue,
 		"own_products": total_own_hist,
@@ -1256,7 +1266,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			{
 				"id": "net_worth",
 				"title": "净资产、排名与持续经营" if operations.ready else "净资产绝对值+排名",
-				"subtitle": "净资产 %s · 排名 %d/%d" % [ThemeFactory.fmt_compact_money(nw), player_rank, rank_n] + (" · 经营扣%d分" % int(operations.deduction) if operations.deduction else ""),
+				"subtitle": "净资产 %s · 估值排名 %d/%d" % [ThemeFactory.fmt_compact_money(nw), player_rank, rank_n] + (" · 经营扣%d分" % int(operations.deduction) if operations.deduction else ""),
 				"score": nw_pts,
 				"max": 34,
 			},
@@ -1289,11 +1299,17 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 				"max": 8,
 			},
 			{
+				"id": "estate_hold",
+				"title": "实业根基与自有产权",
+				"subtitle": "自有大厦 %d 座 · 三部门设施 %d 级" % [owned_towers, fac_sum],
+				"score": hold_pts,
+				"max": 9,
+			},
+			{
 				"id": "ecosystem",
 				"title": "并购与制造生态",
-				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s%s%s%s%s" % [
+				"subtitle": "并购 %d 家 · 峰会大奖 %d%s%s%s%s%s%s" % [
 					state.ma_deals_done,
-					fac_sum,
 					state.annual_awards.size(),
 					" · 生态Lv%d" % state.ecosystem_level if state.ecosystem_level > 0 else "",
 					" · 出海%d区" % state.overseas_markets.size() if not state.overseas_markets.is_empty() else "",
@@ -1303,7 +1319,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 					" · 挑战+%d" % challenge_bonus_pts if challenge_bonus_pts > 0 else "",
 				],
 				"score": eco_pts,
-				"max": 10,
+				"max": 7,
 			},
 		],
 	}

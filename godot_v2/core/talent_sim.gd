@@ -729,6 +729,8 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 	member["specialty_cats"] = prof_h.get("specialty_cats", [])
 	member["specialty_label"] = String(prof_h.get("specialty_label", ""))
 	state.staff.append(member)
+	if not state.staff_backfill.is_empty():
+		_prune_backfill(state)
 	state.hired_talent_ids[key] = true
 	state.poach_talks.erase(key)
 	state.poach_discount_ids.erase(key)
@@ -918,6 +920,10 @@ static func default_room_for_role(role: String) -> String:
 	return "mgmt"
 
 
+static func _signing_fee(state: GameState, t: Dictionary, salary: int) -> int:
+	return maxi(200, roundi(float(salary) * _sv_sign_mult(state, t) / 100.0) * 100)
+
+
 static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room: String = "", bypass_poach_guard: bool = false) -> Dictionary:
 	if state.hired_talent_ids.has(str(talent_id)):
 		return {"ok": false, "msg": "该人才已在您麾下效力。"}
@@ -948,7 +954,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 			return {"ok": false, "msg": "【%s】现任【%s】核心骨干，无法直接一步挖走！请点击【密约洽谈挖角】分轮攻心并递交签约筹码。" % [
 				String(t.get("name", "")), emp_name
 			]}
-	var fee: int = maxi(200, int(round(float(sal) * _sv_sign_mult(state, t) / 100.0)) * 100) if is_free else poach_base_fee(state, t)
+	var fee: int = _signing_fee(state, t, sal) if is_free else poach_base_fee(state, t)
 	if state.cash < fee:
 		return {"ok": false, "msg": "%s需 ¥%d，当前现金不足。" % ["签约费用" if is_free else "重金挖角违约金", fee]}
 	state.cash -= fee
@@ -978,6 +984,8 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	member["specialty_cats"] = prof_h.get("specialty_cats", [])
 	member["specialty_label"] = String(prof_h.get("specialty_label", ""))
 	state.staff.append(member)
+	if not state.staff_backfill.is_empty():
+		_prune_backfill(state)
 	state.hired_talent_ids[str(talent_id)] = true
 	state.poach_talks.erase(str(talent_id))
 	if bool(member["legendary"]):
@@ -1270,7 +1278,10 @@ static func reassign_room(state: GameState, talent_id: int, new_room: String) ->
 				return {"ok": false, "msg": "%s 当前已在 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
 			if int(m.get("last_reassign_turn", -99)) == state.turn_index:
 				return {"ok": false, "msg": "%s 本月已调动过岗位，请下月再调整。" % String(m["name"])}
+			_reduce_backfill_target(state, String(m.get("room", "")), false)
 			m["room"] = new_room
+			if not state.staff_backfill.is_empty():
+				_prune_backfill(state)
 			m["last_reassign_turn"] = state.turn_index
 			_clear_talent_assignments(state, talent_id, new_room)
 			return {"ok": true, "msg": "%s 已调岗至 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
@@ -1282,6 +1293,7 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 		if int(state.staff[i].get("id", -1)) == talent_id:
 			var nm: String = String(state.staff[i].get("name", ""))
 			var is_leg: bool = bool(state.staff[i].get("legendary", false))
+			_reduce_backfill_target(state, String(state.staff[i].get("room", "")), true)
 			state.staff.remove_at(i)
 			state.hired_talent_ids.erase(str(talent_id))
 			state.poach_discount_ids.erase(str(talent_id))
@@ -2042,10 +2054,107 @@ static func run_auto_stabilize_if_enabled(state: GameState, events: Array) -> vo
 		})
 
 
+# 仅在自然流失前快照原有编制。保留部门与公司两道上限，玩家手动跨部门补人也不会扩编。
+static func _record_vacancy(state: GameState, member: Dictionary) -> void:
+	var room := String(member.get("room", ""))
+	if not state.auto_staffing_active() or not ROOM_LABELS.has(room):
+		return
+	var targets := state.staff_backfill
+	targets["total"] = maxi(int(targets.get("total", 0)), state.staff.size())
+	targets[room] = maxi(int(targets.get(room, 0)), int(room_power(state, room).count))
+
+
+static func _reduce_backfill_target(state: GameState, room: String, leaving: bool) -> void:
+	var targets := state.staff_backfill
+	if targets.is_empty():
+		return
+	if leaving:
+		targets["total"] = int(targets.total) - 1
+	if targets.has(room):
+		targets[room] = int(targets[room]) - 1
+
+
+static func _prune_backfill(state: GameState) -> int:
+	var targets := state.staff_backfill
+	var gaps := 0
+	for room in ROOM_LABELS:
+		if targets.has(room):
+			var need := int(targets[room]) - int(room_power(state, room).count)
+			if need > 0:
+				gaps += need
+			else:
+				targets.erase(room)
+	gaps = mini(gaps, int(targets.get("total", 0)) - state.staff.size())
+	if gaps <= 0:
+		targets.clear()
+		return 0
+	return gaps
+
+
+static func run_auto_staffing(state: GameState, data: DataLoader, events: Array) -> void:
+	if state.staff_backfill.is_empty() or not state.auto_staffing_active() or state.last_staffing_turn == state.turn_index:
+		return
+	if _prune_backfill(state) == 0:
+		return
+	state.last_staffing_turn = state.turn_index
+	var pool := market_candidates(state, data)
+	var hired: Array[String] = []
+	var before := state.cash
+	for room in ["lab", "sales", "mgmt"]:
+		while state.staff_backfill.has(room) and hired.size() < 3 and state.staff.size() < EstateSim.total_staff_capacity(state):
+			var tid := _backfill_candidate(state, data, pool, room)
+			var res: Dictionary
+			if tid >= 0:
+				res = hire_talent(state, data, tid, room)
+			else:
+				# 名册中没有合适人选时，只用当月现成的招聘会名额，不付费刷新。
+				tid = _backfill_candidate(state, data, state.generic_candidates, room, true)
+				if tid < 0:
+					break
+				res = NpcEventSim.hire_generic_candidate(state, tid, room)
+				_prune_backfill(state)
+			if not res.ok:
+				break
+			hired.append("%s · %s" % [ROOM_LABELS[room], res.member.name])
+	var pending := _prune_backfill(state)
+	var msg := "已补员 %d 人（%s），签约费 %s。" % [hired.size(), "、".join(hired), ThemeFactory.fmt_money(before - state.cash)] if not hired.is_empty() else ""
+	if pending > 0:
+		msg += "待补 %d 人，待周转金、工位和人选满足后自动重试。" % pending
+	events.append({"type": "auto_staffing", "room": "mgmt", "title": "人事托管", "count": hired.size(), "pending": pending, "amount": state.cash - before, "text": msg})
+
+
+static func _backfill_candidate(state: GameState, data: DataLoader, pool: Array, room: String, generic: bool = false) -> int:
+	var fixed := TurnEngine.estimate_monthly_fixed_cost(state, data)
+	var salary_mult := maxf(1.0, float(V38StrategySim.mandate_modifiers(state).get("payroll_mult", 1.0)))
+	var floor_cash := roundi(25000.0 * EstateSim.era_ops_mult(state.year))
+	var wage_index := EstateSim.era_wage_mult(state.year)
+	var best := -1
+	var best_score := -INF
+	for cand in pool:
+		var tid := int(cand.get("id", -1))
+		if tid < 0 or not cand.has("name") or bool(cand.get("legendary", false)) or _is_sv_talent(cand) or int(cand.get("age", 62)) >= 60 or state.hired_talent_ids.has(str(tid)):
+			continue
+		if default_room_for_role(String(cand.get("role", ""))) != room:
+			continue
+		var salary := int(cand.get("monthly_salary", 0))
+		if salary <= 0:
+			continue
+		var fee := salary if generic else _signing_fee(state, cand, salary)
+		if state.cash - fee < maxi(floor_cash, ceili(1.5 * (fixed + salary * salary_mult))):
+			continue
+		var skill := int(cand.get("tech_skill" if room == "lab" else "biz_skill", 0))
+		var score := skill - float(salary) / (45.0 * wage_index)
+		if score > best_score:
+			best_score = score
+			best = tid
+	return best
+
+
 static func remove_poached_talent(state: GameState, tid: int) -> void:
 	# 被挖角离职保留 hired_talent_ids（防止即刻回流可再招池）且不触发主动解聘的 -3 声望罚扣
 	for i in range(state.staff.size() - 1, -1, -1):
 		if int(state.staff[i].get("id", -1)) == tid:
+			_record_vacancy(state, state.staff[i])
 			state.staff.remove_at(i)
 			break
 	state.poach_discount_ids.erase(str(tid))
@@ -2173,6 +2282,7 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for rtid in retirees:
 		for i in range(state.staff.size() - 1, -1, -1):
 			if int(state.staff[i].get("id", -1)) == rtid:
+				_record_vacancy(state, state.staff[i])
 				state.staff.remove_at(i)
 				break
 		_clear_talent_assignments(state, rtid, "")

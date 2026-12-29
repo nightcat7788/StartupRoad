@@ -310,10 +310,13 @@ func play_ipo_bell(payload: Dictionary) -> void:
 	dust.visible = not has_ipo_video
 	_stage.add_child(dust)
 
+	# 顶部公司八角徽。板块名按挂牌年月判定：1992 年挂牌不得显示「科创板」。
+	var ipo_month: int = int(payload.get("month", 1))
+	var board_lbl: String = ProgressionSim.listing_board_label(ipo_year, ipo_month) if ipo_year > 0 else "资本市场"
 	# 顶部公司八角徽
 	var crest: UiWidgets.OctagonalBrandCrest = UiWidgets.OctagonalBrandCrest.new(
 		company if not company.is_empty() else "创业之路",
-		("%d年 科创板挂牌" % ipo_year) if ipo_year > 0 else "科创板挂牌"
+		("%d年 %s挂牌" % [ipo_year, board_lbl]) if ipo_year > 0 else ("%s挂牌" % board_lbl)
 	)
 	crest.size = Vector2(218, 52)
 	crest.position = Vector2(cx - 109.0, maxf(46.0, cy - 262.0))
@@ -453,7 +456,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	_place_center(skip_end, cx, c_top + c_h - 32.0, c_w - 40.0)
 	_stage.add_child(skip_end)
 
-	# 右：六维 104 分制评分条
+	# 右：七维评分条（上限读 ProgressionSim.SCORE_MAX）
 	var bars: Array = []
 	var bar_x: float = cx - 140.0
 	var bar_y: float = c_top + 66.0

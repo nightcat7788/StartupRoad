@@ -5,11 +5,15 @@ static func revenue(rec: Dictionary) -> int:
 	return int(rec.get("sales_revenue", rec.get("revenue", 0))) + int(rec.get("other_operating_rev", 0))
 
 
+static func operating_cost(rec: Dictionary) -> int:
+	return int(rec.get("operating_expense", 0)) + int(rec.get("equipment_depreciation", 0))
+
+
 static func profit(rec: Dictionary) -> int:
 	if not rec.has("gross_profit") and not rec.has("sales_cogs") and rec.has("net_profit"):
 		return int(rec.net_profit)
 	var gross := int(rec.get("gross_profit", int(rec.get("sales_revenue", rec.get("revenue", 0))) - int(rec.get("sales_cogs", 0))))
-	return gross + int(rec.get("other_operating_rev", 0)) - int(rec.get("fixed_cost", 0)) - int(rec.get("operating_expense", 0))
+	return gross + int(rec.get("other_operating_rev", 0)) - int(rec.get("fixed_cost", 0)) - operating_cost(rec)
 
 
 static func has_profit(rec: Dictionary) -> bool:
@@ -48,6 +52,9 @@ static func adjustments(rec: Dictionary) -> Array:
 	var remainder := cash_change(rec) - profit(rec)
 	for item in [
 		["采购与销货成本差额", stock],
+		["加回设备折旧", int(rec.get("equipment_depreciation", 0))],
+		["企业所得税", -int(rec.get("income_tax", 0))],
+		["物业增值税", -int(rec.get("property_tax", 0))],
 		["融资净额", int(rec.get("financing_net", 0))],
 		["投资净额", int(rec.get("investing_net", 0))],
 		["营业外收支", int(rec.get("non_operating", 0))],
@@ -58,6 +65,43 @@ static func adjustments(rec: Dictionary) -> Array:
 	if remainder != 0:
 		parts.append(["其他差额", remainder])
 	return parts
+
+
+# 按实际现金支出归因。试产转入库存时只重分类，同月不重复付款。
+static func largest_cash_outflow(rec: Dictionary) -> Dictionary:
+	var pilot := int(rec.get("pilot_stock_transfer", 0))
+	var support := int(rec.get("service_cost", 0))
+	var group := int(rec.get("ma_integration_cost", 0)) + int(rec.get("ma_operating_cost", 0)) + int(rec.get("group_admin_cost", 0))
+	var equipment := int(rec.get("renewal_cost", 0))
+	var costs := {
+		"团队与一线工资": int(rec.get("payroll", 0)) + int(rec.get("frontline_payroll", 0)),
+		"地标房租": int(rec.get("rent", 0)),
+		"广宣投放": int(rec.get("ad_spend", 0)),
+		"利息与法务": int(rec.get("interest", 0)) + int(rec.get("shield_cost", 0)),
+		"进货补库": int(rec.get("inventory_purchase", 0)) - pilot,
+		"研发与经营费用": int(rec.get("operating_expense", 0)) + pilot - support - group,
+		"子公司与集团管理": group,
+		"售后与技术支持": support,
+		"物业持有费": int(rec.get("holding_cost", 0)),
+		"企业所得税": int(rec.get("income_tax", 0)),
+		"物业增值税": int(rec.get("property_tax", 0)),
+		"投资支出": int(rec.get("investing_out", 0)) - equipment,
+		"售后设备投资": equipment,
+		"还款与融资支出": int(rec.get("financing_out", 0)),
+		"营业外净支出": -int(rec.get("non_operating", 0)),
+	}
+	var total := 0
+	var biggest := 0
+	var label := ""
+	for key in costs:
+		var amount := maxi(0, int(costs[key]))
+		total += amount
+		if amount > biggest:
+			biggest = amount
+			label = key
+	if total == 0:
+		return {}
+	return {"label": label, "amount": biggest, "percent": roundi(100.0 * biggest / total)}
 
 
 static func cash_note(rec: Dictionary) -> String:

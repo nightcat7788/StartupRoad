@@ -6,6 +6,28 @@ var _ad_surfaces: Array[Dictionary] = []
 var _anchor_cache: Dictionary = {}
 var _sv_mat_cache: Dictionary = {}
 var _sign_font: Font
+# 企业色从名称稳定生成，不动经营随机数。全城标记共用一个发光材质批次。
+const BRAND_INKS := [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_TEAL, ThemeFactory.COL_AGENCY, ThemeFactory.COL_PURPLE]
+var _brand_material: StandardMaterial3D
+var _idle_signs: Array[Dictionary] = []
+
+
+func _prepare_brand() -> Dictionary:
+	_idle_signs.clear()
+	var ink: Color = BRAND_INKS[state.company_name.hash() % BRAND_INKS.size()]
+	if _brand_material == null or _brand_material.albedo_color != ink:
+		_brand_material = _make_simple_mat(ink, 0.32, 0.18)
+		_brand_material.emission_enabled = true
+		_brand_material.emission = ink.lightened(0.18)
+		_brand_material.emission_energy_multiplier = 0.65
+	var controlled := {}
+	if active_city == "zgc":
+		for district in EmpireSim.city(state, data).districts:
+			if district.controlled:
+				for lid in district.ids:
+					controlled[int(lid)] = district.name
+	return controlled
+
 
 func _compute_launch_hype_summary() -> Dictionary:
 	if state == null:
@@ -214,6 +236,7 @@ func _build_layer() -> void:
 	_canopy_instances = _canopy_instances.filter(is_instance_valid)
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
+	var controlled := _prepare_brand()
 	_ad_summary = MarketSim.active_ad_summary(state)
 	_launch_summary = _compute_launch_hype_summary()
 
@@ -295,6 +318,8 @@ func _build_layer() -> void:
 			"floors": int(lm.get("floors", 12)),
 			"role": String(owned_site.get("role", "")),
 			"mode": String(owned_site.get("mode", "")),
+			"district": controlled.get(lid, ""),
+			"flagship": is_owned and EmpireSim.is_flagship(state, owned_site),
 			"level": int(owned_site.get("level", 1)),
 			"zone_type": String(lm.get("zone_type", "mixed")),
 			"zone_label": String(lm.get("zone_label", "")),
@@ -344,6 +369,10 @@ func _build_layer() -> void:
 	var ad_start := _buildings_root.get_child_count()
 	var anchor_start := _map_label_anchors.size()
 	_build_city_ad_displays(_ad_summary)
+	# 提示淡出后仅显示已买断建筑的品牌和正在投放的广告，拖动镜头时复用此列表。
+	for anchor in _map_label_anchors:
+		if (anchor.kind == "landmark" and anchor.get("mode") == "owned") or (anchor.kind == "ad_banner" and anchor.has("spot")):
+			_idle_signs.append(anchor)
 	_index_added_nodes(ad_start, anchor_start)
 	_batch_mask = ALWAYS_VISIBLE
 	if active_city != "sv":
@@ -411,8 +440,11 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			for tb_mi in trim_boxes:
 				_pl_trim_meshes.append(tb_mi)
 
-	var glb_arch_id: String = _resolve_building_archetype(ctx)
-	if _try_mount_glb_building(ctx, glb_arch_id, ctx.h_main):
+	if owned_site.get("mode") == "owned":
+		_build_brand_corners(ctx.root_n, not String(_current_lot_meta.district).is_empty())
+	if _current_lot_meta.flagship:
+		_build_flagship(ctx)
+	elif _try_mount_glb_building(ctx, _resolve_building_archetype(ctx), ctx.h_main):
 		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
 	elif ctx.lid in [0, 6, 18, 19, 12, 7, 11]:
 		_build_landmark_mall_architecture(ctx)
@@ -444,6 +476,62 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_all_launch_centers.append(ctx.center)
 			_add_mall_launch_celebration(ctx.root_n, ctx.center, ctx.top_h, String(_launch_summary.get("product_name", "新品首发")))
 	return ctx.top_h
+
+
+# 产权角标在盈亏边线内侧，商圈主导后点亮金色边角，不改变原有红绿经营反馈。
+func _build_brand_corners(parent: Node3D, controlled: bool) -> void:
+	var x := LOT_W * 0.5 - 2.1
+	var z := LOT_D * 0.5 - 2.1
+	var span := 15.0 if controlled else 9.0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_tbs(parent, Vector3(span, 0.54, 1.2), Vector3(sx * (x - span * 0.5), 1.09, sz * z), _brand_material)
+			_tbs(parent, Vector3(1.2, 0.54, span), Vector3(sx * x, 1.09, sz * (z - span * 0.5)), _brand_material)
+			if controlled:
+				_tbs(parent, Vector3(2.2, 1.25, 2.2), Vector3(sx * x, 1.44, sz * z), _mat_led_gold)
+
+
+# 三级自有总部。三座错层楼翼对应地图上的三柱标，裙楼前沿留给在投广告。
+func _build_flagship(ctx: LandmarkBuildContext) -> void:
+	var root := ctx.root_n
+	var deck := 8.0
+	_add_box(root, Vector3(40, deck - 0.72, 42), Vector3(0, (deck + 0.72) * 0.5, 0), _mat_civic_cream)
+	_add_shopfront_podium(root, 40, 42, 0.72, ctx.lid)
+	_add_entrance_canopy(root, 40, 42, 0.72, 1.0, _brand_material, _mat_trim_light)
+	_tbs(root, Vector3(40.8, 0.7, 42.8), Vector3(0, deck, 0), _brand_material)
+	_add_terrace_planters(root, 39.0, 41.0, deck + 0.35, Vector2.ZERO, _mat_trim_light)
+	# 电子城升级为总部后，原有付费巨幕仍朝向运河，保留独立的点击平面。
+	if ctx.lid == 0 and _ad_summary.get("has_mall_screen_and_arch", false):
+		var side := -1.0 if ctx.center.x > 0.0 else 1.0
+		var screen := Vector3(20.8 * side, 4.6, -3.0)
+		_tbs(root, Vector3(0.94, 6.8, 21.0), screen, _mat_led_gold)
+		_tbs(root, Vector3(0.18, 6.2, 20.4), screen + Vector3.RIGHT * (0.54 * side), _make_ad_campaign_material())
+		_add_ad_sign_label3d(root, _ad_brand_short_text(), screen + Vector3.RIGHT * side, PI * 0.5 * side, Vector2(20.4, 6.2), ctx.lid)
+		_register_ad_banner_anchor(ctx.center + screen + Vector3(side * 2.5, 18.0, 0.0), "mall")
+	var height := 102.0 if ctx.glass_era else 74.0
+	for i in 3:
+		var h := height * (0.56 + 0.22 * i)
+		var ctr := Vector3((i - 1) * 11.0, deck + h * 0.5, 3.0 - i * 4.0)
+		var glass := ctx.glass_era or i == 2
+		_tbs(root, Vector3(11.0, h, 23.0), ctr, _mat_glass_tower if glass else _mat_stone_tower, true)
+		_add_vertical_fins(root, 11.0, h, 23.0, ctr, 4, 7, 0.28, 0.56, _mat_trim_bronze)
+		_add_tower_lattice_wrap(root, 11.0, h, 23.0, ctr, _blue_lattice_mat if glass else _gold_lattice_upper_mat)
+		for side in [-1.0, 1.0]:
+			_tbs(root, Vector3(0.86, h, 0.76), ctr + Vector3(-4.8, 0, side * 11.95), _brand_material)
+			_tbs(root, Vector3(0.42, h, 0.68), ctr + Vector3(4.8, 0, side * 11.95), _mat_hq_gold)
+		_add_horizontal_bands(root, 11.0, h, 23.0, ctr, 4 + i, 0.46, 0.54, _mat_trim_bronze)
+		_tbs(root, Vector3(11.6, 1.5, 24.0), ctr + Vector3.UP * (h * 0.5), _brand_material)
+		_tbs(root, Vector3(11.7, 0.44, 24.1), ctr + Vector3.UP * (h * 0.5 + 0.96), _mat_led_gold)
+		if i < 2:
+			_add_terrace_planters(root, 10.0, 22.0, deck + h + 1.2, Vector2(ctr.x, ctr.z), _mat_trim_light)
+	var apex := Vector3(11.0, deck + height + 1.0, -5.0)
+	_batch_mesh(root, _mesh_diamond_crown, Vector3(10.8, 11.0, 22.6), apex + Vector3.UP * 5.5, _mat_skylight_glass, true)
+	_batch_mesh(root, _mesh_diamond_crown, Vector3(11.4, 1.6, 23.4), apex + Vector3.UP * 1.6, _mat_led_gold)
+	_cyl(root, 0.32, 11.0, apex + Vector3.UP * 13.0, _mat_hq_gold)
+	_sph(root, 0.62, apex + Vector3.UP * 18.6, _mat_beacon_red)
+	ctx.top_h = apex.y + 19.2
+	_add_roof_sign(root, ctx.sign_name, apex + Vector3.UP * 21.0, true, false)
+
 
 func _resolve_building_archetype(ctx: LandmarkBuildContext) -> String:
 	if active_city == "sv" and data != null:
@@ -1812,6 +1900,8 @@ func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3
 	var bw: float = 13.8 if is_tall_tower else (16.4 if is_hq else 13.0)
 	var bh: float = 4.4 if is_tall_tower else (5.0 if is_hq else 4.2)
 	var board_pos: Vector3 = Vector3(12.8, 10.5, 15.3) if is_tall_tower else Vector3(0.0, top_h + 1.0, 0.0)
+	if _current_lot_meta.get("flagship", false):
+		board_pos = Vector3(12.0, 9.2, 15.9)
 	var board_rot_y: float = -0.56
 	var frame_mat: Material = _mat_led_gold
 	var ad_mat: Material = _make_ad_campaign_material()
@@ -2673,6 +2763,8 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 		"tenant_names": String(meta.get("tenant_names", "")),
 		"role": role_s,
 		"mode": mode_s,
+		"district": meta.get("district", ""),
+		"flagship": meta.get("flagship", false),
 		"level": lvl_i,
 		"floors": floors_i,
 		"buy_price": buy_p,

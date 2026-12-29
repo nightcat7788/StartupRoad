@@ -309,7 +309,7 @@ static func agency_exclusive_cost(state: GameState, ag: Dictionary) -> int:
 	var cyc_m: float = float(EstateSim.macro_cycle_info(state.year, state.month).get("sign_mult", 1.0)) if state != null else 1.0
 	var raw: float = float(ref_sf) * 0.80 * cyc_m
 	var step: float = 5000.0 if raw >= 100000.0 else 1000.0
-	return maxi(6000, int(round(raw / step)) * int(step))
+	return roundi(maxi(6000, int(round(raw / step)) * int(step)) * (1.0 - AgencyCareer.tier(state) * 0.10))
 
 
 static func upgrade_agency_exclusive(state: GameState, pid: int) -> Dictionary:
@@ -648,18 +648,10 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 		dist_bw_rem -= pulled
 		# 分销渠道含 4% 履约运维与技术支持成本，不再零成本无上限白嫖；SaaS 同步走 0.55× 首年包 + 12% 云成本实扣 + 订户群组入池
 		var is_saas_d: bool = String(best_op.get("business_model", "buyout")) == "saas"
-		var rev: int = int(round(float(pulled * int(best.quote.net_unit)) * 0.55)) if is_saas_d else (pulled * int(best.quote.net_unit))
+		var rev := _sale_revenue(pulled, int(best.quote.net_unit), is_saas_d)
 		var cogs_d: int = GameState.consume_stock_cost(best_op, false, pulled)
-		var cloud_d: int = 0
-		if is_saas_d:
-			cloud_d = int(round(float(rev) * 0.12))
-			if cloud_d > 0:
-				state.cash -= cloud_d
-				state.record_ledger("operating_expense", cloud_d)
-			var cohorts_d: Array = best_op.get("saas_cohorts", []) as Array
-			cohorts_d.append({"age": 0, "subs": float(pulled)})
-			best_op["saas_cohorts"] = cohorts_d
-		var gp_d: int = rev - ((cloud_d + cogs_d) if is_saas_d else cogs_d)
+		var cloud_d := _start_subscription(state, best_op, pulled, rev) if is_saas_d else 0
+		var gp_d: int = rev - cloud_d - cogs_d
 		best_op["total_sold"] = int(best_op.get("total_sold", 0)) + pulled
 		best_op["total_revenue"] = int(best_op.get("total_revenue", 0)) + rev
 		best_op["total_gross_profit"] = int(best_op.get("total_gross_profit", 0)) + gp_d
@@ -1092,7 +1084,7 @@ static func execute_agency_leap(state: GameState, data: DataLoader, category_id:
 		state.agency_leaps_done[ck] = "joint"
 		state.add_reputation(2)
 		state.add_chronicle("联合本土化", "与%s签署%s联合本土化协议，保留代理权且同赛道自研起步 +10%%、关联科技提速 15%%。" % [vendor, cat_nm])
-		return {"ok": true, "route": "joint", "cost": cost, "msg": "联合实验室挂牌。下一款自研%s立项起步 +10%，关联科技节点攻关提速 15%。" % cat_nm}
+		return {"ok": true, "route": "joint", "cost": cost, "msg": "联合实验室挂牌。下一款自研%s立项起步 +10%%，关联科技节点攻关提速 15%%。" % cat_nm}
 	elif route == "independent":
 		state.agency_leaps_done[ck] = "independent"
 		state.vendor_block_until[vendor] = state.turn_index + 24
@@ -1104,7 +1096,7 @@ static func execute_agency_leap(state: GameState, data: DataLoader, category_id:
 				ag["no_renew"] = true
 		state.add_reputation(3)
 		state.add_chronicle("自立门户", "结束%s的%s独家代理并转做自主研发，同赛道自研起步 +20%%、品质 +3、关联科技经费 -20%%。" % [vendor, cat_nm])
-		return {"ok": true, "route": "independent", "cost": 0, "msg": "独家代理已收回。下一款自研%s起步 +20%、品质 +3，对应科技节点经费 -20%。" % cat_nm}
+		return {"ok": true, "route": "independent", "cost": 0, "msg": "独家代理已收回。下一款自研%s起步 +20%%、品质 +3，对应科技节点经费 -20%%。" % cat_nm}
 	return {"ok": false, "msg": "未知的跃迁路线。"}
 
 
@@ -1655,7 +1647,7 @@ static func own_product_roi(prod: Dictionary) -> Dictionary:
 	var mult: float = float(total_return) / float(maxi(1, dev_c))
 	var broken: bool = total_return >= dev_c
 	var hit: bool = total_return >= dev_c * 3
-	var lbl: String = ("爆款 %.1f×" % mult) if hit else (("已回本 %d%%" % pct) if broken else ("回本 %d%%" % pct))
+	var lbl: String = ("回报 %.1f×" % mult) if hit else (("已回本 %d%%" % pct) if broken else ("回本 %d%%" % pct))
 	return {
 		"dev_cost": dev_c,
 		"total_return": total_return,
@@ -1808,11 +1800,12 @@ static func _monthly_demand(product: Dictionary, base: int) -> int:
 
 
 static func _agency_sale_window(state: GameState, data: DataLoader, ag: Dictionary) -> int:
+	var limit := maxi(0, int(ag.get("months_left", 0))) if bool(ag.get("no_renew", false)) else 9999
 	if data == null or bool(ag.get("is_rival_agency", false)):
-		return 9999
+		return limit
 	var entry: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
 	var end := int(entry.get("retire_month", 9999))
-	return 9999 if state.endless_mode and end >= 516 else maxi(0, end - state.turn_index)
+	return limit if state.endless_mode and end >= 516 else mini(limit, maxi(0, end - state.turn_index))
 
 
 static func _order_needs(state: GameState, managed: Dictionary) -> Dictionary:
@@ -1834,9 +1827,8 @@ static func bulk_restock_plan(state: GameState, automatic: bool = false, data: D
 	var total_cost := 0
 	var managed: Dictionary = auto_ops_coverage(state)["keys"] if automatic else {}
 	var orders := _order_needs(state, managed) if automatic else {}
-	var budget := maxi(0, state.cash - _auto_ops_safe_reserve(state, data)) if automatic else 0
-	if automatic and delegated_budget >= 0:
-		budget = mini(budget, delegated_budget)
+	var available_cash := maxi(0, state.cash - _auto_ops_safe_reserve(state, data)) if automatic else 0
+	var budget := mini(available_cash, delegated_budget) if delegated_budget >= 0 else available_cash
 	var has_fac := EstateSim.total_factory_capacity(state) > 0
 	var out_lim := OperationsSim.outsource_limits(state)
 	var capacity := FactorySim.available_capacity(state) if has_fac else maxi(0, int(out_lim["monthly_cap"]) - state.outsource_used_this_month)
@@ -1902,6 +1894,9 @@ static func bulk_restock_plan(state: GameState, automatic: bool = false, data: D
 		return a.key < b.key
 	)
 	for phase in ["minimum", "target"]:
+		# 先保本月销售，再用扣除年末税款后的现金备远期库存。订单交付另按原有预算处理。
+		if phase == "target" and automatic:
+			budget = maxi(total_cost, mini(budget, available_cash - TurnEngine.expansion_tax_reserve(state)))
 		for row in pending:
 			var qty := int(row[phase])
 			if row.hw:
@@ -2158,7 +2153,8 @@ static func _run_auto_orders_if_enabled(state: GameState, events: Array, data: D
 	)
 	var done_n: int = 0
 	var total_rev: int = 0
-	var total_restock_cost: int = 0
+	var total_net: int = 0
+	var total_cloud: int = 0
 	var skipped_cap: int = 0
 	for od in queue:
 		var oid: int = int(od.get("id", -1))
@@ -2176,27 +2172,28 @@ static func _run_auto_orders_if_enabled(state: GameState, events: Array, data: D
 		var hold := retail_hold_qty(state, pkey)
 		if hold > 0 and int(pv.stock) - int(od.qty) < hold:
 			continue
-		if deficit == 0:
-			var r_ok: Dictionary = fulfill_order(state, oid)
-			if bool(r_ok.get("ok", false)):
-				done_n += 1
-				total_rev += int(r_ok.get("revenue", 0))
-		elif not bool(pv.get("retired_block", false)):
-			var rcost: int = int(pv.get("restock_cost", 0))
-			if state.cash - rcost >= safe_reserve:
-				var r_rf: Dictionary = restock_and_fulfill_order(state, oid)
-				if bool(r_rf.get("ok", false)):
-					done_n += 1
-					total_rev += int(r_rf.get("revenue", 0))
-					total_restock_cost += rcost
+		if deficit > 0 and (pv.retired_block or state.cash - int(pv.restock_cost) < safe_reserve):
+			continue
+		var result := fulfill_order(state, oid) if deficit == 0 else restock_and_fulfill_order(state, oid)
+		if result.ok:
+			done_n += 1
+			total_rev += int(result.revenue)
+			total_net += int(result.net_gain)
+			total_cloud += int(result.cloud_cost)
 	if done_n > 0:
-		var cost_note: String = "（含补货垫付 %s，净入账 %s）" % [ThemeFactory.fmt_compact_money(total_restock_cost), ThemeFactory.fmt_compact_money(total_rev - total_restock_cost)] if total_restock_cost > 0 else ""
+		var costs: Array[String] = []
+		var total_restock_cost := total_rev - total_net - total_cloud
+		if total_restock_cost > 0:
+			costs.append("补货垫付 %s" % ThemeFactory.fmt_compact_money(total_restock_cost))
+		if total_cloud > 0:
+			costs.append("云成本 %s" % ThemeFactory.fmt_compact_money(total_cloud))
+		var cost_note := "（%s，净入账 %s）" % ["，".join(costs), ThemeFactory.fmt_compact_money(total_net)] if not costs.is_empty() else ""
 		var cap_note: String = "（另有 %d 笔订单因对应货品超出管理部托管上限需手动交付）" % skipped_cap if skipped_cap > 0 else ""
 		events.append({
 			"type": "auto_orders",
 			"room": "sales",
 			"title": "托管自动交付订单",
-			"amount": total_rev - total_restock_cost,
+			"amount": total_net,
 			"count": done_n,
 			"revenue": total_rev,
 			"text": "供销托管本月自动交付 %d 笔客户订单，回款 %s%s。%s" % [done_n, ThemeFactory.fmt_compact_money(total_rev), cost_note, cap_note],
@@ -2629,12 +2626,16 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
 
 
+static func agency_rebate(state: GameState, ag: Dictionary) -> float:
+	return float(agency_tier_info(ag).restock_disc) + (0.05 if bool(ag.get("exclusive", false)) else 0.0) + 0.01 * AgencyCareer.tier(state)
+
+
 static func agency_restock_cost(state: GameState, ag: Dictionary, qty: int) -> int:
 	var unit_c: int = int(ag.get("cost_price", 500))
 	var bp_r: Dictionary = restock_batch_profile(state)
 	var disc: float = 0.88 if qty >= int(bp_r["ag_large"]) else (0.94 if qty >= int(bp_r["ag_small"]) else 1.0)
 	var perk_r_disc: float = float(state.founder_talent().get("agency_restock_disc", 0.0))
-	var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
+	var tier_r_disc: float = agency_rebate(state, ag)
 	return int(round(float(unit_c * qty) * disc * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
 
 
@@ -2646,7 +2647,7 @@ static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 			if bool(ag.get("retired", false)):
 				return {"ok": false, "msg": "【%s】已停产进入清仓期，厂商不再供货，请改签新一代产品。" % String(ag.get("name", ""))}
 			var tier_info: Dictionary = agency_tier_info(ag)
-			var tier_r_disc: float = float(tier_info.get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
+			var tier_r_disc: float = agency_rebate(state, ag)
 			var total_c: int = agency_restock_cost(state, ag, qty)
 			if state.cash < total_c:
 				return {"ok": false, "msg": "进货 %d 台需 ¥%d，当前现金不足。" % [qty, total_c]}
@@ -3057,7 +3058,7 @@ static func _estimate_product(state: GameState, data: DataLoader, p: Dictionary,
 		roi_label = "临淘汰慎签"
 	elif payback_months <= 2 and margin_pct >= 26:
 		roi_grade = "high"
-		roi_label = "★ 高回报爆款"
+		roi_label = "★ 高回报产品"
 	elif payback_months <= 3:
 		roi_grade = "good"
 		roi_label = "快速回本"
@@ -3125,7 +3126,7 @@ static func agency_attention_summary(state: GameState, data: DataLoader) -> Dict
 		if stk <= 0:
 			out_of_stock.append(pid)
 			alert_pids[pid] = true
-		if ml <= 3:
+		if ml <= 3 and not bool(ag.get("no_renew", false)):
 			expiring_soon.append(pid)
 			alert_pids[pid] = true
 			# 与 renew_all_expiring_agencies 完全同口径的续约费用，供货架「一键续约临期」按钮展示与置灰
@@ -3158,7 +3159,7 @@ static func renew_all_expiring_agencies(state: GameState, data: DataLoader, max_
 	for raw_ag in state.agencies:
 		var ag: Dictionary = raw_ag as Dictionary
 		var pid: int = int(ag.get("pid", -1))
-		if int(ag.get("months_left", 12)) > max_months_left:
+		if bool(ag.get("no_renew", false)) or int(ag.get("months_left", 12)) > max_months_left:
 			continue
 		var is_rv_ag: bool = bool(ag.get("is_rival_agency", false))
 		var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if is_rv_ag else data.catalog_by_pid.get(pid, {})
@@ -3247,7 +3248,7 @@ static func agency_renew_fee(base_p: Dictionary, ag: Dictionary = {}, state: Gam
 		sf_ref = effective_sign_fee(state, base_p) if state != null else int(base_p.get("sign_fee", 4000))
 	var raw_fee: float = float(sf_ref) * 0.45
 	var renew_disc: float = float(agency_tier_info(ag).get("renew_disc", 0.0)) if not ag.is_empty() else 0.0
-	return maxi(500, int(round(raw_fee * (1.0 - renew_disc))))
+	return maxi(500, int(round(raw_fee * (1.0 - renew_disc) * (1.0 - AgencyCareer.tier(state) * 0.05))))
 
 
 static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictionary:
@@ -3293,21 +3294,16 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		var od_cogs: int = GameState.consume_stock_cost(target, is_ag_od, qty)
 		var is_saas_od: bool = (not is_ag_od) and String(target.get("business_model", "buyout")) == "saas"
 		var net_u_od: int = order_net_unit_price(target, is_ag_od, unit_price, od)
-		var rev: int = int(round(float(qty * net_u_od) * 0.55)) if is_saas_od else (qty * net_u_od)
-		var cloud_od: int = 0
-		if is_saas_od:
-			cloud_od = int(round(float(rev) * 0.12))
-			if cloud_od > 0:
-				state.cash -= cloud_od
-				state.record_ledger("operating_expense", cloud_od)
-			var coh_od: Array = target.get("saas_cohorts", []) as Array
-			coh_od.append({"age": 0, "subs": float(qty)})
-			target["saas_cohorts"] = coh_od
+		var rev := _sale_revenue(qty, net_u_od, is_saas_od)
+		var cloud_od := _start_subscription(state, target, qty, rev) if is_saas_od else 0
 		target["total_sold"] = int(target.get("total_sold", 0)) + qty
 		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
 		if is_ag_od:
 			_record_vendor_sales(state, target, qty)
+			AgencyCareer.record_sale(state, target, qty, rev, od_cogs)
+			state.record_ledger("agency_order_rev", rev)
 		else:
+			state.record_ledger("own_hw_order_rev" if target.get("kind", "software") == "hardware" else "own_sw_order_rev", rev)
 			target["total_gross_profit"] = int(target.get("total_gross_profit", 0)) + (rev - od_cogs - cloud_od)
 		state.cash += rev
 		state.total_revenue += rev
@@ -3319,7 +3315,8 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 			state.add_reputation(rep_gain_od)
 		state.pending_orders.remove_at(i)
 		var delivery_label: String = "迟交履约" if is_late else "成功交付"
-		return {"ok": true, "msg": "%s %s【%s】×%d，立即回款 ¥%d！" % [delivery_label, String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev, "late": is_late}
+		var receipt := "首年回款 ¥%d，扣除云成本后净入账 ¥%d" % [rev, rev - cloud_od] if is_saas_od else "立即回款 ¥%d" % rev
+		return {"ok": true, "msg": "%s %s【%s】×%d，%s！" % [delivery_label, String(od["client_name"]), String(od["product_name"]), qty, receipt], "revenue": rev, "cloud_cost": cloud_od, "net_gain": rev - cloud_od, "late": is_late}
 	return {"ok": false, "msg": "订单已失效。"}
 
 
@@ -3392,7 +3389,7 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 				state.add_reputation(1)
 				res["won"] = true
 				res["win_pct"] = win_pct
-				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多赚 %s · 声望%s）！" % [
+				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多收 %s · 声望%s）！" % [
 					win_pct, String(od["product_name"]), qty, int(res.get("revenue", 0)), ThemeFactory.fmt_compact_money(int(pv["extra_rev"])), GameState.fmt_rep_delta(state.rep_last_delta)
 				]
 			return res
@@ -3415,11 +3412,32 @@ static func order_net_unit_price(target: Dictionary, is_agency: bool, unit_price
 	return int(round(float(unit_price) * (1.0 - fee_r)))
 
 
+# 零售、订单和分销均先扣渠道让利，再按整单计算首年回款和云成本，续费另计。
+static func _sale_revenue(qty: int, net_unit: int, is_saas: bool) -> int:
+	return roundi(float(qty * net_unit) * 0.55) if is_saas else qty * net_unit
+
+
+static func _cloud_cost(rev: int) -> int:
+	return roundi(float(rev) * 0.12)
+
+
+static func _start_subscription(state: GameState, product: Dictionary, qty: int, rev: int) -> int:
+	var cost := _cloud_cost(rev)
+	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
+	var cohorts: Array = product.get("saas_cohorts", [])
+	cohorts.append({"signed_turn": state.turn_index, "age": 0, "subs": float(qty)})
+	product["saas_cohorts"] = cohorts
+	return cost
+
+
 static func order_payout(state: GameState, od: Dictionary, unit_price: int = -1) -> int:
-	# 订单成交回款（口径同 fulfill_order）：数量 × 扣自研销售渠道让利后的净单价；传 unit_price 可按任意报价档试算
 	var pkey: String = String(od.get("product_key", ""))
 	var up: int = int(od.get("unit_price", 0)) if unit_price < 0 else unit_price
-	return maxi(0, int(od.get("qty", 0))) * order_net_unit_price(_find_product_by_key(state, pkey), pkey.begins_with("ag:"), up, od)
+	var target := _find_product_by_key(state, pkey)
+	var is_agency := pkey.begins_with("ag:")
+	var net_unit := order_net_unit_price(target, is_agency, up, od)
+	return _sale_revenue(maxi(0, int(od.get("qty", 0))), net_unit, not is_agency and target.get("business_model") == "saas")
 
 
 static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionary:
@@ -3443,7 +3461,9 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 		else:
 			var uc_o: int = int(OperationsSim.restock_unit_cost(state, target)["unit_cost"])
 			restock_cost = uc_o * deficit
-	var gross_rev: int = qty * net_unit
+	var is_saas: bool = not is_ag_pv and target.get("business_model") == "saas"
+	var gross_rev := _sale_revenue(qty, net_unit, is_saas)
+	var cloud_cost := _cloud_cost(gross_rev) if is_saas else 0
 	var total_cogs: int = existing_cogs + restock_cost
 	return {
 		"valid": not target.is_empty(),
@@ -3455,8 +3475,10 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 		"total_cogs": total_cogs,
 		"net_unit_price": net_unit,
 		"gross_rev": gross_rev,
-		"net_gain": gross_rev - restock_cost,
-		"true_profit": gross_rev - total_cogs,
+		"is_saas": is_saas,
+		"cloud_cost": cloud_cost,
+		"net_gain": gross_rev - restock_cost - cloud_cost,
+		"true_profit": gross_rev - total_cogs - cloud_cost,
 	}
 
 
@@ -3506,9 +3528,8 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 		GameState.add_stock_with_cost(target, pkey.begins_with("ag:"), deficit, rcost)
 		var f_res: Dictionary = fulfill_order(state, order_id)
 		if bool(f_res.get("ok", false)):
-			var rev: int = int(f_res.get("revenue", 0))
-			f_res["msg"] = "已紧急补齐 %d 台（成本 ¥%d）并完成交付，净入账 ¥%d！" % [deficit, rcost, rev - rcost]
-			f_res["net_gain"] = rev - rcost
+			f_res["net_gain"] = int(f_res.net_gain) - rcost
+			f_res["msg"] = "已紧急补齐 %d 台（成本 ¥%d）并完成交付，净入账 ¥%d！" % [deficit, rcost, f_res.net_gain]
 		return f_res
 	return {"ok": false, "msg": "订单已失效。"}
 
@@ -4083,7 +4104,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		if raw_u > 0 and stock > 0:
 			var sold: int = mini(stock, maxi(1, int(floor(float(raw_u) * cap_scale)))) if cap_scale < 1.0 else mini(stock, raw_u)
 			var rev: int = sold * int(ag.get("sell_price", 600))
-			month_cogs += GameState.consume_stock_cost(ag, true, sold)
+			var sold_cost := GameState.consume_stock_cost(ag, true, sold)
+			month_cogs += sold_cost
+			AgencyCareer.record_sale(state, ag, sold, rev, sold_cost)
 			ag["last_month_sold"] = sold
 			if sold < stock:
 				ag["in_stock_demand"] = sold
@@ -4144,18 +4167,10 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var fee_r_o: float = float(ch_o.get("fee_rate", 0.0))
 			var net_unit_p: int = int(round(float(int(op.get("sell_price", 1000))) * (1.0 - fee_r_o)))
 			var is_saas_op: bool = String(op.get("business_model", "buyout")) == "saas"
-			var rev: int = int(round(float(sold * net_unit_p) * 0.55)) if is_saas_op else (sold * net_unit_p)
+			var rev := _sale_revenue(sold, net_unit_p, is_saas_op)
 			var cogs_o: int = GameState.consume_stock_cost(op, false, sold)
-			var cloud_o: int = 0
-			if is_saas_op:
-				cloud_o = int(round(float(rev) * 0.12))
-				if cloud_o > 0:
-					state.cash -= cloud_o
-					state.record_ledger("operating_expense", cloud_o)
-				var cohorts: Array = op.get("saas_cohorts", []) as Array
-				cohorts.append({"age": 0, "subs": float(sold)})
-				op["saas_cohorts"] = cohorts
-			var eff_cost_o: int = (cloud_o + cogs_o) if is_saas_op else cogs_o
+			var cloud_o := _start_subscription(state, op, sold, rev) if is_saas_op else 0
+			var eff_cost_o: int = cloud_o + cogs_o
 			if not bool(op.get("acquired_from_rival", false)):
 				original_units += sold
 				if int(op.get("age_months", 0)) <= 24:
@@ -4184,12 +4199,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			if bool(roi_o["blockbuster"]) and not bool(op.get("blockbuster_notified", false)) and int(op.get("dev_cost", 0)) > 0:
 				op["blockbuster_notified"] = true
 				state.add_reputation(2)
-				state.add_chronicle("现象爆款", "自研产品【%s】累计净回报突破立项投入 3 倍，跻身中关村现象级爆款！" % String(op.get("name", "")))
+				state.add_chronicle("研发回报", "自研产品【%s】累计回报达到立项投入的 3 倍。" % String(op.get("name", "")), false)
 				events.append({
 					"type": "own_blockbuster",
 					"room": "sales",
-					"title": "现象级爆款 · %s" % String(op.get("name", "")),
-					"text": "【%s】累计回报已达研发投入 %.1f 倍，成为中关村年度现金牛，行业声望 %s！" % [String(op.get("name", "")), float(roi_o["roi_mult"]), GameState.fmt_rep_delta(state.rep_last_delta)],
+					"title": "研发回报达标 · %s" % String(op.get("name", "")),
+					"text": "【%s】累计回报已达研发投入 %.1f 倍，行业声望 %s！" % [String(op.get("name", "")), float(roi_o["roi_mult"]), GameState.fmt_rep_delta(state.rep_last_delta)],
 				})
 			# A4 开门红：仅针对玩家首款正式自研上市满 1 月且售罄率 >=90% 或市占 >=50%（防止旧档或首款失败后误播）
 			if age_m == 1 and state.total_own_products_launched <= 1 and not bool(op.get("acquired_from_rival", false)) and not state.story_flags.has("first_launch_opening_boom"):
@@ -4229,14 +4244,14 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			op["last_month_sold"] = 0
 			op["last_month_gross_profit"] = 0
 			op["store_last_month_sold"] = 0
-		# v3.7 SaaS 订阅池月结（第 13 月起按净 MRR 0.050P 记入 other_operating_rev，订户上限 <= 10*月需）
+		# 签约月为第 1 月，满 12 个月才计续费。旧存档按已记录月龄继续。
 		if String(op.get("business_model", "buyout")) == "saas":
 			var cohorts_s: Array = op.get("saas_cohorts", []) as Array
 			var paying: float = float(op.get("saas_paying_subs", 0.0))
 			var kept_coh: Array = []
 			for coh_v in cohorts_s:
 				var coh: Dictionary = coh_v as Dictionary
-				var ca: int = int(coh.get("age", 0)) + 1
+				var ca := state.turn_index - int(coh.signed_turn) if coh.has("signed_turn") else int(coh.get("age", 0)) + 1
 				coh["age"] = ca
 				if ca >= 12:
 					paying += float(coh.get("subs", 0.0))
@@ -4373,7 +4388,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				"text": ("【%s】已随技术换代正式停产淘汰，现已从货架下架。%s" % [String(ag.get("name", "")), salv_note]) if is_retired_era else ("【%s】代理期满，已自动终止合作。%s" % [String(ag.get("name", "")), salv_note]),
 			})
 		else:
-			if left == 2:
+			if left == 2 and (is_retired_era or not bool(ag.get("no_renew", false))):
 				events.append({
 					"type": "agency_warning",
 					"room": "sales",

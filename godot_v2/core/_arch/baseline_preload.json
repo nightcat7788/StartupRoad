@@ -1,0 +1,29 @@
+{
+  "edge_rule": "preload-policy/v1：core 内 preload( 计数单调不增（棘轮）；class_name 在全工程 .gd 文件间全局唯一；core 内 extends 仅允许 RefCounted / Node",
+  "node_rule": "class_name-global-uniqueness",
+  "scope": "core/**/*.gd",
+  "allowed_extends": [
+    "RefCounted",
+    "Node"
+  ],
+  "counts": {
+    "preloads": 1,
+    "class_names": 93,
+    "duplicate_class_names": 0,
+    "core_files": 39,
+    "project_files": 145
+  },
+  "preloads": [
+    {
+      "file": "core/v38_strategy_sim.gd",
+      "line": 4,
+      "text": "const OperatingReview := preload(\"res://core/operating_review.gd\")"
+    }
+  ],
+  "duplicate_class_names": {},
+  "extends_counts": {
+    "RefCounted": 38,
+    "Node": 1
+  },
+  "bad_extends": []
+}

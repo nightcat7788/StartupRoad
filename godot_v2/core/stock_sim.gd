@@ -298,6 +298,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.listing_venue = "dual" if state.listing_venue == "na" else "zgc"
 	state.ipo_valuation = maxi(state.ipo_valuation, val_new)
 	state.ipo_year = state.year
+	state.ipo_month = state.month
 	state.ipo_external_equity_pct = clampf(state.ipo_external_equity_pct + ipo_dilute, 0.0, 0.45)
 	state.add_reputation(15)
 	# 在科创股市正式挂牌本公司股票（total_shares = 创始人持仓 + 真实外部流通股本，确保私有化与回购比例精确对应外部股比）
@@ -759,7 +760,7 @@ static func player_operating_profit(state: GameState) -> int:
 		return int(state.last_month_summary.get("net_delta", 0))
 	# 玩家股价跟随真实经营利润：主营毛利 + 其他经营收益 − 固定成本 − 当期经营费用。
 	# fixed_cost 由 TurnEngine 在月度结算时统一写入，禁止只凭毛利制造永久正漂移。
-	return int(state.last_turn_breakdown.get("gross_profit", 0)) + int(state.last_turn_breakdown.get("other_operating_rev", 0)) - int(state.last_turn_breakdown.get("fixed_cost", 0)) - int(state.last_turn_breakdown.get("operating_expense", 0))
+	return int(state.last_turn_breakdown.get("gross_profit", 0)) + int(state.last_turn_breakdown.get("other_operating_rev", 0)) - int(state.last_turn_breakdown.get("fixed_cost", 0)) - int(state.last_turn_breakdown.get("operating_expense", 0)) - int(state.last_turn_breakdown.get("equipment_depreciation", 0))
 
 
 static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
@@ -868,7 +869,7 @@ static func settle_stock_results(state: GameState, moves: Dictionary, events: Ar
 				var h_d: Dictionary = h_raw as Dictionary
 				var same_year: bool = int(h_d["settled_year"]) == state.year if h_d.has("settled_year") else String(h_d.get("date", "")).begins_with(yr_prefix)
 				if same_year:
-					annual_net += int(h_d.get("gross_profit", 0)) + int(h_d.get("other_operating_rev", 0)) - int(h_d.get("fixed_cost", 0)) - int(h_d.get("operating_expense", 0))
+					annual_net += int(h_d.get("gross_profit", 0)) + int(h_d.get("other_operating_rev", 0)) - int(h_d.get("fixed_cost", 0)) - int(h_d.get("operating_expense", 0)) - int(h_d.get("equipment_depreciation", 0))
 			if annual_net > 0:
 				var mand_div: int = mini(maxi(0, state.cash), int(round(float(annual_net) * 0.15)))
 				if mand_div > 0:

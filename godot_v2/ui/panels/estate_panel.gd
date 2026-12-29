@@ -1,7 +1,30 @@
 class_name EstatePanel
 extends RefCounted
 
-# 中关村商业地产与储备空地总览面板（主副双栏架构，Design System V2.8/V3.0 零裸色值）
+# 详情页和地图抽屉使用相同的成交后费率。租转买不会重复计算已在产的工厂。
+static func purchase_hint(state: GameState, lm: Dictionary, site: Dictionary) -> String:
+	var hint := EmpireView.property_note(state, lm, site)
+	var bid := EstateSim.property_bid_hint(state, lm, site)
+	if not bid.is_empty():
+		hint += ("\n" if not hint.is_empty() else "") + bid
+	if site.get("mode", "rent") != "rent" or EstateSim.is_vacant_plot(lm) or not EstateSim.is_landmark_open(lm, state.year):
+		return hint
+	var factory := int(site.is_empty() and lm.get("zone_type") == "factory" and lm.get("city", "zgc") != "sv")
+	var rate := TurnEngine.group_admin_rate(state, 1, 0, factory)
+	if rate > 0:
+		if not hint.is_empty():
+			hint += "\n"
+		hint += "买断后集团管理共分摊当月正经营结余的 %.1f%%，亏损免收。" % (rate * 100.0)
+	if factory > 0:
+		var rental := TurnEngine.group_admin_rate(state, 0, 0, 1)
+		if rental > TurnEngine.group_admin_rate(state):
+			hint += "租作工厂后分摊 %.1f%%。" % (rental * 100.0)
+	var tax := TurnEngine.expansion_tax_reserve(state)
+	if tax > 0:
+		var remaining := state.cash - EstateSim.property_quote(state, lm, site)
+		if remaining >= 0 and remaining < tax:
+			hint += "买断后现金不足以支付预计年税 %s。" % ThemeFactory.fmt_compact_money(tax)
+	return hint
 
 static var _selected_lm_id: int = -1
 static var _narrow_detail_active: bool = false
@@ -82,7 +105,6 @@ static func render(
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var compact_w: bool = vp_w < 1120.0
 
-	# 1 行核心脉搏顶栏（窄视口自动折为 2×2 网格，防止 1011px 水平溢出）
 	body.add_child(_build_pulse_bar(state, data, open_lms.size(), open_vacant_avail.size(), compact_w))
 
 	var tab_items: Array = [
@@ -171,7 +193,6 @@ static func render(
 	var sel_lm: Dictionary = display_lms[sel_idx] as Dictionary
 	_render_detail_inspector(right_vbox, sel_lm, state, data, on_notify, on_map_landmark, rerender, compact_w)
 
-	# 键盘 ↑ / ↓ 快捷切项
 	var ids_snapshot: Array[int] = []
 	for lm_s_raw in display_lms:
 		ids_snapshot.append(int((lm_s_raw as Dictionary)["id"]))
@@ -262,9 +283,10 @@ static func _build_pulse_bar(
 	var rent_out: int = EstateSim.total_monthly_rent(state)
 	var rent_in: int = EstateSim.total_owned_rental_income(state, data)
 
+	var city := EmpireSim.city(state, data)
 	var cells: Array = [
 		{"k": "待拍/待建空地", "v": "%d 块" % vacant_cnt, "c": ThemeFactory.COL_AMBER_HOVER},
-		{"k": "已入驻/已开放", "v": "%d / %d 处" % [state.owned_sites.size(), open_cnt], "c": ThemeFactory.COL_PRIMARY},
+		{"k": "中关村影响力 %d%%" % city.influence, "v": "自有 %d 栋 · 主导 %d 区" % [city.owned, city.controlled], "c": ThemeFactory.COL_PRIMARY} if state.active_city == "zgc" else {"k":"已入驻/已开放", "v":"%d / %d 处" % [state.owned_sites.size(), open_cnt], "c":ThemeFactory.COL_PRIMARY},
 		{"k": "办公工位", "v": "%d / %d 人" % [seats_used, seats_cap], "c": ThemeFactory.COL_RED_DARK if seats_used >= seats_cap else ThemeFactory.COL_TEXT},
 		{"k": "月租支出/余层收租", "v": "%s / +%s" % [ThemeFactory.fmt_compact_money(rent_out), ThemeFactory.fmt_compact_money(rent_in)], "c": ThemeFactory.COL_GREEN_DARK},
 	]
@@ -604,7 +626,7 @@ static func _render_detail_inspector(
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
 			{"label": "自有产权 · 已抵押" if mtg_e > 0 else "自有产权", "value": "%d层 · %d工位" % [int(lm["floors"]), int(owned.get("staff_capacity", lm["staff_capacity"]))], "sub": ("银行在押 %s" % ThemeFactory.fmt_compact_money(mtg_e)) if mtg_e > 0 else "", "color": ThemeFactory.COL_AMBER_HOVER if mtg_e > 0 else ThemeFactory.COL_TEXT},
 			{"label": "湾区园区" if is_sv_ow else "NPC租客入驻", "value": "基准免租" if is_sv_ow else ("%d / %d 户" % [tn_cnt, max_ts]), "color": ThemeFactory.COL_PRIMARY},
-			{"label": "月净收租（年化%s）" % yld_s, "value": "+%s/月" % ThemeFactory.fmt_compact_money(int(r_bd["total"])), "sub": "湾区园区保底" if is_sv_ow else ("散租 %s + NPC %s" % [ThemeFactory.fmt_compact_money(int(r_bd["base_rent"])), ThemeFactory.fmt_compact_money(int(r_bd["npc_rent"]))]), "color": ThemeFactory.COL_GREEN_DARK},
+			{"label": "月租金（毛回报%s）" % yld_s, "value": "+%s/月" % ThemeFactory.fmt_compact_money(int(r_bd["total"])), "sub": "湾区园区保底" if is_sv_ow else ("散租 %s + NPC %s" % [ThemeFactory.fmt_compact_money(int(r_bd["base_rent"])), ThemeFactory.fmt_compact_money(int(r_bd["npc_rent"]))]), "color": ThemeFactory.COL_GREEN_DARK},
 		], true))
 	else:
 		var disp_seats: int = int(owned.get("staff_capacity", lm["staff_capacity"])) if is_in else int(lm["staff_capacity"])
@@ -616,7 +638,7 @@ static func _render_detail_inspector(
 			{"label": "整栋买断价", "value": ThemeFactory.fmt_compact_money(cur_b), "color": ThemeFactory.COL_AMBER_HOVER},
 		], true))
 
-	var bid_hint := EstateSim.property_bid_hint(state, lm, owned)
+	var bid_hint := purchase_hint(state, lm, owned)
 	if not bid_hint.is_empty():
 		var bid_label := UiWidgets.make_label(bid_hint, 12, ThemeFactory.COL_AMBER_HOVER)
 		bid_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -828,10 +850,11 @@ static func _render_action_section(
 				act.add_child(UiWidgets.make_badge("店长:%s" % String(cur_mgr.get("name", "")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK))
 
 	if own_mode == "owned":
+		var protected_hq := EstateSim.is_protected_hq(state, owned)
 		var rep_cost_e: int = EstateSim.estimate_repurpose_cost(state)
 		for alt_role_e in EstateSim.allowed_roles_for_landmark(lm):
 			var alt_key_e: String = String(alt_role_e)
-			if alt_key_e == String(owned.get("role", "")):
+			if protected_hq or alt_key_e == String(owned.get("role", "")):
 				continue
 			var rk_e: String = alt_key_e
 			var lbl_e: String = String(EstateSim.ROLE_LABELS.get(rk_e, rk_e))
@@ -843,17 +866,17 @@ static func _render_action_section(
 		elif bool(mq_e.get("can_mortgage", false)):
 			act.add_child(_make_role_btn("抵押贷款 (+%s)" % ThemeFactory.fmt_compact_money(int(mq_e["max_loan"])), "gold", 0, state.cash, func() -> void: on_notify.call(EstateSim.mortgage_owned_site(state, data, lm_id), "cash"), "按估值55%%抵押融资 %s（优惠月息 %.2f%%），随时可赎楼解押" % [ThemeFactory.fmt_money(int(mq_e["max_loan"])), float(mq_e["monthly_rate"]) * 100.0]))
 		# P2 保护：唯一据点与唯一公司总部主址隐藏挂牌出售
-		var can_sell_e: bool = state.owned_sites.size() > 1 and not (String(owned.get("role", "")) == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1)
+		var can_sell_e: bool = state.owned_sites.size() > 1 and not protected_hq
 		if can_sell_e:
 			var sale_est_e := EstateSim.site_sale_price(state, lm, owned)
 			var m_clr_e: int = EstateSim.site_mortgage_debt(state, owned)
 			var sell_btn_t: String = ("挂牌出售 (净%s)" % ThemeFactory.fmt_compact_money(sale_est_e - m_clr_e)) if m_clr_e > 0 else ("挂牌出售 (%s)" % ThemeFactory.fmt_compact_money(sale_est_e))
-			act.add_child(UiWidgets.make_confirm_action_button(sell_btn_t, "确认挂牌出售该据点？不可撤销", func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"), "ghost_danger", 3.0, 32.0))
+			act.add_child(UiWidgets.make_confirm_action_button(sell_btn_t, "确认出售？报价已扣增值税费", func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"), "ghost_danger", 3.0, 32.0))
 	elif own_mode == "rent":
 		var role_e: String = String(owned.get("role", "hq"))
-		act.add_child(_make_role_btn("转买断产权 (%s)" % ThemeFactory.fmt_compact_money(cur_b), "gold", cur_b, state.cash, func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, role_e), "fanfare"), "买断该大楼整栋产权：永久免缴自用月租，友商同时被清空"))
+		act.add_child(_make_role_btn("转买断产权 (%s)" % ThemeFactory.fmt_compact_money(cur_b), "gold", cur_b, state.cash, func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, role_e), "fanfare"), "整栋免租，原租户迁出。购入后集团管理预计分摊当月正经营结余的 %.1f%%。" % (100.0 * TurnEngine.group_admin_rate(state, 1))))
 		act.add_child(_make_ghost_btn("租赁详情", ThemeFactory.COL_AGENCY, 0, state.cash, func() -> void: on_map_landmark.call(lm_id, "租赁详情：月租、租约与押金退还规则见楼宇详情抽屉。"), "查看月租、租约剩余与押金退还规则"))
-		if state.owned_sites.size() > 1 and not (role_e == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
+		if state.owned_sites.size() > 1 and not EstateSim.is_protected_hq(state, owned):
 			act.add_child(UiWidgets.make_confirm_action_button("退租解约", "确认退租？未满3月扣半押金", func() -> void: on_notify.call(EstateSim.terminate_lease(state, lm_id), "cash"), "ghost_danger", 3.0, 32.0))
 	elif not is_in and not is_vac:
 		for r_opt_raw in EstateSim.allowed_roles_for_landmark(lm):

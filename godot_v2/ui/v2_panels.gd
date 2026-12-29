@@ -182,7 +182,7 @@ static func compute_modal_context_summary(panel_id: String, state: GameState, da
 			return "自有基地 %d座 · 共享外协池 %d台/月" % [EstateSim.sites_by_role(state, "factory").size(), FactorySim.shared_outsource_pool_cap(state)]
 		"report":
 			var rk_d: Dictionary = RivalAiSim.company_rankings(state, data)
-			return "净资产 %s · 全村排名 #%d/%d" % [ThemeFactory.fmt_compact_money(state.net_worth(data)), int(rk_d.get("player_rank", 1)), int(rk_d.get("total", 9))]
+			return "企业估值 %s · 第 %d/%d 名" % [ThemeFactory.fmt_compact_money(int(rk_d.get("player_value", 0))), int(rk_d.get("player_rank", 1)), int(rk_d.get("total", 9))]
 		"rivalry":
 			return "法务防火墙：%s · 声望 %d" % ["已开启 ✓" if state.legal_shield_active else "未开启", state.reputation]
 		"inbox":

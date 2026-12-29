@@ -2,6 +2,7 @@ extends SceneTree
 
 # Exercise the real modal containers with asymmetric system insets and touch sizing.
 const INSETS := Vector4(44, 32, 18, 28)
+const LAYOUTS := [[3184, 2232, 1.35], [2400, 1080, 1.25], [2400, 1080, 1.35], [1920, 1080, 1.25], [3184, 2232, 1.0], [2232, 1008, 1.35]]
 const TABS := {
 	"market": 5, "research": 3, "stocks": 1, "talent": 3,
 	"rivalry": 4, "estate": 4, "factory": 1, "report": 6,
@@ -30,6 +31,116 @@ func _check(ok: bool, detail: String) -> void:
 func _settle() -> void:
 	for i in 8:
 		await process_frame
+
+
+func _tap(button: Button) -> void:
+	_check(button != null and button.is_visible_in_tree() and not button.disabled, "tap target available")
+	if button == null:
+		return
+	var point := button.get_viewport_transform() * button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = point
+		touch.pressed = pressed
+		Input.parse_input_event(touch)
+		Input.flush_buffered_events()
+		for i in 4:
+			await process_frame
+
+
+func _visible_text(parent: Node, kind: String, phrase: String) -> Control:
+	for item in parent.find_children("*", kind, true, false):
+		if item.is_visible_in_tree() and item.text.contains(phrase):
+			return item
+	return null
+
+
+func _hud_routes() -> void:
+	context = "touch controls"
+	root.size = Vector2i(3184, 2232)
+	root.content_scale_factor = 1.0
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	await _settle()
+	game._audio.set_touch_ui_mode("on")
+	game._panels.settings_changed.emit()
+	var state := TurnEngine.create_new_game(game.data, "heir", "越洋公司", 8155, 1, "2010")
+	state.cash = 400000000
+	for pid in game.data.catalog_by_pid:
+		if MarketSim.sign_agency(state, game.data, pid, 20).ok:
+			break
+	game.state = state
+	game._enter_game()
+	panels = game._panels
+	game._layout_safe_area(44, 32, 18, 28)
+	await _settle()
+	_check(game._lbl_rank_badge.text.contains("估值"), "HUD identifies valuation rank")
+	await _tap(game._btn_autopilot)
+	for label in ["全权托管", "智能公允调价"]:
+		await _tap(_visible_text(game._autopilot_body, "Button", label))
+	_check(state.active_autopilot_count() == 5, "all policies enabled")
+	_check(_visible_text(game._autopilot_body, "Label", "人事补员已开") != null, "staffing shown separately from operating policies")
+	var prev_report := state.last_auto_ops_report
+	state.last_auto_ops_report = {"restock_count": 1, "orders_count": 1, "renew_count": 1, "staffing_text": "已补齐研发部空缺", "total_actions": 4}
+	await _tap(_visible_text(game._autopilot_body, "Button", "上月战报"))
+	_check(_visible_text(game._autopilot_body, "Label", "已补齐研发部空缺") != null, "fourth report line keeps staffing summary")
+	state.last_auto_ops_report = prev_report
+	await _tap(_visible_text(game._autopilot_body, "Button", "本月待办"))
+	await _tap(_visible_text(game._autopilot_body, "Button", "手动"))
+	_check(state.active_autopilot_count() == 0, "manual disables all policies")
+	_check(_visible_text(game._autopilot_body, "Label", "人事补员已关") != null, "manual disables vacancy replacement")
+	game._toggle_autopilot_popover(false)
+	_check(not state.agencies.is_empty(), "agency to price")
+	if not state.agencies.is_empty():
+		var agency: Dictionary = state.agencies[0]
+		MarketSim.set_agency_price(state, agency.pid, agency.cost_price + 20)
+		var price := int(agency.sell_price)
+		TurnEngine.advance_month(state, game.data)
+		_check(agency.sell_price == price and state.last_auto_ops_report.pricing_count == 0, "manual price survives month end")
+	for rival in state.rivals:
+		rival.cash = 150000
+		rival.reputation = 15
+	state.cash = 400000000
+	game._sync_all_views()
+	await _settle()
+	await _tap(game._btn_autopilot)
+	var alert := _visible_text(game._autopilot_body, "Label", "抄底并购窗口")
+	_check(alert != null, "acquisition alert available")
+	if alert != null:
+		await _tap(_visible_text(alert.get_parent().get_parent(), "Button", "抓住"))
+		_check(panels.visible and panels._current_panel == "rivalry" and panels._rivalry_tab == 2, "alert opens M&A")
+		_check(_visible_text(panels._modal_body, "Label", "战略并购与资产整合") != null, "M&A details rendered")
+	panels.close_panel(true)
+	game._toggle_autopilot_popover(false)
+	state.year = 2013
+	state.listing_venue = "na"
+	state.ipo_completed = true
+	CapitalShortSim.start_short_war(state, game.data)
+	game._sync_all_views()
+	for cfg in LAYOUTS:
+		context = "short war %s" % str(cfg)
+		root.size = Vector2i(cfg[0], cfg[1])
+		root.content_scale_factor = cfg[2]
+		await _settle()
+		for view in ["city", "office"]:
+			game._switch_main_view(view)
+			game._layout_safe_area(44, 32, 18, 28)
+			await _settle()
+			var defense: Button = game._short_war_strip._btn
+			if view == "city":
+				var ad: Button = game._map_ad_btn
+				_check(not ad.get_global_rect().intersects(defense.get_global_rect()), "ad clear of defense")
+				await _tap(ad)
+				_check(game._map_ad_popover.visible and not panels.visible, "ad still opens")
+				_check(not game._map_ad_popover.get_global_rect().intersects(defense.get_global_rect()), "open ad clear of defense")
+				game._toggle_map_ad_popover(false)
+				await _settle()
+			await _tap(defense)
+			_check(panels.visible and panels._current_panel == "global_trade" and not game._map_ad_popover.visible, view + " opens defense")
+			_check(_visible_text(panels._modal_body, "Label", "空头压制值") != null, view + " defense details rendered")
+			panels.close_panel(true)
+	game.queue_free()
+	await _settle()
 
 
 # A button below the fold is valid if scrolling can expose it. Check each nested
@@ -155,7 +266,7 @@ func _run() -> void:
 	root.add_child(panels)
 	panels.bind(data, state)
 	panels.set_safe_insets(INSETS)
-	for layout in [[3184, 2232, 1.35], [2400, 1080, 1.25], [2400, 1080, 1.35], [1920, 1080, 1.25], [3184, 2232, 1.0], [2232, 1008, 1.35]]:
+	for layout in LAYOUTS:
 		root.size = Vector2i(layout[0], layout[1])
 		root.content_scale_factor = layout[2]
 		await _settle()
@@ -163,12 +274,21 @@ func _run() -> void:
 		for key in TABS:
 			for tab in TABS[key]:
 				context = "%s %s/%d" % [layout, key, tab]
-				if key == "rivalry":
-					panels._rivalry_tab = tab
-				elif key == "global_trade":
-					V37PanelRegistry.set_trade_tab(tab)
 				panels.open_panel(key, tab)
 				await _settle()
+				if key == "rivalry":
+					_check(panels._rivalry_tab == tab, "requested rivalry tab")
+				elif key == "global_trade":
+					_check(V37PanelRegistry._trade_tab == tab, "requested trade tab")
+				elif key == "report" and tab == 2:
+					var rk := RivalAiSim.company_rankings(state, data)
+					var value := ThemeFactory.fmt_compact_money(int(rk.player_value))
+					_check(_visible_text(panels._modal_body, "Label", "我方企业估值 " + value) != null, "wealth board shows live valuation")
+					_check(V2Panels.compute_modal_context_summary(key, state, data).contains("企业估值 " + value), "report header matches valuation")
+					for item in [["net_worth", "净资产"], ["earnings", "近 36 个月盈利贡献"], ["technology", "自研技术"], ["pipeline", "在研项目"], ["brand", "品牌与渠道"]]:
+						var caption := "%s %s" % [item[1], ThemeFactory.fmt_compact_money(int(rk.valuation[item[0]]))]
+						var line := _visible_text(panels._modal_body, "Label", caption)
+						_check(line != null and panels._modal_body.get_global_rect().grow(1).encloses(line.get_global_rect()), "valuation component fits " + caption)
 				_inspect(key)
 		context = "%s landmark" % str(layout)
 		panels.open_panel("landmark", 1)
@@ -183,8 +303,6 @@ func _run() -> void:
 		root.size = Vector2i(2232, 1008)
 		root.content_scale_factor = 1.35
 		await _settle()
-		if key == "rivalry":
-			panels._rivalry_tab = 0
 		panels.open_panel(key, 0)
 		await _settle()
 		root.size = Vector2i(3184, 2232)
@@ -194,6 +312,7 @@ func _run() -> void:
 	panels.close_panel(true)
 	panels.queue_free()
 	await process_frame
+	await _hud_routes()
 	print("MOBILE_PANELS_RESULTS: passed=", passed, " failed=", failed)
 	print("[SUITE_COMPLETE]")
 	quit(1 if failed else 0)

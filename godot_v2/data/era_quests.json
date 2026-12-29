@@ -65,7 +65,7 @@
         },
         {
           "id": "top_10_rank",
-          "label": "路径B（实业十强）：企业净资产跻身中关村前 10 名",
+          "label": "路径B（实业十强）：企业估值跻身中关村前 10 名",
           "kind": "net_worth_rank",
           "target_rank": 10
         }
@@ -151,7 +151,7 @@
       "main_paths": [
         {
           "id": "top_3_rank",
-          "label": "路径A（行业巅峰）：企业净资产登顶中关村前 3 强",
+          "label": "路径A（行业巅峰）：企业估值进入中关村前 3 强",
           "kind": "net_worth_rank",
           "target_rank": 3
         },

@@ -29,6 +29,8 @@ var founder_name: String = ""
 var founder_talent_id: String = ""
 
 var cash: int = 100000
+var service_equipment: int = 0  # 自营售后设备净值，非现金资产
+var empire: Dictionary = {}  # 历史经营记录。当前产权与商圈控制权始终由实际资产计算。
 var debt: int = 0
 var debt_monthly_rate: float = 0.0
 var reputation: int = 14
@@ -105,6 +107,7 @@ var stock_realized_profit: int = 0
 var ipo_completed: bool = false
 var ipo_valuation: int = 0
 var ipo_year: int = 0
+var ipo_month: int = 1  # 挂牌月份：板块名按年月判定（1992 年挂牌不得显示科创板）。默认 1 与 from_dict 对齐
 
 var legal_shield_active: bool = false
 var intel_reports: Array = []
@@ -155,6 +158,10 @@ var auto_ops_mode: int = 0
 var protect_retail: bool = true
 # v3.0 运营自动驾驶扩展：智能公允调价（每月结算前自动按当季行情与竞争力校准售价）
 var auto_fair_pricing: bool = false
+# 全权托管的补员偏好。仅对开启期间产生的岗位缺口生效。
+var auto_staffing_enabled: bool = true
+var staff_backfill: Dictionary = {}
+var last_staffing_turn: int = -1
 # v3.0.1 决策反馈闭环：上月真实托管战报 + 本月战略拍板队列 + 上月拍板结果回执（均向后兼容 SAVE_VERSION=3 旧档）
 var last_auto_ops_report: Dictionary = {}
 var pending_decisions: Array = []
@@ -324,7 +331,45 @@ func grace_months_left() -> int:
 func debt_interest(principal: int = -1) -> int:
 	if grace_months_left() > 0 or int(story_flags.get("comeback_opening_waiver_until", 0)) > turn_index:
 		return 0
-	return roundi((debt if principal < 0 else principal) * debt_monthly_rate)
+	if principal < 0:
+		return roundi(debt * debt_monthly_rate)
+	return roundi(principal * rate_for_remaining_debt(principal))
+
+
+# 普通还款先冲非抵押贷款，再冲物业抵押：sync_mortgages_to_total_debt 从末尾向前削减抵押，
+# 等价于「保留靠前的物业」。本函数同样按正序累加保留，故与 sync 的结果一致。
+# 预览与实还共用，不修改物业也不提前舍入利息。
+func rate_for_remaining_debt(remaining: int) -> float:
+	if remaining <= 0:
+		return 0.0
+	var secured := 0
+	var secured_interest := 0.0
+	for site in owned_sites:
+		var kept := _safe_int(site.get("mortgage_debt", 0), 0, 0, remaining - secured)
+		if kept <= 0:
+			continue
+		secured += kept
+		secured_interest += kept * _safe_float(site.get("mortgage_rate"), debt_monthly_rate, 0.0, 1.0)
+		if secured == remaining:
+			return secured_interest / remaining
+	if secured == 0 or remaining >= debt:
+		return debt_monthly_rate
+	var unsecured_rate := (debt * debt_monthly_rate - secured_interest) / (debt - secured)
+	return (secured_interest + (remaining - secured) * maxf(0.0, unsecured_rate)) / remaining
+
+
+# 售楼代偿和应急清算只结清本轮信用记录，主动归还已计息借款才有年度奖励。
+func finish_debt_cycle(voluntary: bool) -> bool:
+	if debt != 0:
+		return false
+	var eligible := voluntary and serviced_principal >= 10000 and last_debt_rep_year != year
+	debt_monthly_rate = 0.0
+	debt_cycle_peak = 0
+	serviced_principal = 0
+	if eligible:
+		last_debt_rep_year = year
+		add_reputation(5)
+	return eligible
 
 
 func configure_founder(raw_name: Variant, talent_id: Variant) -> void:
@@ -339,6 +384,11 @@ func founder_talent() -> Dictionary:
 static func new_month_ledger() -> Dictionary:
 	return {
 		"sales_revenue": 0,
+		# 以下为已计入销售额的客户订单，分项用于研发占比与年度汇算。
+		"own_sw_order_rev": 0,
+		"own_hw_order_rev": 0,
+		"agency_order_rev": 0,
+		"agency_cogs": 0,  # 销售成本中的代理部分，只作分项分析
 		"sales_cogs": 0,
 		"other_operating_rev": 0,
 		# 日常经营费用（与主营无关但属经常性支出）：签约金/猎头/培训/团建/公关/间谍/律师费/峰会等。
@@ -346,6 +396,9 @@ static func new_month_ledger() -> Dictionary:
 		# 混入费用会凭空抬高估值。
 		"operating_expense": 0,
 		"income_tax": 0,
+		# 自有产权处置增值税：卖楼时按成交价超出实付成本的部分计征 30%。
+		# 单列一桶而非塞进 income_tax —— 后者专指企业所得税，混列会让报表把两种税混成一项。
+		"property_tax": 0,
 		# 偶发非经营损益（净额，可正可负）：诉讼获赔/赔款、间谍反获赔偿、年度峰会奖金、事件赞助等。
 		# 刻意不进 other_operating_rev（同上，会抬高估值），也不留在 other_cash_net 里当垃圾桶。
 		"non_operating": 0,
@@ -433,12 +486,13 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 	var wonder_v: int = IndustrySim.wonders_book_value(self)
 	estate_v += wonder_v
 	var inv_v: int = total_inventory_cost()
-	var gross_nw: int = cash - debt + stock_v + estate_v + inv_v
+	var gross_nw: int = cash - debt + stock_v + estate_v + inv_v + service_equipment
 	# 定向增发引入外部机构股权后，创始人真实净资产按剩余股比折算（未增发时 100% 不变）
 	var ext_pct: float = clampf(ipo_external_equity_pct, 0.0, 0.45)
 	var nw: int = int(round(float(gross_nw) * (1.0 - ext_pct))) if (ext_pct > 0.0001 and gross_nw > 0) else gross_nw
 	return {
 		"cash": cash,
+		"service_equipment": service_equipment,
 		"debt": debt,
 		"stock_value": stock_v,
 		"estate_value": estate_v,
@@ -707,6 +761,10 @@ func set_auto_ops_mode(mode: int) -> void:
 	auto_ops_mode = clampi(mode, 0, 3)
 	auto_restock_enabled = auto_ops_mode >= 1
 	auto_renew_agencies = auto_ops_mode >= 3
+	if auto_ops_mode < 3:
+		staff_backfill.clear()
+	if auto_ops_mode == 0:
+		auto_fair_pricing = false
 
 
 func auto_restock_active() -> bool:
@@ -723,6 +781,16 @@ func auto_renew_active() -> bool:
 
 func auto_raise_active() -> bool:
 	return auto_ops_mode >= 3
+
+
+func auto_staffing_active() -> bool:
+	return auto_ops_mode >= 3 and auto_staffing_enabled
+
+
+func set_auto_staffing(enabled: bool) -> void:
+	auto_staffing_enabled = enabled
+	if not enabled:
+		staff_backfill.clear()
 
 
 func auto_fair_pricing_active() -> bool:
@@ -826,6 +894,8 @@ func to_dict() -> Dictionary:
 		"founder_name": founder_name,
 		"founder_talent_id": founder_talent_id,
 		"cash": cash,
+		"service_equipment": service_equipment,
+		"empire": empire.duplicate(true),
 		"debt": debt,
 		"debt_monthly_rate": debt_monthly_rate,
 		"reputation": reputation,
@@ -881,6 +951,7 @@ func to_dict() -> Dictionary:
 		"ipo_completed": ipo_completed,
 		"ipo_valuation": ipo_valuation,
 		"ipo_year": ipo_year,
+		"ipo_month": ipo_month,
 		"legal_shield_active": legal_shield_active,
 		"intel_reports": intel_reports.duplicate(true),
 		"active_lawsuits": active_lawsuits.duplicate(true),
@@ -919,6 +990,9 @@ func to_dict() -> Dictionary:
 		"auto_ops_mode": auto_ops_mode,
 		"protect_retail": protect_retail,
 		"auto_fair_pricing": auto_fair_pricing,
+		"auto_staffing_enabled": auto_staffing_enabled,
+		"staff_backfill": staff_backfill.duplicate(),
+		"last_staffing_turn": last_staffing_turn,
 		"last_auto_ops_report": last_auto_ops_report.duplicate(true),
 		"pending_decisions": pending_decisions.duplicate(true),
 		"last_decision_receipts": last_decision_receipts.duplicate(true),
@@ -1137,6 +1211,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.protagonist_title = String(d.get("protagonist_title", "南下商海实业客"))
 	st.configure_founder(d.get("founder_name"), d.get("founder_talent_id"))
 	st.cash = _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000)
+	st.service_equipment = _safe_int(d.get("service_equipment", 0), 0, 0, 1000000000000000)
+	st.empire = _dup_dict(d, "empire")
 	st.debt = _safe_int(d.get("debt", 0), 0, 0, 1000000000000000)
 	st.debt_monthly_rate = _safe_float(d.get("debt_monthly_rate", 0.0), 0.0, 0.0, 1.0)
 	st.reputation = _safe_int(d.get("reputation", 14), 14, 0, 100)
@@ -1169,10 +1245,16 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.next_generic_talent_id = _safe_int(d.get("next_generic_talent_id", 10001), 10001, 1, 1000000000)
 	st.next_oem_id = _safe_int(d.get("next_oem_id", 1), 1, 1, 1000000000)
 	st.owned_sites = _dup_record_array(d, "owned_sites")
+	# 旧档若只剩按揭，可从逐楼合同恢复原利率，避免继续沿用已结清的混合利率。
+	st.debt_monthly_rate = st.rate_for_remaining_debt(st.debt)
 	st.staff = _dup_record_array(d, "staff")
 	st.hired_talent_ids = _dup_dict(d, "hired_talent_ids")
 	st.agencies = _dup_record_array(d, "agencies")
 	st.active_projects = _dup_record_array(d, "active_projects")
+	# 旧项目有真实进度但缺少时间戳，只在迁移时补一次，之后停滞仍会减值。
+	for project in st.active_projects:
+		if not project.has("last_progress_turn") and float(project.get("pace_q_weight", 0.0)) > 0.0:
+			project["last_progress_turn"] = st.turn_index - 1
 	st.own_products = _dup_record_array(d, "own_products")
 	st.off_shelf_log = _dup_record_array(d, "off_shelf_log")
 	st.pending_orders = _dup_record_array(d, "pending_orders")
@@ -1210,6 +1292,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.ipo_completed = bool(d.get("ipo_completed", false))
 	st.ipo_valuation = _safe_int(d.get("ipo_valuation", 0), 0, 0, 1000000000000000)
 	st.ipo_year = _safe_int(d.get("ipo_year", 0), 0, 0, 9999)
+	# 旧档没有挂牌月份：回退为 1 月，板块名按该年 1 月判定（1992 年仍显示沪深主板）。
+	st.ipo_month = _safe_int(d.get("ipo_month", 1), 1, 1, 12)
 	st.legal_shield_active = bool(d.get("legal_shield_active", false))
 	st.intel_reports = _dup_record_array(d, "intel_reports")
 	st.active_lawsuits = _dup_record_array(d, "active_lawsuits")
@@ -1291,6 +1375,18 @@ static func from_dict(d: Dictionary) -> GameState:
 	else:
 		st.auto_ops_mode = 1 if st.auto_restock_enabled else 0
 	st.auto_fair_pricing = bool(d.get("auto_fair_pricing", false))
+	st.auto_staffing_enabled = d.get("auto_staffing_enabled", true) == true
+	st.last_staffing_turn = _safe_int(d.get("last_staffing_turn", -1), -1, -1, st.turn_index)
+	if st.auto_staffing_active():
+		var saved_targets := _dup_dict(d, "staff_backfill")
+		var total_target := _safe_int(saved_targets.get("total", 0), 0, 0, 10000)
+		if total_target > st.staff.size():
+			for room in ["lab", "sales", "mgmt"]:
+				var target_count := _safe_int(saved_targets.get(room, 0), 0, 0, total_target)
+				if target_count > 0:
+					st.staff_backfill[room] = target_count
+			if not st.staff_backfill.is_empty():
+				st.staff_backfill["total"] = total_target
 	var laor_raw: Variant = d.get("last_auto_ops_report", {})
 	st.last_auto_ops_report = (laor_raw as Dictionary).duplicate(true) if laor_raw is Dictionary else {}
 	st.pending_decisions = _dup_record_array(d, "pending_decisions")

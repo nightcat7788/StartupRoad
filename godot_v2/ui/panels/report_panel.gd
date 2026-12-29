@@ -2,6 +2,7 @@ class_name ReportPanel
 extends RefCounted
 
 const ContractView := preload("res://ui/panels/trade_contract_view.gd")
+const Review := preload("res://core/operating_review.gd")
 const ReviewView := preload("res://ui/panels/operating_review_view.gd")
 
 static var _receipts_collapsed: bool = true
@@ -58,7 +59,7 @@ class DualCostTrendChart extends Control:
 			var rd: Dictionary = rec as Dictionary
 			var rev: float = float(int(rd.get("sales_revenue", rd.get("revenue", 0))) + int(rd.get("other_operating_rev", 0)))
 			var fx: float = float(int(rd.get("fixed_cost", 0)))
-			var op: float = float(int(rd.get("operating_expense", 0)))
+			var op: float = float(Review.operating_cost(rd))
 			revs.append(rev)
 			fixeds.append(fx)
 			ops.append(op)
@@ -147,7 +148,7 @@ static func render(
 	var ev_now: Dictionary = ProgressionSim.evaluate_final_score(state, data)
 	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", ThemeFactory.fmt_compact_money(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
 	krow.add_child(UiWidgets.make_kpi_tile("可用现金", ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_AGENCY))
+	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名 · 按估值", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_AGENCY))
 	krow.add_child(UiWidgets.make_kpi_tile("当前终局预估评级", "%s级 · %d/%d分" % [String(ev_now.get("grade", "C")), int(ev_now.get("score", 0)), int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))], ThemeFactory.COL_GOLD))
 
 	# 顶部页签组：经营总览驾驶舱 / 分年代阶段目标链 / 中关村财富榜 / 里程碑与峰会奖杯
@@ -348,6 +349,7 @@ static func _render_financial_overview_tab(
 	founder.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	founder_box.add_child(founder)
 	body.add_child(ReportCurtainView.build_curtain_card(state, data, false, on_open_panel, on_tab))
+	EmpireView.add_summary(body, state, data)
 	ReportCurtainView.render_replacement(body, state, data, on_open_panel)
 	if state.turn_index > 0 and not state.last_decision_receipts.is_empty():
 		var rcp_list: Array = state.last_decision_receipts
@@ -497,7 +499,7 @@ static func _render_financial_overview_tab(
 		var pr_hb: HBoxContainer = HBoxContainer.new()
 		pr_hb.add_theme_constant_override("separation", 6)
 		dv.add_child(pr_hb)
-		var p_txt_c: String = String(pd_c.get("label", "")).replace("企业净资产跻身中关村前 10 名", "净资产进中关村前10名").replace("累计营业总收入突破 ¥1,500,000", "累计营收突破 ¥150万")
+		var p_txt_c: String = String(pd_c.get("label", "")).replace("企业估值跻身中关村前 10 名", "估值进中关村前10名").replace("累计营业总收入突破 ¥1,500,000", "累计营收突破 ¥150万")
 		var p_lbl_c: Label = UiWidgets.make_label(p_txt_c, 12, ThemeFactory.COL_GREEN_DARK if p_ok else ThemeFactory.COL_TEXT, true)
 		p_lbl_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_lbl_c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -596,11 +598,11 @@ static func _render_financial_overview_tab(
 
 	var gap_v: int = int(rk.get("gap_to_next", 0))
 	var tot_co_rep: int = int(rk.get("total", rk.get("list", []).size()))
-	var gap_s: String = "稳居中关村榜首！" if my_rank == 1 else "距上一名差 %s" % ThemeFactory.fmt_compact_money(gap_v)
-	rcv.add_child(UiWidgets.make_section_header("中关村全村 %d 强实时财富榜" % tot_co_rep, "我方当前第 %d 名 · %s" % [my_rank, gap_s]))
+	var gap_s := "位居榜首" if my_rank == 1 else ("距上一名差 %s" % ThemeFactory.fmt_compact_money(gap_v) if gap_v > 0 else "同估值按声望排序")
+	rcv.add_child(UiWidgets.make_section_header("中关村 %d 强实时财富榜" % tot_co_rep, "我方估值 %s · 第 %d 名 · %s" % [ThemeFactory.fmt_compact_money(int(rk.get("player_value", 0))), my_rank, gap_s]))
 
 	var rk_list: Array = rk.get("list", [])
-	var top_nw_val: int = maxi(1, int((rk_list[0] as Dictionary).get("value", 1))) if not rk_list.is_empty() else 1
+	var top_value: int = maxi(1, int((rk_list[0] as Dictionary).get("value", 1))) if not rk_list.is_empty() else 1
 	var shown_player: bool = false
 	for i in range(mini(5, rk_list.size())):
 		var co: Dictionary = rk_list[i]
@@ -620,7 +622,7 @@ static func _render_financial_overview_tab(
 		rhb.add_child(cnl)
 		var rbar: ProgressBar = ProgressBar.new()
 		rbar.max_value = 100.0
-		rbar.value = clampf(float(int(co["value"])) / float(top_nw_val) * 100.0, 6.0, 100.0)
+		rbar.value = clampf(float(int(co["value"])) / float(top_value) * 100.0, 6.0, 100.0)
 		rbar.show_percentage = false
 		rbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -643,6 +645,7 @@ static func _render_financial_overview_tab(
 		mhb.add_child(UiWidgets.make_badge("第%d名" % my_rank, ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 		var mnl: Label = UiWidgets.make_label("★ %s（我方企业）" % String(me_c["name"]), 12, ThemeFactory.COL_AMBER_HOVER, true)
 		mnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mnl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mhb.add_child(mnl)
 		mhb.add_child(UiWidgets.make_label(ThemeFactory.fmt_compact_money(int(me_c["value"])), 12, ThemeFactory.COL_AMBER_HOVER, true))
 
@@ -673,13 +676,14 @@ static func _render_financial_overview_tab(
 	var asset_bar: PanelContainer = PanelContainer.new()
 	asset_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 9, 1, 12, 6))
 	body.add_child(asset_bar)
-	var asset_lbl: Label = UiWidgets.make_label("净资产构成（%s）：可用现金 %s − 负债 %s + 持股账面市值 %s + 自持房产/土地 %s + 库存成本 %s" % [
+	var asset_lbl: Label = UiWidgets.make_label("净资产构成（%s）：可用现金 %s − 负债 %s + 持股账面市值 %s + 自持房产/土地 %s + 库存成本 %s + 售后设备 %s" % [
 		ThemeFactory.fmt_compact_money(int(ab_r["net_worth"])),
 		ThemeFactory.fmt_compact_money(int(ab_r["cash"])),
 		ThemeFactory.fmt_compact_money(int(ab_r["debt"])),
 		ThemeFactory.fmt_compact_money(int(ab_r["stock_value"])),
 		ThemeFactory.fmt_compact_money(int(ab_r["estate_value"])),
 		ThemeFactory.fmt_compact_money(int(ab_r["inventory_cost"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["service_equipment"])),
 	], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB, true)
 	asset_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	asset_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -692,6 +696,7 @@ static func _render_financial_overview_tab(
 		body.add_child(bd_card)
 		var pat_rev_v: int = int(bd.get("patent_rev", 0))
 		var prop_rev_v: int = int(bd.get("property_rev", 0))
+		var wages := int(bd.get("payroll", 0)) + int(bd.get("frontline_payroll", 0))
 		var pilot := int(bd.get("pilot_stock_transfer", 0))
 		var inv_buy_v: int = int(bd.get("inventory_purchase", 0)) - pilot
 		var pat_rev_s: String = " + 专利版税 %s" % ThemeFactory.fmt_compact_money(pat_rev_v) if pat_rev_v > 0 else ""
@@ -699,12 +704,12 @@ static func _render_financial_overview_tab(
 		var inv_buy_s: String = " · 本月进货投入 %s（入库计成本）" % ThemeFactory.fmt_compact_money(inv_buy_v) if inv_buy_v > 0 else ""
 		if pilot > 0:
 			inv_buy_s += " · 试产转入库存 %s（已从立项费转出，本月未重复付款）" % ThemeFactory.fmt_compact_money(pilot)
-		var bd_l1: Label = UiWidgets.make_label("上月商品营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）%s" % [
-			ThemeFactory.fmt_compact_money(int(bd.get("revenue", 0))),
+		var bd_l1: Label = UiWidgets.make_label("上月商品营收 %s（零售及分销 %d 件）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）%s" % [
+			ThemeFactory.fmt_compact_money(int(bd.get("sales_revenue", bd.get("revenue", 0)))),
 			int(bd.get("units", 0)),
 			pat_rev_s,
 			prop_rev_s,
-			ThemeFactory.fmt_compact_money(int(bd.get("payroll", 0))),
+			ThemeFactory.fmt_compact_money(wages),
 			ThemeFactory.fmt_compact_money(int(bd.get("rent", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("ad_spend", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))),
@@ -721,29 +726,10 @@ static func _render_financial_overview_tab(
 		# v3.0.1 负现金流最大出血点自动高亮（sources/sinks 归因补齐）
 		var net_m_cf: int = int(bd.get("month_cash_delta", int(state.last_month_summary.get("net_delta", 0))))
 		if net_m_cf < 0:
-			var sinks: Array = [
-				{"lbl": "团队工资", "val": int(bd.get("payroll", 0))},
-				{"lbl": "地标房租", "val": int(bd.get("rent", 0))},
-				{"lbl": "广宣投放", "val": int(bd.get("ad_spend", 0))},
-				{"lbl": "利息与法务", "val": int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))},
-				{"lbl": "进货补库", "val": inv_buy_v},
-				{"lbl": "研发与经营费用", "val": int(bd.get("operating_expense", 0)) + pilot - service_cost},
-				{"lbl": "售后与技术支持", "val": service_cost},
-				{"lbl": "物业持有费", "val": int(bd.get("holding_cost", 0))},
-			]
-			var top_sink_lbl: String = ""
-			var top_sink_val: int = 0
-			var total_sink: int = 0
-			for sk in sinks:
-				var sv: int = maxi(0, int((sk as Dictionary)["val"]))
-				total_sink += sv
-				if sv > top_sink_val:
-					top_sink_val = sv
-					top_sink_lbl = String((sk as Dictionary)["lbl"])
-			if top_sink_val > 0 and total_sink > 0:
-				var sink_pct: int = int(round(float(top_sink_val) * 100.0 / float(total_sink)))
-				var sink_l: Label = UiWidgets.make_label("⚠ 亏损归因：本月净流出 %s · 最大单一支出为【%s】%s（占总支出 %d%%），建议优先优化该项。" % [
-					ThemeFactory.fmt_compact_money(-net_m_cf), top_sink_lbl, ThemeFactory.fmt_compact_money(top_sink_val), sink_pct
+			var sink := Review.largest_cash_outflow(bd)
+			if not sink.is_empty():
+				var sink_l: Label = UiWidgets.make_label("本月现金净流出 %s，最大支出为【%s】%s，占已列支出的 %d%%。" % [
+					ThemeFactory.fmt_compact_money(-net_m_cf), sink.label, ThemeFactory.fmt_compact_money(sink.amount), sink.percent
 				], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
 				sink_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				bd_vb.add_child(sink_l)
@@ -779,7 +765,7 @@ static func _render_financial_overview_tab(
 		for op_sc in state.own_products:
 			best_own_sc = maxi(best_own_sc, int(op_sc.get("weighted_score", 0)))
 		var thr_r: Dictionary = ProgressionSim.annual_award_thresholds(state.year)
-		var goal_lbl: Label = UiWidgets.make_label("本年冲奖标尺：自研评分 ≥ %d 分（当前最高 %d） · 团队 ≥ %d 人且均忠 ≥ 80 · 或年末净资产进前 3" % [int(thr_r["score_bar"]), best_own_sc, int(thr_r["min_emp"])], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		var goal_lbl: Label = UiWidgets.make_label("本年冲奖标尺：自研评分 ≥ %d 分（当前最高 %d） · 团队 ≥ %d 人且均忠 ≥ 80 · 或年末估值进前 3" % [int(thr_r["score_bar"]), best_own_sc, int(thr_r["min_emp"])], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 		goal_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		aw_flow.add_child(goal_lbl)
@@ -857,20 +843,30 @@ static func _render_financial_overview_tab(
 			rh.add_child(UiWidgets.make_label("现金 %s%s" % ["+" if cash_chg >= 0 else "", ThemeFactory.fmt_compact_money(cash_chg)], ThemeFactory.FONT_BODY, ThemeFactory.COL_GREEN_DARK if cash_chg >= 0 else ThemeFactory.COL_RED_DARK, true))
 
 
-# 对照设计稿 #11 页签「中关村N强财富榜」：全村净资产实时排行
-# 真实来源 RivalAiSim.company_rankings（我方净资产 + 各活跃友商资产实时快照，按净资产降序）
+# 估值分项与名次取自同一份榜单快照，财务页仍独立展示账面净资产。
 static func _render_rankings_tab(body: VBoxContainer, rk: Dictionary, my_rank: int, tot_co: int) -> void:
+	var valuation: Dictionary = rk.get("valuation", {})
 	body.add_child(UiWidgets.make_console_section_header(
-		"中关村 %d 强 · 全村实时财富榜" % tot_co,
-		"按净资产实时排序 · 我方当前第 %d 名 · 数据来源 RivalAiSim.company_rankings（我方净资产与各友商资产实时快照）" % my_rank,
-		ThemeFactory.FONT_SECTION
+		"我方企业估值 %s · 第 %d / %d 名" % [ThemeFactory.fmt_compact_money(int(rk.get("player_value", 0))), my_rank, tot_co],
+		"财富榜按企业估值排序。自研迭代、盈利代理与子公司经营可提升估值。渠道价值已计入品牌，按近一年真实销量与毛利核算。物业按预计挂牌净价折算，账面净资产仍按市价。"
 	))
+	var parts := HFlowContainer.new()
+	parts.add_theme_constant_override("h_separation", 6)
+	parts.add_theme_constant_override("v_separation", 4)
+	body.add_child(parts)
+	for item in [["net_worth", "净资产"], ["earnings", "近 36 个月盈利贡献"], ["technology", "自研技术"], ["pipeline", "在研项目"], ["brand", "品牌与渠道"], ["subsidiary", "子公司业务"], ["estate_adjustment", "物业变现折价"]]:
+		if item[0] in ["subsidiary", "estate_adjustment"] and int(valuation.get(item[0], 0)) == 0:
+			continue
+		var amount := ThemeFactory.fmt_compact_money(int(valuation.get(item[0], 0)))
+		parts.add_child(UiWidgets.make_badge("%s %s" % [item[1], amount], ThemeFactory.COL_PRIMARY_SOFT if item[0] == "net_worth" else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT))
+	if int(valuation.get("channel", 0)) > 0:
+		parts.add_child(UiWidgets.make_badge("其中渠道 %s" % ThemeFactory.fmt_compact_money(valuation.channel), ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
 	var rk_list: Array = rk.get("list", [])
 	if rk_list.is_empty():
 		# V2.8 统一空态块：财富榜无数据时给出可读的空态，而不是一行灰字
 		body.add_child(UiWidgets.make_empty_state("暂无财富榜数据。", "全村公司排行将在首个结算月后自动生成", "", true))
 		return
-	var top_nw_rk: int = maxi(1, int((rk_list[0] as Dictionary).get("value", 1)))
+	var top_value: int = maxi(1, int((rk_list[0] as Dictionary).get("value", 1)))
 	var vp_w_rk: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
 	var grid_rk: GridContainer = GridContainer.new()
 	grid_rk.columns = ThemeFactory.responsive_grid_columns(vp_w_rk, 2, 430.0)
@@ -896,7 +892,7 @@ static func _render_rankings_tab(body: VBoxContainer, rk: Dictionary, my_rank: i
 		rh.add_child(nm_l)
 		var rbar: ProgressBar = ProgressBar.new()
 		rbar.max_value = 100.0
-		rbar.value = clampf(float(int(co.get("value", 0))) / float(top_nw_rk) * 100.0, 3.0, 100.0)
+		rbar.value = clampf(float(int(co.get("value", 0))) / float(top_value) * 100.0, 3.0, 100.0)
 		rbar.show_percentage = false
 		rbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -942,7 +938,7 @@ static func _render_milestones_awards_tab(body: VBoxContainer, state: GameState,
 	awv.add_child(UiWidgets.make_section_header("年度中关村科技峰会奖杯陈列（已获 %d 届大奖）" % state.annual_awards.size(), "每年 12 月评选：最佳自研科技、最佳雇主与商业领航者大奖"))
 	if state.annual_awards.is_empty():
 		# V2.8 统一空态块：尚未获奖时展示空态块，与其他面板空态保持同形
-		awv.add_child(UiWidgets.make_empty_state("尚未获得峰会大奖", "每年 12 月按自研评分、团队口碑与净资产排名评选。", "", true))
+		awv.add_child(UiWidgets.make_empty_state("尚未获得峰会大奖", "每年 12 月按自研评分、团队口碑与企业估值排名评选。", "", true))
 	for aw in state.annual_awards:
 		awv.add_child(_build_award_row(aw, false))
 

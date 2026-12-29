@@ -1565,8 +1565,12 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 			badge = "V%d 代际迭代：%s · 起步 +%d%% · 4月换机潮 +%d%%" % [next_ver, cut_txt, int(init_prog), int(round(wave_boost * 100.0))]
 		if has_cliff:
 			badge += " · 断崖研发 +20%"
+	var launch_bonus := ProductLegacy.awareness_bonus(state, category_id)
+	if launch_bonus > 0:
+		badge += " · 系列口碑带来上市知名度 +%d" % launch_bonus
 	return {
 		"category_id": category_id,
+		"legacy_awareness": launch_bonus,
 		"next_version": next_ver,
 		"has_predecessor": has_pred,
 		"cliff_pivot": has_cliff,
@@ -2096,9 +2100,25 @@ static func cancel_project(state: GameState, proj_id: int) -> Dictionary:
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
-static func settle_monthly_research(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
+# 迭代中验证的共用组件可以降低前代的售后工作量。只按实际研发进度和
+# 本月同品类旧版正毛利认定，签约、继承进度、买来的产品均不产生抵扣。
+static func _support_reuse(state: GameState, project: Dictionary, progress_gain: float) -> int:
+	if progress_gain <= 0.0 or int(project.get("version", 1)) < 2:
+		return 0
+	var family_margin := 0
+	for item in state.own_products:
+		if int(item.get("category_id", -1)) != int(project.category_id) or int(item.get("version", 1)) >= int(project.version):
+			continue
+		if not bool(item.get("acquired_from_rival", false)) and not bool(item.get("obsolete", false)):
+			family_margin += int(item.get("last_month_gross_profit", 0))
+	var work_value := maxi(0, int(project.get("budget", 0))) * minf(progress_gain, 100.0) / 100.0
+	return roundi(minf(maxi(0, family_margin) * 0.02, work_value * 0.10))
+
+
+static func settle_monthly_research(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> int:
 	if state.active_projects.is_empty():
-		return
+		return 0
+	var reuse_savings := 0
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
 	var lab_count: int = int(lab_info.get("count", 0))
 	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
@@ -2132,6 +2152,8 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		proj["progress"] = next_p
 		# 按月度实际推进进度加权累计节奏品质修正，封死「前 85% 冲刺、末月切精雕」白嫖漏洞
 		if prog_delta > 0.001:
+			proj["last_progress_turn"] = state.turn_index
+			reuse_savings += _support_reuse(state, proj, prog_delta)
 			var pace_q_m: float = float(int(pace_d.get("quality_bonus", 0)))
 			proj["pace_q_weighted_sum"] = float(proj.get("pace_q_weighted_sum", 0.0)) + pace_q_m * prog_delta
 			proj["pace_q_weight"] = float(proj.get("pace_q_weight", 0.0)) + prog_delta
@@ -2199,6 +2221,7 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 			remaining.append(proj)
 	state.active_projects = remaining
 	_ensure_priority_project(state)
+	return reuse_savings
 
 
 static func _launch_finished_project(
@@ -2513,6 +2536,8 @@ static func _finalize_product(
 		is_new_pioneer_m
 	)
 
+	# 发布时一次性继承本系列最高荣誉，在研期间走红的前代同样有效。
+	var launch_bonus := ProductLegacy.awareness_bonus(state, cat_id)
 	var prod: Dictionary = {
 		"id": state.next_product_id,
 		"name": String(proj.get("name", "自研新品")),
@@ -2570,7 +2595,8 @@ static func _finalize_product(
 		"early_shipped": early_ship,
 		"protection_level": 0,
 		"sales_channel": 0,
-		"awareness": clampf(36.0 + float(state.reputation) * 0.35 + float(weighted_score) * 0.18 + float(plat_fin.get("awareness_bonus", 0.0)), 36.0, 82.0),
+		"legacy_awareness": launch_bonus,
+		"awareness": clampf(36.0 + float(state.reputation) * 0.35 + float(weighted_score) * 0.18 + float(plat_fin.get("awareness_bonus", 0.0)), 36.0, 82.0) + launch_bonus,
 		"last_launch_promo_turn": -99,
 	}
 	state.next_product_id += 1
@@ -2626,7 +2652,10 @@ static func frontline_staffing(state: GameState) -> Dictionary:
 	var rev_total: float = 0.0
 	for i in range(state.history.size() - n, state.history.size()):
 		var row: Dictionary = state.history[i] as Dictionary
-		var r_m: float = float(int(row.get("sales_revenue", 0)) + int(row.get("other_operating_rev", 0)))
+		# 子公司有独立运营成本，不能再按其全额营收配置总部一线人手和渠道管理费。
+		var other := maxi(0, int(row.get("other_operating_rev", 0)))
+		var subsidiary := clampi(int(row.get("ma_operating_income", 0)), 0, other)
+		var r_m := float(int(row.get("sales_revenue", 0)) + other - subsidiary)
 		if r_m <= 0.0:
 			continue
 		rev_total += r_m
@@ -2758,6 +2787,8 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 
 
 static func salvage_own_product_stock(state: GameState, op: Dictionary) -> int:
+	# 到龄、手动下架和换代共用此入口。先留档，余货回收不算销量。
+	ProductLegacy.archive(state, op)
 	var rem_stk: int = maxi(0, int(op.get("stock", 0)))
 	if rem_stk <= 0:
 		return 0

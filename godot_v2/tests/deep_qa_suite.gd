@@ -533,8 +533,8 @@ func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
 	var bk_raw: int = int(ev_end.get("raw_score", -1))
 	_assert(bk_raw > bk_score and bk_score == int(floor(float(bk_raw) * ProgressionSim.BANKRUPT_SCORE_RATIO)),
 		"Bankruptcy: score is discounted from raw_score (raw=%d score=%d)" % [bk_raw, bk_score])
-	_assert(int(ev_end.get("score_max", 0)) == ProgressionSim.SCORE_MAX and ProgressionSim.SCORE_MAX == 104,
-		"Bankruptcy: evaluate_final_score exposes score_max=104 (UI must not hardcode 100)")
+	_assert(int(ev_end.get("score_max", 0)) == ProgressionSim.SCORE_MAX and ProgressionSim.SCORE_MAX == 110,
+		"Bankruptcy: evaluate_final_score exposes score_max=110 (UI must not hardcode 100)")
 	# 对照：同一局只翻转 bankrupt 标志，raw_score 必须不变（折算只作用于 score）
 	var st_same: GameState = GameState.from_dict(st_bk.to_dict())
 	st_same.bankrupt = false

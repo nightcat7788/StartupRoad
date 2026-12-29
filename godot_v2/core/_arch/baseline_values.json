@@ -1,0 +1,100 @@
+{
+  "rules": {
+    "rng_scan_rule": "rng-consume-point/v1：消费点标识 = <文件>:<行号>#<该行内第 N 个 rng.* 调用>；#N 锚定在行内，不跨行累加",
+    "stream_rule": "rng-stream/v1：流按种子公式划界；条件播种点（rng!=null 时复用传入流）算创建点但不算独立流",
+    "field_access_rule": "pv-field-access/v1：pv.<key> 读取三形态 = .get(\"k\") / [\"k\"] / .k，等价计入",
+    "adjacency_rule": "merge-adjacency/v1：可合并判定 = 相邻 1-2 行 + 同一金额变量 + 同一桶名，三者同时成立才计为可合并点位",
+    "bucket_extract_rule": "ledger-bucket/v1：桶名集合 = new_month_ledger() 静态键 ∪ record_ledger 纯字面量实参 ∪ 条件表达式两侧操作数",
+    "internal_access_rule": "internal-read-write/v1：类内读取与类内写入分开统计（w_int_sites 只记写入、r_int_sites 只记读取）；误把读取计入写入会使可下沉候选从 58 被压到 11 而不报错",
+    "dynamic_access_rule": "dynamic-access/v1：扫描 8 种形态 F1-F8（F1/F2 接收者按 GameState 声明类型判定，F3-F8 的字段名在调用点求值）；core 内 state.*_meta 调用点必须全落在 6 个 meta 兜底助手内；守卫策略由基线违规数决定（0⇒硬门禁，>0⇒棘轮）",
+    "scope": "core/**/*.gd + 探针函数直接调用的跨模块只读接口"
+  },
+  "counts": {
+    "probes": 6,
+    "golden_keys": 19
+  },
+  "probes": {
+    "na_ipo_preview": {
+      "probe_fn": "_probe_na_ipo",
+      "keys": [
+        "dilute_pct",
+        "eligible",
+        "net_raise",
+        "valuation"
+      ]
+    },
+    "mortgage_quote": {
+      "probe_fn": "_probe_mortgage",
+      "keys": [
+        "can_mortgage",
+        "est_monthly_interest",
+        "max_loan",
+        "monthly_rate"
+      ]
+    },
+    "estimate_project_cost": {
+      "probe_fn": "_probe_project",
+      "keys": [
+        "cat_id",
+        "dev_cost"
+      ]
+    },
+    "share_buyback_preview": {
+      "probe_fn": "_probe_buyback",
+      "keys": [
+        "add_shares",
+        "cost",
+        "safe_floor"
+      ]
+    },
+    "estimate_monthly_fixed_cost": {
+      "probe_fn": "_probe_fixed_cost",
+      "keys": [
+        "fixed_cost"
+      ]
+    },
+    "order_fulfill_preview": {
+      "probe_fn": "_probe_order",
+      "keys": [
+        "cloud_cost",
+        "gross_rev",
+        "net_gain",
+        "restock_cost",
+        "true_profit"
+      ]
+    }
+  },
+  "golden_values": {
+    "estimate_monthly_fixed_cost": {
+      "fixed_cost": 1740
+    },
+    "estimate_project_cost": {
+      "cat_id": 0,
+      "dev_cost": 95500
+    },
+    "mortgage_quote": {
+      "can_mortgage": true,
+      "est_monthly_interest": 108500,
+      "max_loan": 15500000,
+      "monthly_rate": 0.007
+    },
+    "na_ipo_preview": {
+      "dilute_pct": 0.1316,
+      "eligible": true,
+      "net_raise": 150655680,
+      "valuation": 1144800000
+    },
+    "order_fulfill_preview": {
+      "cloud_cost": 0,
+      "gross_rev": 22000,
+      "net_gain": 22000,
+      "restock_cost": 0,
+      "true_profit": 16000
+    },
+    "share_buyback_preview": {
+      "add_shares": 45274,
+      "cost": 1820000,
+      "safe_floor": 150000
+    }
+  }
+}

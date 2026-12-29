@@ -470,7 +470,7 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.8.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "4.0.0"))
 	var save_v: VBoxContainer = _make_setting_card(col_right, "存档与提醒", "v%s · %s" % [ver_s, PlatformBridge.get_platform_summary()])
 
 	# F5 在面板关闭时直接把当前进度写入存档槽 1（无二次确认），文案必须如实说明
@@ -667,7 +667,7 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_v.add_child(cl)
 
-	# 对照设计稿 #15 右栏：六维 104 分制分项进度条明细
+	# 对照设计稿 #15 右栏：各维度分项进度条明细
 	var bd_bay: PanelContainer = PanelContainer.new()
 	bd_bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bd_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 10))
@@ -684,9 +684,10 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	var steam_row: HBoxContainer = HBoxContainer.new()
 	steam_row.add_theme_constant_override("separation", 8)
 	box.add_child(steam_row)
+	EmpireView.add_summary(box, state, data, true)
 	steam_row.add_child(UiWidgets.make_badge("✓ %d/%d 商业成就已同步至 Steamworks" % [ach_unlocked_end, ProfileStore.ACHIEVEMENTS.size()], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	steam_row.add_child(UiWidgets.make_badge("Steam成就联动" if PlatformBridge.is_steam_active() else "本地档案 · Steam 映射就绪", ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
-	steam_row.add_child(UiWidgets.make_badge("v3.8.0", ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
+	steam_row.add_child(UiWidgets.make_badge("v4.0.0", ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
 
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)

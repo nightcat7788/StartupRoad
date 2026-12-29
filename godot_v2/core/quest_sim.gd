@@ -3,7 +3,7 @@ extends RefCounted
 
 # v2.8 分年代阶段目标链（A 方案）：
 # 每个时代包含「双路径主线（完成任一即达标，兼顾自研流与代理/资本流）」+「3 项支线目标」。
-# 奖励以行业声望、阶段称号与展销会免单权益为主，适度现金为辅，不破坏终局 104 分制评级分布。
+# 奖励以行业声望、阶段称号与展销会免单权益为主，适度现金为辅，不破坏终局评级分布。
 
 
 static func active_era_def(state: GameState, data: DataLoader) -> Dictionary:

@@ -7,23 +7,23 @@ extends RefCounted
 const DIFF_CARDS: Array = [
 	{
 		"id": "easy", "label": "轻松", "sub": "先学会做生意",
-		"bullets": "友商成长慢一拍 · 前几年没人抢地段 · 银行利率更低(0.80%)",
+		"bullets": "对手上新较慢 · 银行月息 0.80%",
 		"warn": "",
 	},
 	{
-		"id": "standard", "label": "标准", "sub": "和历史同一个速度",
-		"bullets": "旧存档默认 · 标准四探针基准 · 银行月息 0.90%",
+		"id": "standard", "label": "标准", "sub": "稳步拓展市场",
+		"bullets": "早期争渠道 · 中期拼周转 · 银行月息 0.90%",
 		"warn": "",
 	},
 	{
-		"id": "challenge", "label": "挑战", "sub": "1988 年起有人抢你",
-		"bullets": "友商品质 +3 · 发品扩楼更快 · 通关铭刻银色「挑战」徽章",
-		"warn": "对手会更早进场，第一年现金要留足。",
+		"id": "challenge", "label": "挑战", "sub": "更快的新品竞争",
+		"bullets": "对手品质 +3 · 银行月息 0.95% · 银色「挑战」徽章",
+		"warn": "扩张时留足下月的工资和进货款。",
 	},
 	{
-		"id": "hardcore", "label": "硬核", "sub": "1986 年起没人让你",
-		"bullets": "友商品质 +6 · 挖角更凶 · 银行月息 1.00% · 金色「★硬核」徽章",
-		"warn": "对手会更早进场，第一年现金要留足。",
+		"id": "hardcore", "label": "硬核", "sub": "争夺行业龙头",
+		"bullets": "对手品质 +6 · 银行月息 1.00% · 金色「★硬核」徽章",
+		"warn": "扩张时留足下月的工资和进货款。",
 	},
 ]
 
@@ -62,7 +62,7 @@ static func build_popover(cur_id: String, vp_w: float, on_select: Callable, on_c
 	var hdr: HBoxContainer = HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
 	vb.add_child(hdr)
-	var hl: Label = UiWidgets.make_label("选择竞争难度（只调友商强度与银行利率，不扣玩家现金）", 13, ThemeFactory.COL_TEXT, true)
+	var hl: Label = UiWidgets.make_label("竞争难度影响对手、借款利率和做空压力", 13, ThemeFactory.COL_TEXT, true)
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(hl)
 	var b_x: Button = Button.new()

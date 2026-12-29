@@ -105,7 +105,7 @@ var _labels_hint_left: float = 0.0
 var labels_draw_count: int = 0
 var _cached_sys_phase: float = 0.0
 var _cached_sys_phase_msec: int = -10000
-var _campaign_only := false
+var _idle_only := false
 var _modal_paused: bool = false
 var _modal_pause_countdown: int = 0
 var _background_paused := false
@@ -499,7 +499,7 @@ func _draw_3d_map_labels_overlay() -> void:
 	_label_hit_rects.clear()
 	if _map_labels_overlay == null or _maquette == null or size.x < 100.0:
 		return
-	var anchors: Array[Dictionary] = _maquette.get_map_label_anchors(_campaign_only)
+	var anchors: Array[Dictionary] = _maquette._idle_signs if _idle_only else _maquette.get_map_label_anchors()
 	if anchors.is_empty():
 		return
 	var cam_dist: float = float(_maquette.cam_dist)
@@ -513,6 +513,8 @@ func _draw_3d_map_labels_overlay() -> void:
 	var reg_font: Font = ThemeFactory.get_cjk_font()
 	var canvas_xf := _map_labels_overlay.get_screen_transform()
 	var canvas_inv := canvas_xf.affine_inverse()
+	var brand_color: Color = _maquette._brand_material.albedo_color if _maquette._brand_material != null else ThemeFactory.COL_PRIMARY
+	var brand_name := state.company_name.strip_edges().left(6) if state != null else ""
 
 	var candidates: Array[Dictionary] = []
 	for a in anchors:
@@ -558,8 +560,12 @@ func _draw_3d_map_labels_overlay() -> void:
 		elif kind == "ad_banner":
 			prio = 88
 		elif kind == "landmark":
-			if bool(a.get("is_hq", false)):
+			if bool(a.get("flagship", false)):
+				prio = 86
+			elif bool(a.get("is_hq", false)):
 				prio = 85
+			elif a.get("mode") == "owned":
+				prio = 78 if not String(a.get("district", "")).is_empty() else 76
 			elif bool(a.get("is_owned", false)):
 				prio = 75
 			elif bool(a.get("is_nemesis", false)):
@@ -602,6 +608,8 @@ func _draw_3d_map_labels_overlay() -> void:
 	var bot_safe: float = size.y - 82.0
 
 	var eff_label_cap: int = 16 if (is_far or active_filter == "vacant") else MAX_MAP_LABELS
+	var marked_districts := {}
+	var brand_count := 0
 	for cand in candidates:
 		# 标签硬上限：近中景严格 MAX_MAP_LABELS 防文字墙；远景紧凑圆标与空地筛选态放宽至 16 让「拍」标牌稳定可见
 		if drawn_n >= eff_label_cap and not bool(cand["hl"]):
@@ -612,6 +620,11 @@ func _draw_3d_map_labels_overlay() -> void:
 		var is_hl: bool = bool(cand["hl"])
 		var prio: int = int(cand["prio"])
 		var lid: int = int(cand["id"])
+		var branded: bool = kind == "landmark" and a.get("mode") == "owned"
+		var district := String(a.get("district", "")) if branded else ""
+		var district_sign := not district.is_empty() and (is_hl or not marked_districts.has(district))
+		if _idle_only and branded and brand_count >= 4:
+			continue
 
 		var title: String = String(a.get("title", ""))
 		var tag_txt: String = ""
@@ -679,8 +692,9 @@ func _draw_3d_map_labels_overlay() -> void:
 			var is_con_a: bool = bool(a.get("is_constructing", false))
 			var role_k: String = String(a.get("role", ""))
 			var fl_i: int = int(a.get("floors", 12))
-			var show_kpi: bool = is_closeup or (not is_far and is_hl) or (_selected_landmark_id == lid)
-			if is_far and not is_hl:
+			var show_kpi: bool = not _idle_only and (is_closeup or (not is_far and is_hl) or (_selected_landmark_id == lid))
+			var first_sign := branded and _idle_only and brand_count == 0
+			if is_far and not is_hl and not district_sign and not first_sign and not bool(a.get("flagship", false)):
 				is_badge = true
 				badge_bg = ThemeFactory.COL_SURFACE_RAISED
 				if is_hq_a:
@@ -805,6 +819,28 @@ func _draw_3d_map_labels_overlay() -> void:
 						tag_bg = ThemeFactory.COL_AGENCY_SOFT
 				if show_kpi:
 					sub_txt = _format_closeup_kpi(a, lid, is_hq_a, is_own_a, is_riv_a, is_vac_a, is_land_a, is_con_a, role_k, fl_i)
+			if branded:
+				# 已买断的楼才带企业标。每个商圈只在一栋可见楼上标出主导权。
+				ptr_col = brand_color
+				if is_badge:
+					badge_bg = brand_color
+					badge_bd = ThemeFactory.COL_GOLD if not district.is_empty() else Color.WHITE
+					badge_tx = Color.WHITE
+				else:
+					if _idle_only or is_hq_a:
+						title = brand_name
+					elif not brand_name.is_empty():
+						title = "%s · %s" % [brand_name.left(4), title.left(7)]
+					if bool(a.get("flagship", false)):
+						tag_txt = "旗舰总部"
+					elif district_sign:
+						tag_txt = "主导 · %s" % district
+					if not district.is_empty() or bool(a.get("flagship", false)):
+						tag_col = ThemeFactory.COL_BRAND_NAVY
+						tag_bg = ThemeFactory.COL_GOLD_LIGHT
+					else:
+						tag_col = Color.WHITE
+						tag_bg = brand_color
 
 		var fsize: int = 12 if kind == "street" else (12 if kind == "landmark_public" else (14 if (is_hl or is_closeup or prio >= 75) else 12))
 		if ThemeFactory.touch_mode_active:
@@ -831,7 +867,7 @@ func _draw_3d_map_labels_overlay() -> void:
 				tag_h = tgsz.y + 2.0
 			if not sub_txt.is_empty():
 				sub_sz = reg_font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize)
-			var top_row_w: float = t_sz.x + ((6.0 + tag_w) if tag_w > 0.0 else 0.0)
+			var top_row_w: float = t_sz.x + ((6.0 + tag_w) if tag_w > 0.0 else 0.0) + (fsize + 5.0 if branded else 0.0)
 			box_w = maxf(top_row_w, sub_sz.x) + pad_x * 2.0
 			box_h = t_sz.y + pad_y * 2.0 + ((sub_sz.y + 2.0) if not sub_txt.is_empty() else 0.0)
 		var pill: Rect2 = Rect2(scr.x - box_w * 0.5, scr.y - stem_h - box_h, box_w, box_h)
@@ -881,9 +917,13 @@ func _draw_3d_map_labels_overlay() -> void:
 		if anchor_occluded and not is_hl and prio < 80:
 			continue
 
-		if kind == "ad_banner":
-			# 将广告标题的基线对齐到屏幕像素，避免缩放和镜头缓动时笔画发虚。
-			var text_start := pill.position + Vector2(pad_x, pad_y + use_fnt.get_ascent(fsize))
+		if branded:
+			brand_count += 1
+			if district_sign and not bool(a.get("flagship", false)):
+				marked_districts[district] = true
+		if kind == "ad_banner" or (branded and not is_badge):
+			# 将广告和企业招牌标题的基线对齐到屏幕像素。
+			var text_start := pill.position + Vector2(pad_x + (fsize + 5.0 if branded else 0.0), pad_y + use_fnt.get_ascent(fsize))
 			pill.position += canvas_inv * (canvas_xf * text_start).round() - text_start
 		_label_placed_rects.append(pill)
 		if not is_hl:
@@ -894,6 +934,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			"kind": kind,
 			"id": lid,
 			"hl": is_hl,
+			"branded": branded,
 			"is_badge": is_badge,
 			"badge_glyph": badge_glyph,
 			"badge_bg": badge_bg,
@@ -1055,9 +1096,17 @@ func _draw_3d_map_labels_overlay() -> void:
 
 		var baseline_y: float = d_pill.position.y + d_pad_y + d_use_fnt.get_ascent(d_fsize)
 		var cur_x: float = d_pill.position.x + d_pad_x
-		_map_labels_overlay.draw_string(d_use_fnt, Vector2(cur_x, baseline_y), d_title, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fsize, d_title_col)
+		var title_x := cur_x
+		if item_d.branded:
+			# 三柱标与旗舰总部轮廓相同，直接绘制在高清覆盖层。
+			var step_x := d_fsize / 3.0
+			for i in 3:
+				var h := d_fsize * (0.50 + 0.25 * i)
+				_map_labels_overlay.draw_rect(Rect2(cur_x + step_x * i, baseline_y - h, step_x - 1.0, h), brand_color)
+			title_x += d_fsize + 5.0
+		_map_labels_overlay.draw_string(d_use_fnt, Vector2(title_x, baseline_y), d_title, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fsize, d_title_col)
 		if d_tag_w > 0.0:
-			var tag_x: float = cur_x + d_t_sz.x + 6.0
+			var tag_x: float = title_x + d_t_sz.x + 6.0
 			var tag_y: float = d_pill.position.y + d_pad_y + maxf(0.0, (d_t_sz.y - d_tag_h) * 0.5)
 			var tag_r: Rect2 = Rect2(tag_x, tag_y, d_tag_w, d_tag_h)
 			_map_labels_overlay.draw_rect(tag_r, d_tag_bg, true)
@@ -1074,7 +1123,7 @@ func _format_closeup_kpi(a: Dictionary, lid: int, is_hq_a: bool, is_own_a: bool,
 		if state != null and state.turn_index > 0 and not state.last_month_summary.is_empty():
 			var sm_hq: Dictionary = state.last_month_summary
 			var gp_hq: int = int(sm_hq.get("gross_profit", int(sm_hq.get("sales_revenue", 0)) - int(sm_hq.get("sales_cogs", 0))))
-			var net_op_hq: int = gp_hq + int(sm_hq.get("other_operating_rev", 0)) - int(sm_hq.get("fixed_cost", 0)) - int(sm_hq.get("operating_expense", 0))
+			var net_op_hq: int = gp_hq + int(sm_hq.get("other_operating_rev", 0)) - int(sm_hq.get("fixed_cost", 0)) - int(sm_hq.get("operating_expense", 0)) - int(sm_hq.get("equipment_depreciation", 0))
 			var sign_s: String = "+" if net_op_hq >= 0 else ""
 			return "上月营业净利 %s%s" % [sign_s, ThemeFactory.fmt_compact_money(net_op_hq)]
 		var hq_site: Dictionary = EstateSim.get_site_by_landmark(state, lid) if state != null else {}
@@ -1679,11 +1728,11 @@ func _process(delta: float) -> void:
 		_labels_hint_left = maxf(0.0, _labels_hint_left - delta)
 	if _map_labels_overlay != null:
 		var want_labels: bool = _labels_should_draw()
-		var ads_only: bool = not want_labels and not diorama_mode and _maquette.has_campaign_signs()
-		if ads_only != _campaign_only:
-			_campaign_only = ads_only
+		var idle: bool = not want_labels and not diorama_mode and not _maquette._idle_signs.is_empty()
+		if idle != _idle_only:
+			_idle_only = idle
 			_labels_dirty = true
-		want_labels = want_labels or ads_only
+		want_labels = want_labels or idle
 		if _map_labels_overlay.visible != want_labels:
 			_map_labels_overlay.visible = want_labels
 			if not want_labels:

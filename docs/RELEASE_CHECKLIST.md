@@ -1,11 +1,11 @@
-# 《创业之路》v3.8.0 三端商业发行与签发手册
+# 《创业之路》v4.0.0 三端商业发行与签发手册
 
 本手册为全仓唯一权威发售清单，覆盖 **Steam / Windows、Google Play (Android AAB API 36)、macOS Universal** 的正式签名、公证、门禁与合规检查。
 
 ---
 
 ## 1. 发行主体与法务信息
-- 正式发售前确认 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中的公司名、包名（`com.startuproad.zgc`）、版本号（`3.8.0` / PE `3.8.0.0` / Android `30800`）。
+- 正式发售前确认 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中的公司名、包名（`com.startuproad.zgc`）、版本号（`4.0.0` / PE `4.0.0.0` / Android `40000`）。
 - `THIRD_PARTY_LICENSES.txt` 与 `godot_v2/assets/fonts/LICENSE-OFL-1.1.txt` 由 `build_release.ps1` 自动随三端产包附带，请勿删改。
 - 如上架 Steam，请在 Steamworks「内容调查」如实披露 AI 辅助生成的美术资源并确保商用权属。
 
@@ -61,8 +61,8 @@
      ```
   4. 校验 AAB 签名与包结构：
      ```powershell
-     jarsigner -verify -verbose -certs .\godot_v2\builds\StartupRoad_v3.8.0_android.aab
-     java -jar bundletool.jar validate --bundle=.\godot_v2\builds\StartupRoad_v3.8.0_android.aab
+     jarsigner -verify -verbose -certs .\godot_v2\builds\StartupRoad_v4.0.0_android.aab
+     java -jar bundletool.jar validate --bundle=.\godot_v2\builds\StartupRoad_v4.0.0_android.aab
      ```
 
 ---

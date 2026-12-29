@@ -678,6 +678,7 @@ func _phone_shelf_check(game) -> void:
 	game.state.cash = 5000000
 	MarketSim.sign_agency(game.state, game.data, 58, 40)
 	game.state.set_auto_ops_mode(0)
+	game.state.auto_fair_pricing = true
 	game._open_ui_panel("market", 0)
 	await _wait_frames(12)
 	for expected_mode in [1, 0, 2, 2]:
@@ -693,6 +694,7 @@ func _phone_shelf_check(game) -> void:
 		await _screen_tap(toggle, toggle.get_global_rect().get_center())
 		await _wait_frames(6)
 		_verify_display(game.state.auto_ops_mode == expected_mode, "phone shelf switches replenishment mode once")
+		_verify_display(game.state.auto_fair_pricing, "shelf shortcut preserves standalone pricing")
 		if expected_mode == 2:
 			_verify_display(previous_policy != game.state.protect_retail, "phone shelf changes retail policy without disabling automation")
 	# 保持货架打开，覆盖直接退出窗口时的面板清理路径。
@@ -1110,8 +1112,7 @@ func _process(_delta: float) -> bool:
 			"id": "std_2019_probe", "name": "云智算与大模型开放算力标准", "cats": [0, 1], "start_turn": st_u5.turn_index - 4, "end_turn": st_u5.turn_index + 8,
 			"status": "active", "mode": "fund", "fund": 800000, "p_score": 64.0, "r_score": 36.0, "share": 0.64, "winner": "", "loser_until": -1,
 		}]
-		_main.get("_panels").set("_rivalry_tab", 3)
-		_main.call("_open_ui_panel", "rivalry")
+		_main.call("_open_ui_panel", "rivalry", 3)
 	elif _frame == 214:
 		_check_open_panel("rivalry_eco_overseas")
 		_save_shot("24_rivalry_eco_overseas.png")

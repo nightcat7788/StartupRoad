@@ -339,7 +339,7 @@ static func _render_channel_race(host: VBoxContainer, state: GameState, data: Da
 	if not bids.is_empty():
 		var rival_product: Dictionary = bids[0]
 		var quality := " · 品质 %d" % rival_product.quality if int(rival_product.pid) >= 0 else ""
-		_channel_line(rows, "对手投标品 · %s%s" % [rival_product.product, quality])
+		_channel_line(rows, "%s · %s%s" % [rival_product.get("seat", "对手投标品"), rival_product.product, quality])
 	var record := int(race.get("record", 0))
 	var goal := "三连冠解锁渠道大满贯" if record < 3 else ("六连冠解锁渠道双冠王" if record < 6 else "渠道双冠王 · 最长 %d 连冠" % record)
 	_channel_line(rows, "当前 %d 连冠 · %s" % [race.get("streak", 0), goal])

@@ -406,6 +406,7 @@ static func execute_na_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.ipo_completed = true
 	if state.ipo_year <= 0:
 		state.ipo_year = state.year
+		state.ipo_month = state.month
 	state.ipo_valuation = maxi(state.ipo_valuation, val)
 	var was_zgc: bool = (state.listing_venue == "zgc") or (not StockSim._find_player_stock(state).is_empty())
 	state.listing_venue = "dual" if was_zgc else "na"
@@ -919,7 +920,7 @@ static func step_monthly_capital_short(state: GameState, data: DataLoader, rng: 
 			if not ps_w.is_empty():
 				ps_w["price"] = snappedf(maxf(float(ps_w.get("low", 8.0)), float(ps_w.get("price", 40.0)) * 0.90), 0.01)
 			var sdf: Dictionary = SHORT_SELLERS.get(String(sw.get("seller_id", "short_deepwater")), SHORT_SELLERS["short_deepwater"]) as Dictionary
-			events.append({"type": "short_war_defeat", "room": "finance", "title": "做空保卫战失利", "text": "股价再跌 10%，未来 12 个月投行融资通道冻结。%s" % (String(sdf["lose_news"]) % [state.company_name])})
+			events.append({"type": "short_war_defeat", "room": "finance", "title": "做空保卫战失利", "text": "股价再跌 10%%，未来 12 个月投行融资通道冻结。%s" % (String(sdf["lose_news"]) % [state.company_name])})
 		return
 	var ym_now: int = state.year * 100 + state.month
 	if ym_now >= 201106 and (state.listing_venue in ["na", "dual"]) and state.short_wars_total < 2 and (state.turn_index - state.last_short_war_end_turn) >= 36:

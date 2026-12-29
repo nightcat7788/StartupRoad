@@ -189,7 +189,7 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 			"end_year": 2000,
 			"title": "资本与地标突围",
 			"honor_title": "中关村上市新锐",
-			"goal_text": "完成公司 IPO 上市，或买断地标且净资产进全村前 10",
+			"goal_text": "完成公司 IPO 上市，或买断地标且估值进全村前 10",
 			"then": "获得「中关村上市新锐」称号与声望 +2",
 			"done": state.completed_era_quests.has("q_net_era") or state.completed_era_quests.has("era_1993_web") or c_net,
 			"completed_date": String(state.completed_era_quests.get("q_net_era", state.completed_era_quests.get("era_1993_web", ""))),

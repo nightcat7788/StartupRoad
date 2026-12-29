@@ -36,10 +36,124 @@ func _init() -> void:
 	_test_global_trade_lanes_and_caps(data)
 	_test_twin_city_sv_garage_isolation_and_3d(data)
 	_test_tech_tree_reuse_tenders_supply_and_save(data)
+	_test_staff_backfill(data)
+	_test_listing_board_era_labels(data)
 
 	print("V37_SYSTEMS_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+# 板块名必须按挂牌年月判定：1992 年挂牌不得显示「科创板」（2019-07 才开板）。
+# 回归背景：IPO 庆祝弹窗曾硬编码「%d年 科创板挂牌」，1992 年挂牌会穿帮。
+func _test_listing_board_era_labels(data: DataLoader) -> void:
+	_assert(ProgressionSim.listing_board_label(1992, 4) == "沪深主板", "1992 listing uses the main board")
+	_assert(ProgressionSim.listing_board_label(2004, 4) == "沪深主板", "Before 2004-05 the main board is still correct")
+	_assert(ProgressionSim.listing_board_label(2004, 5) == "中小企业板", "2004-05 opens the SME board")
+	_assert(ProgressionSim.listing_board_label(2009, 10) == "创业板", "2009-10 opens the ChiNext board")
+	_assert(ProgressionSim.listing_board_label(2019, 7) == "科创板", "2019-07 opens the STAR market")
+	_assert(ProgressionSim.listing_board_label(2026, 12) == "科创板", "Current era lists on the STAR market")
+	# 存档往返：挂牌年月必须随存档保留，供庆祝弹窗判定板块名
+	var st := TurnEngine.create_new_game(data, "heir", "板块名", 3902)
+	st.ipo_year = 1992
+	st.ipo_month = 4
+	var rt := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
+	_assert(rt.ipo_year == 1992 and rt.ipo_month == 4, "Listing year and month survive a save round trip")
+	_assert(ProgressionSim.listing_board_label(rt.ipo_year, rt.ipo_month) == "沪深主板", "A reloaded 1992 listing shows the main board")
+	# 旧档没有 ipo_month 时回退为 1 月，不得报错也不得显示科创板
+	var legacy := st.to_dict()
+	legacy.erase("ipo_month")
+	var lt := GameState.from_dict(legacy)
+	_assert(lt.ipo_month == 1, "Legacy saves fall back to January")
+	_assert(ProgressionSim.listing_board_label(lt.ipo_year, lt.ipo_month) == "沪深主板", "Legacy 1992 listing shows the main board")
+
+
+func _staffing_fixture(data: DataLoader) -> GameState:
+	var st := TurnEngine.create_new_game(data, "heir", "智能补员", 3901, 1, "2010")
+	st.staff.clear()
+	st.set_auto_ops_mode(3)
+	st.cash = 5000000
+	for room in ["lab", "sales", "mgmt"]:
+		var result := TalentSim.hire_talent(st, data, int(TalentSim.market_candidates(st, data)[0].id), room)
+		_assert(result.ok, "Set up staffed " + room)
+	st.reset_month_ledger()
+	return st
+
+
+func _test_staff_backfill(data: DataLoader) -> void:
+	var st := _staffing_fixture(data)
+	var old_data := st.to_dict()
+	for field in ["staff_backfill", "auto_staffing_enabled", "last_staffing_turn"]:
+		old_data.erase(field)
+	var old := GameState.from_dict(old_data)
+	_assert(old.auto_staffing_active() and old.staff_backfill.is_empty(), "Old full-auto save keeps its existing team and has no retroactive vacancies")
+	var lost := []
+	for m in st.staff:
+		m.age = 61
+		lost.append(int(m.id))
+	var events := TurnEngine.advance_month(st, data)
+	var staffing := events.filter(func(ev): return ev.type == "auto_staffing")
+	_assert(staffing.size() == 1 and staffing[0].count == 3 and staffing[0].pending == 0, "A retirement wave produces one staffing receipt")
+	_assert(st.staff.size() == 3 and st.staff_backfill.is_empty(), "All three retirements replaced without team growth")
+	_assert(st.last_month_summary.other_cash_net == 0, "Monthly staffing expenses reconcile")
+	var charged := 0
+	for member in st.staff:
+		_assert(not lost.has(int(member.id)) and not member.legendary and int(member.age) < 60, "Hire a regular market candidate with time before retirement")
+		charged += int(member.monthly_salary) if member.get("is_generic", false) else maxi(200, roundi(float(member.monthly_salary) / 100.0) * 100)
+	for room in ["lab", "sales", "mgmt"]:
+		_assert(TalentSim.room_power(st, room).count == 1, "Backfill original department " + room)
+	_assert(staffing.size() == 1 and staffing[0].amount == -charged and charged > 0 and st.last_month_summary.operating_expense >= charged, "Signing fees charged once at market price")
+
+	var low := _staffing_fixture(data)
+	var id := int(low.staff[0].id)
+	TalentSim.remove_poached_talent(low, id)
+	low.cash = 100
+	events.clear()
+	TalentSim.run_auto_staffing(low, data, events)
+	_assert(low.cash == 100 and low.staff.size() == 2 and low.staff_backfill.lab == 1 and events[0].pending == 1, "Cash shortage defers hire, preserving the lab position")
+	var restored := GameState.from_dict(JSON.parse_string(JSON.stringify(low.to_dict())))
+	restored.cash = 5000000
+	TalentSim.run_auto_staffing(restored, data, events)
+	_assert(restored.staff.size() == 2 and events.size() == 1, "No second attempt in same month after reload")
+	restored.turn_index += 1
+	TalentSim.run_auto_staffing(restored, data, events)
+	_assert(restored.staff.size() == 3 and TalentSim.room_power(restored, "lab").count == 1 and restored.staff_backfill.is_empty(), "Resumes next month and restores research")
+	_assert(restored.cash == 5000000 + int(events.back().amount) and restored.month_ledger.operating_expense == -int(events.back().amount), "Rehire receipt equals ledger and cash")
+	var fair := GameState.from_dict(low.to_dict())
+	for cand in data.talents:
+		fair.hired_talent_ids[str(int(cand.id))] = true
+	var original_pool := fair.generic_candidates.size()
+	fair.turn_index += 1
+	fair.cash = 5000000
+	TalentSim.run_auto_staffing(fair, data, [])
+	_assert(fair.generic_candidates.size() == original_pool - 1 and fair.staff.size() == 3 and fair.staff.back().get("is_generic", false) and fair.staff.back().room == "lab", "If named talent runs out, consume one real job-fair candidate")
+	_assert(fair.cash == 5000000 - int(fair.staff.back().monthly_salary) and fair.staff_backfill.is_empty(), "Job fair fallback pays exactly one signing fee")
+	var protected := GameState.from_dict(low.to_dict())
+	protected.cash = roundi(25000.0 * EstateSim.era_ops_mult(protected.year))
+	protected.turn_index += 1
+	TalentSim.run_auto_staffing(protected, data, [])
+	_assert(protected.staff.size() == 2 and protected.month_ledger.operating_expense == 0, "Reserve protected even if fee is affordable")
+	var manual := GameState.from_dict(low.to_dict())
+	manual.cash = 5000000
+	TalentSim.hire_talent(manual, data, int(TalentSim.market_candidates(manual, data)[0].id), "sales")
+	manual.turn_index += 1
+	TalentSim.run_auto_staffing(manual, data, [])
+	_assert(manual.staff.size() == 3 and manual.staff_backfill.is_empty(), "Player's cross-department hire takes precedence")
+	var reassigned := GameState.from_dict(low.to_dict())
+	reassigned.cash = 5000000
+	TalentSim.reassign_room(reassigned, int(reassigned.staff[0].id), "lab")
+	TalentSim.fire_talent(reassigned, int(reassigned.staff[1].id))
+	reassigned.turn_index += 1
+	TalentSim.run_auto_staffing(reassigned, data, [])
+	_assert(reassigned.staff.size() == 1 and reassigned.staff_backfill.is_empty(), "Reassignment and firing do not create vacancies")
+	var off := GameState.from_dict(low.to_dict())
+	off.set_auto_staffing(false)
+	off = GameState.from_dict(off.to_dict())
+	_assert(not off.auto_staffing_active() and off.auto_orders_active() and off.staff_backfill.is_empty(), "Opt-out persists and leaves other automation on")
+	low.set_auto_ops_mode(2)
+	TalentSim.remove_poached_talent(low, int(low.staff[0].id))
+	low.set_auto_ops_mode(3)
+	_assert(low.staff_backfill.is_empty() and low.auto_staffing_active(), "Mode change cancels queue, no off-mode retroactive recruiting")
 
 
 func _scan_dir_no_smuggle(dir_path: String, hits: Array[String]) -> void:

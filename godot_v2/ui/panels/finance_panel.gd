@@ -954,10 +954,13 @@ static func _build_cost_ladder_card(state: GameState, eng_cnt: int, disc_pct: in
 	efv.add_theme_constant_override("separation", 6)
 	eff_c.add_child(efv)
 	efv.add_child(UiWidgets.make_label("工厂效能与硬件制造成本阶梯", 13, ThemeFactory.COL_TEXT, true))
+	if EstateSim.sites_by_role(state, "factory").size() >= 2:
+		var share := roundi(EstateSim.factory_procurement_share(state.year) * 100.0)
+		efv.add_child(UiWidgets.make_label("各厂产能全部可用。采购折扣按最大工厂全部产能、其他工厂 %d%% 的产能计算。" % share, 12, ThemeFactory.COL_TEXT_SUB, true))
 	var tier_rows: Array = [
 		{"name": "无自有工厂（外协代工）", "rate": "1.20× 外协加价 (+20%)", "active": disc_pct == 0},
 		{"name": "商办型生产基地", "rate": "0.85× 直降 15%+", "active": disc_pct > 0 and disc_pct < 24},
-		{"name": "工业基地 / 规模产线", "rate": ("当前 %.2f× (直降%d%%)" % [hw_mult, disc_pct]) if disc_pct >= 24 else "0.72× 最高直降 36%", "active": disc_pct >= 24},
+		{"name": "工业基地 / 规模产线", "rate": ("当前 %.2f× (直降%d%%)" % [hw_mult, disc_pct]) if disc_pct >= 24 else "0.64× 最高直降 36%", "active": disc_pct >= 24},
 	]
 	for tr_raw in tier_rows:
 		var tr_item: Dictionary = tr_raw as Dictionary

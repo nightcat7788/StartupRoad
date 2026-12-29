@@ -12,7 +12,38 @@ static func _office(data: DataLoader, role: String) -> GameState:
 	return st
 
 
+static func _test_restock_tax_reserve(data: DataLoader, check: Callable) -> void:
+	var st := _office(data, "coo")
+	st.tax_year_profit = 100000
+	st.month = 10
+	st.turn_index = 9
+	check.call(TurnEngine.expansion_tax_reserve(st) == 0, "Tax-exempt firms keep the full restock budget")
+	st.year = 1987
+	st.turn_index = 45
+	check.call(TurnEngine.expansion_tax_reserve(st) == 16500, "The reduced tax period halves the restock reserve")
+	st.year = 1990
+	st.month = 9
+	st.turn_index = 80
+	check.call(TurnEngine.expansion_tax_reserve(st) == 0, "No early withholding before Q4")
+	st.month = 10
+	st.turn_index += 1
+	st.tax_year_profit = 110000
+	st.tax_loss_buckets = [{"year": 1989, "loss": 10000}]
+	st.own_products = [{"id": 1, "name": "星火", "kind": "software", "stock": 0, "unit_cost": 100, "last_month_sold": 100}]
+	var reserve := MarketSim._auto_ops_safe_reserve(st, data)
+	st.cash = reserve + 40000
+	var before := st.to_dict().duplicate(true)
+	check.call(TurnEngine.expansion_tax_reserve(st) == 33000, "Q4 forecast offsets prior losses")
+	check.call(MarketSim.bulk_restock_plan(st, true, data).total_cost == 10000, "Tax reserve defers extra stock but protects this month's demand")
+	check.call(MarketSim.bulk_restock_plan(st, false, data).total_cost == 30000, "Manual restocks retain their three-month target")
+	check.call(st.to_dict() == before, "Forecasts and restock previews leave cash, losses and the ledger untouched")
+	st.cash = reserve + 50000
+	check.call(MarketSim.bulk_restock_plan(st, true, data, 25000).total_cost == 17000, "A large COO budget still protects tax while filling affordable extra stock")
+	check.call(MarketSim.bulk_restock_plan(st, true, data, 15000).total_cost == 15000, "A smaller COO budget is not charged the tax reserve twice")
+
+
 static func run(data: DataLoader, check: Callable) -> void:
+	_test_restock_tax_reserve(data, check)
 	var st := _office(data, "cto")
 	st.active_projects.append({"id": 1, "category_id": 0, "name": "星火", "progress": 12.0, "total_months": 15})
 	var old := st.to_dict()

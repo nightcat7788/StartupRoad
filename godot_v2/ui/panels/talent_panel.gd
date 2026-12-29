@@ -583,10 +583,15 @@ static func _build_team_manage_menu(state: GameState, low_loy: Array, on_notify:
 	var raise_label := "%d 人希望加薪 · 按行情调薪 +%s/月" % [up_sum.count, ThemeFactory.fmt_money(up_sum.add_payroll)] if up_sum.count > 0 else "本月暂无待处理的加薪诉求"
 	items.append({"id": "raise_market", "label": raise_label, "disabled": up_sum.count == 0})
 	items.append({"id": "toggle_quiet", "label": "常规访客免打扰：已开启" if state.quiet_visitors else "常规访客免打扰：已关闭", "disabled": false})
+	if state.auto_ops_mode == 3:
+		items.append({"id": "toggle_staffing", "label": "退休离职自动补员 · 开" if state.auto_staffing_active() else "退休离职自动补员 · 关"})
 	var preview := TalentSim.stabilization_preview(state, low_loy)
 	items.append({"id": "stabilize_low", "label": "一键加薪稳忠（%d人 · 含津贴 +%s/月）" % [preview.count, ThemeFactory.fmt_money(preview.delta)] if preview.count > 0 else "暂无需要调薪稳忠的员工", "disabled": preview.count == 0})
 	var mb: MenuButton = UiWidgets.make_batch_menu_button("团队管理 ▾", items, func(pick_id: String) -> void:
 		match pick_id:
+			"toggle_staffing":
+				state.set_auto_staffing(not state.auto_staffing_enabled)
+				on_notify.call({"ok": true, "msg": "全权托管时按原部门补员，预留至少一个半月固定开支。" if state.auto_staffing_enabled else "已关闭自动补员并取消待招岗位，其他托管保持不变。"}, "click")
 			"upgrade_mgmt": on_notify.call(EstateSim.upgrade_office_facility(state, "mgmt"), "unlock")
 			"team_building": on_notify.call(NpcEventSim.team_building_all(state), "fanfare")
 			"raise_market": on_notify.call(TalentSim.raise_underpaid_to_market(state), "cash")

@@ -265,6 +265,87 @@ static func ma_integrations(state: GameState) -> Array:
 	return integrations
 
 
+# 业务保留在原公司记录中。它不能变现、抵押或直接当现金使用。
+static func subsidiary_value(state: GameState) -> int:
+	if state.acquired_rival_ids.is_empty():
+		return 0
+	var total := 0
+	for rv in state.rivals:
+		if rv.get("subsidiary") is Dictionary and is_rival_acquired(state, int(rv.id)):
+			var unit: Dictionary = rv.subsidiary
+			total += clampi(int(unit.get("value", 0)), 0, maxi(0, int(unit.get("basis", 0))))
+	return total
+
+
+# 管理部原有的人数与能力决定可覆盖的业务量。超出后协调成本平滑上升。
+static func _group_overhead(state: GameState, count: int) -> float:
+	var mgmt := TalentSim.room_power(state, "mgmt")
+	var capacity := 2.0 + mini(8, int(mgmt.count)) * clampf(float(mgmt.avg_biz) / 30.0, 1.0, 3.0)
+	var excess := maxf(0.0, count - capacity)
+	# 管理部直接覆盖的部分不再分摊超载费。没有管理人员时，仍需承担全部超载协调成本。
+	var managed := capacity - 2.0
+	var exposed := 1.0 - minf(1.0, managed / maxf(1.0, count))
+	return exposed * excess / (excess + 6.0)
+
+
+static func _subsidiary_flow(basis: int, strength: float, cycle: float, overhead: float) -> Dictionary:
+	var income := roundi(basis * (0.009 + 0.006 * strength) * cycle)
+	var cost := roundi(basis * (0.007 + 0.006 * overhead))
+	return {"income": income, "cost": cost, "net": income - cost}
+
+
+static func _settle_subsidiaries(state: GameState) -> void:
+	if state.acquired_rival_ids.is_empty():
+		return
+	var fees := {}
+	for deal in ma_integrations(state):
+		if deal.has("rival_id"):
+			fees[int(deal.rival_id)] = maxi(0, int(deal.get("integration_fee", 0)))
+	var overhead := _group_overhead(state, state.acquired_rival_ids.size())
+	# 并表业务超过管理能力时，独立经营价值按协同风险折价。只影响估值，不重复扣现金。
+	var valuation_discount := 0.10 * overhead * TurnEngine.network_maturity(state.year)
+	if valuation_discount > 0:
+		valuation_discount /= 1 + mini(3, TurnEngine.established_sites(state))
+	var cycle := float(EstateSim.macro_cycle_info(state.year, state.month).demand_mult)
+	var integration := 0
+	var income := 0
+	var cost := 0
+	for rv in state.rivals:
+		# 旧交易没有交割时的业务底账，保留已拿到的资产与人才，不追收、不补发。
+		if not rv.get("subsidiary") is Dictionary or not is_rival_acquired(state, int(rv.id)):
+			continue
+		var unit: Dictionary = rv.subsidiary
+		if int(unit.get("last_turn", -1)) >= state.turn_index:
+			continue
+		unit["last_turn"] = state.turn_index
+		if fees.has(int(rv.id)):
+			integration += int(fees[int(rv.id)])
+			continue
+		var basis := maxi(0, int(unit.get("basis", 0)))
+		var strength := clampf(float(unit.get("strength", 0)), 0.0, 1.0)
+		var flow := _subsidiary_flow(basis, strength, cycle, overhead)
+		income += int(flow.income)
+		cost += int(flow.cost)
+		# 亏损业务自行收缩，避免长期失血。持续盈利逐步确认经营价值，最高不超过交割业务成本。
+		var net := int(flow.net)
+		basis = maxi(0, basis + 2 * mini(0, net))
+		unit["basis"] = basis
+		# 持续盈利才能确认交接价值。经营亏损时同步减记，停业或零利润时不凭空增值。
+		if net <= 0:
+			unit["value"] = clampi(int(unit.get("value", 0)) + 2 * net, 0, basis)
+			continue
+		var target := clampi(roundi(basis * (0.63 + 0.20 * strength)) + net * 45, 0, basis)
+		target = roundi(target * (1.0 - valuation_discount))
+		unit["value"] = mini(basis, roundi(lerpf(float(unit.get("value", 0)), target, 0.15)))
+	state.cash += income - cost - integration
+	state.total_revenue += income
+	state.record_ledger("other_operating_rev", income)
+	state.record_ledger("operating_expense", cost + integration)
+	state.record_ledger("ma_integration_cost", integration)
+	state.record_ledger("ma_operating_income", income)
+	state.record_ledger("ma_operating_cost", cost)
+
+
 static func _settle_ma_integrations(state: GameState, events: Array) -> void:
 	if state.ma_integration.is_empty():
 		return
@@ -323,6 +404,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			kept.append(lw)
 	state.active_lawsuits = kept
 
+	_settle_subsidiaries(state)
 	_settle_ma_integrations(state, events)
 
 	# v3.1+P0 友商/核心宿敌定向价格战步进与触发（「价格屠夫」宿敌更易针对高市占爆款狙击）
@@ -494,7 +576,37 @@ static func ma_capacity(state: GameState) -> Dictionary:
 		"concentrated": concentrated, "base_months": base_months, "concentration_pct": concentration_pct}
 
 
-static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int) -> Dictionary:
+# 同一批报价都只多接管一家。按全部平稳整合后的存量业务逐户取整，与月结一致。
+static func ma_extra_coordination_cost(state: GameState) -> int:
+	var count := state.acquired_rival_ids.size()
+	if count == 0:
+		return 0
+	var current := _group_overhead(state, count)
+	var expanded := _group_overhead(state, count + 1)
+	if current == expanded:
+		return 0
+	var cycle := float(EstateSim.macro_cycle_info(state.year, state.month).demand_mult)
+	var extra := 0
+	# 以现有网点和上月售后需求估算新增品牌对设备共享的影响。只用于报价，结算时按实际订单计。
+	if state.service_equipment > 0 and not state.last_month_summary.is_empty():
+		var row := state.last_month_summary
+		var service := int(row.get("service_cost", 0)) + int(row.get("support_savings", 0)) + int(row.get("network_savings", 0))
+		extra = TurnEngine.service_network_savings(state, service) - TurnEngine.service_network_savings(state, service, 1)
+	for rv in state.rivals:
+		if not rv.get("subsidiary") is Dictionary or not is_rival_acquired(state, int(rv.id)):
+			continue
+		var unit: Dictionary = rv.subsidiary
+		var basis := int(unit.get("basis", 0))
+		if basis <= 0:
+			continue
+		var strength := clampf(float(unit.get("strength", 0)), 0.0, 1.0)
+		var before := _subsidiary_flow(basis, strength, cycle, current)
+		var after := _subsidiary_flow(basis, strength, cycle, expanded)
+		extra += int(after.cost) - int(before.cost)
+	return extra
+
+
+static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int, include_incremental: bool = false, extra_coordination: int = -1) -> Dictionary:
 	var rv: Dictionary = {}
 	for r in state.rivals:
 		if int(r.get("id", -1)) == rival_id:
@@ -519,7 +631,8 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 			var lid: int = int(rs.get("landmark_id", int(lid_k)))
 			if EstateSim.get_site_by_landmark(state, lid).is_empty() and data != null and data.landmarks_by_id.has(lid):
 				var lm_buy: int = EstateSim.current_buy_price(data.landmarks_by_id[lid], state.year)
-				var site_price := EstateSim.property_bid_price(state, lm_buy, site_previews.size())
+				var competition := EstateSim.property_competition(state, data.landmarks_by_id[lid], site_previews.size(), rival_id)
+				var site_price := lm_buy + roundi(lm_buy * int(competition.pct) / 100.0)
 				site_previews.append({"landmark_id": lid, "name": String(rs.get("landmark_name", "写字楼")), "buy_cost": site_price})
 				bid_extra += site_price - lm_buy
 				site_buy_total += lm_buy
@@ -560,6 +673,12 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	elif rv_cash < distress_bar and rv_rep < 35:
 		premium = 1.15
 		tier_label = "失血抄底（1.15×）"
+	else:
+		# 现金和品牌任一接近强企时恢复公允价，避免刚脱离困境便跳涨 20 个百分点。
+		var scale := clampf((rv_cash - distress_bar) / float(strong_bar - distress_bar), 0.0, 1.0)
+		var brand := clampf((rv_rep - 35) / 30.0, 0.0, 1.0)
+		premium = snappedf(lerpf(1.15, 1.35, maxf(scale, brand)), 0.01)
+		tier_label = "成长溢价（%.2f×）" % premium
 	if rel >= 40:
 		premium = maxf(1.08, premium - 0.08)
 		tier_label += " · 盟友折让"
@@ -621,11 +740,31 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	elif capacity.wait > 0:
 		blocked = "整合团队已满，%d 个月后可再签约。" % capacity.wait
 
-	return {
+	# 剔除产权、竞价和名将，超额溢价也不能直接变成可获利本金。
+	var equity_price := buyout_price - bid_extra
+	var property_value := roundi(site_buy_total * maxf(1.0, float(EstateSim.macro_cycle_info(state.year, state.month).property_mult)))
+	var basis := maxi(0, mini(equity_price - property_value, base_val - site_asset_val) - leg_asset_val)
+	var gain := maxf(float(rv.get("monthly_operating_gain", 0.0)), product_value / 12.0)
+	var strength := clampf(gain * 200.0 / maxi(1, base_val - site_asset_val), 0.0, 1.0)
+	var overhead := _group_overhead(state, state.acquired_rival_ids.size() + 1)
+	var cycle := float(EstateSim.macro_cycle_info(state.year, state.month).demand_mult)
+	var flow := _subsidiary_flow(basis, strength, cycle, overhead)
+	var fee := roundi(maxi(basis, roundi(equity_price * 0.20)) * (0.0035 + 0.003 * overhead))
+	# 同一集团只使用最高级的旗舰总部，签约时锁定整合费，不追溯已成交项目。
+	var headquarters := EmpireSim.flagship_level(state)
+	if headquarters >= 3 and fee > 0:
+		var saving := (headquarters - 2) * 10
+		fee = roundi(fee * (1.0 - saving / 100.0))
+		tier_label += " · 旗舰整合费 −%d%%" % saving
+	var preview := {
 		"ok": true,
 		"can_acquire": blocked.is_empty(),
 		"blocked_reason": blocked,
 		"integration_months": months,
+		"integration_fee": fee,
+		"subsidiary_basis": basis,
+		"subsidiary_strength": strength,
+		"subsidiary_net": flow.net,
 		"can_fast_track": extra_handover and rel < 40,
 		"property_bid_extra": bid_extra,
 		"product_value": product_value,
@@ -647,6 +786,10 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 		"rd_boost": rd_boost,
 		"legends": leg_previews,
 	}
+	if include_incremental:
+		var extra := extra_coordination if extra_coordination >= 0 else ma_extra_coordination_cost(state)
+		preview["subsidiary_incremental_net"] = int(flow.net) - extra
+	return preview
 
 
 static func counter_price_war(state: GameState, strategy: String) -> Dictionary:
@@ -706,11 +849,6 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	state.acquired_rival_ids[str(rival_id)] = true
 	state.ma_deals_done += 1
 	state.add_chronicle("战略并购", "完成对【%s】的战略并购整合（成交价 %s），行业版图大幅扩张！" % [rname, ThemeFactory.fmt_compact_money(buyout_price)])
-	for r in state.rivals:
-		if int(r.get("id", -1)) == rival_id:
-			r["acquired"] = true
-			break
-
 	# 1. 最多 2 处友商地标产权划转至我方
 	var transferred_sites: Array = []
 	for lid_k in state.rival_sites.keys().duplicate():
@@ -892,16 +1030,24 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
 	var eff_int_mode: String = "aggressive" if integration_mode == "aggressive" else "steady"
 	var months := int(pv.integration_months)
+	var basis := int(pv.subsidiary_basis)
 	var int_note: String = ""
 	if eff_int_mode == "aggressive":
 		var synergy_cash: int = int(round(float(buyout_price - int(pv.property_bid_extra)) * 0.10 / 1000.0)) * 1000
+		basis = maxi(0, basis - synergy_cash)
 		state.cash += synergy_cash
 		state.record_ledger("investing_in", synergy_cash)
 		state.add_rd_bonus(0.01)
 		int_note = "（激进吸收：立即回笼 %s，额外研发 +1%%，整合期 %d 个月，全员每月忠诚 -2）" % [ThemeFactory.fmt_compact_money(synergy_cash), months]
 	else:
 		int_note = "（平稳融合：%d 个月后全员忠诚 +4、声望 +2）" % months
-	var deal := {"rival_name": rname, "months_left": months, "mode": eff_int_mode}
+	for r in state.rivals:
+		if int(r.get("id", -1)) == rival_id:
+			r["acquired"] = true
+			r["subsidiary"] = {"basis": basis, "strength": pv.subsidiary_strength, "value": roundi(basis * 0.60)}
+			break
+	var deal := {"rival_id": rival_id, "rival_name": rname, "months_left": months, "mode": eff_int_mode, "integration_fee": pv.integration_fee}
+	int_note += "每月整合费 %s，期满次月自动经营。" % ThemeFactory.fmt_compact_money(pv.integration_fee)
 	if state.ma_integration.is_empty():
 		state.ma_integration = deal
 	else:

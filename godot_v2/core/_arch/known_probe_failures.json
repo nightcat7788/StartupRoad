@@ -1,0 +1,34 @@
+{
+  "_comment": "已知探针失败基线（棘轮制）。这些失败是已确认的存量经济问题，不是新增回归。",
+  "_policy": "runner 只在「失败条数 > 本基线」或「出现基线外的新失败文本」时判红。修好一条就从基线移除一条。",
+  "_origin": "2026-12-29 实测：3 支强制探针从未被任何 runner 调用过（dominance_probe/route_divergence_probe/midgame_density_probe），其中 2 支当前为红。",
+  "_reason": "本轮硬约束为「禁止改玩家可见数值」，修复这两条等于改经济参数，超出授权范围。故显式登记为已知债务，交由后续数值专项处理。",
+  "dominance_probe": {
+    "failed_count": 2,
+    "known_failures": [
+      "M11 agency_sref net worth gain <= +15%",
+      "M11 agency_stuff net worth gain <= +15%"
+    ],
+    "_analysis": "『纯铺满代理、不扩门店/展厅』的终局净资产增益超 +15% 上限 ⇒ 代理铺货是条未收口的套利路径。属于 12-29 审查已定位的『代理域缺少收口约束』。"
+  },
+  "route_divergence_probe": {
+    "failed_count": 2,
+    "known_failures": [
+      "Seed 26501: terminal net worth max/min >= 1.35",
+      "Seed 26502: terminal net worth max/min >= 1.35"
+    ],
+    "_analysis": "同种子三流派终局净资产分化仅 1.23~1.26x，低于 1.35x 门槛 ⇒ 三条路线的玩法差异不足以让玩家感知选择有意义。与『评级分档失效的根因在分档不在阈值』同源。"
+  },
+  "midgame_density_probe": {
+    "failed_count": 0,
+    "known_failures": [],
+    "_analysis": "当前全绿，作为对照：棘轮机制对已绿的探针同样生效（新增失败仍会报红）。"
+  },
+  "_match_rule": "known_failures 存稳定前缀（不含随运行变化的数值），判定用子串包含匹配。",
+  "_key_rule": "键名 = 脚本文件名去扩展名。runner 的 Name 字段必须与之一致（CI 侧用 basename .gd）。",
+  "_runner_name_map": {
+    "dominance_probe": "dominance_probe",
+    "route_divergence_probe": "route_divergence_probe",
+    "midgame_density_probe": "midgame_density_probe"
+  }
+}

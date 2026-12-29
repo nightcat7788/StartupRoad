@@ -186,6 +186,107 @@ func _t4_order_channel_fee(data: DataLoader) -> void:
 	_assert(st.cash - cash_before == expected, "P1-4 现金入账必须与让利后回款一致")
 
 
+func _t4_subscription_orders(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "订阅交付", 4411, 1, "2010")
+	st.set_auto_ops_mode(0)
+	st.cash = 50000000
+	st.reset_month_ledger()
+	var op := _own_product(710, 1000, 2, 10)
+	op.merge({"business_model": "saas", "unit_cost": 100, "stock_cost": 1000}, true)
+	st.own_products.append(op)
+	var od := {"id": 1, "qty": 10, "unit_price": 1000, "product_key": "own:710", "client_name": "客户",
+		"product_name": "软件", "kind": "tender", "expires_in": 3, "quoted_channel": 0}
+	st.pending_orders.append(od)
+	var before := st.cash
+	var pv := MarketSim.order_fulfill_preview(st, od)
+	var bid := MarketSim.tender_bid_preview(st, data, od)
+	_assert(pv.gross_rev == 5500 and MarketSim.order_payout(st, od) == 5500 and bid.bid_total == 6160 and bid.extra_rev == 660, "订阅订单按签约渠道和首年折扣计算普通与冲标回款")
+	var delivered := MarketSim.fulfill_order(st, 1)
+	_assert(delivered.revenue == pv.gross_rev and pv.cloud_cost == 660 and st.cash - before == 4840 and pv.net_gain == st.cash - before, "订阅订单云成本与净入账匹配")
+	_assert(pv.true_profit == 3840 and op.total_gross_profit == pv.true_profit and st.month_ledger.own_sw_order_rev == 5500, "软件订单实收仅入账一次，毛利含存货和云成本")
+	st = GameState.from_dict(st.to_dict())
+	op = st.own_products[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 335
+	for i in 12:
+		MarketSim.settle_monthly_market(st, data, rng, [])
+		st.turn_index += 1
+	_assert(op.saas_mrr_last == 0 and op.saas_cohorts.size() == 1 and op.saas_cohorts[0].age == 11, "订阅订单前 12 个月不重复收费")
+	MarketSim.settle_monthly_market(st, data, rng, [])
+	_assert(op.saas_mrr_last > 0 and op.saas_cohorts.is_empty(), "第 13 个月转入续费池")
+
+	st.set_auto_ops_mode(2)
+	st.protect_retail = false
+	st.pending_orders.clear()
+	st.pending_orders.append(od)
+	od.quoted_channel = 2
+	op.sales_channel = 0
+	GameState.add_stock_with_cost(op, false, 10, 4500)
+	var events := []
+	pv = MarketSim.order_fulfill_preview(st, od)
+	MarketSim._run_auto_orders_if_enabled(st, events, data)
+	_assert(pv.true_profit < 0 and st.pending_orders.size() == 1 and events.is_empty(), "托管跳过扣除渠道费和云成本后亏损的订阅订单")
+	GameState.consume_stock_cost(op, false, 10)
+	GameState.add_stock_with_cost(op, false, 3, 300)
+	before = st.cash
+	pv = MarketSim.order_fulfill_preview(st, od)
+	MarketSim._run_auto_orders_if_enabled(st, events, data)
+	_assert(pv.deficit == 7 and pv.gross_rev == 4675 and pv.cloud_cost == 561 and pv.net_gain == st.cash - before, "订阅紧急补货按整单计算首年款和云成本")
+	_assert(events.size() == 1 and events[0].amount == pv.net_gain and events[0].revenue == pv.gross_rev and st.month_ledger.own_sw_order_rev == 10175, "托管净额扣除补货与云成本，分项收入无重复")
+	st.set_auto_ops_mode(0)
+	GameState.add_stock_with_cost(op, false, 3000, 300000)
+	st.distributors.append(MarketSim.DISTRIBUTOR_CATALOG[0].duplicate())
+	var market := MarketSim.settle_monthly_market(st, data, rng, [])
+	var first_month := 0
+	for group in op.saas_cohorts:
+		if group.signed_turn == st.turn_index and group.age == 0:
+			first_month += int(group.subs)
+	_assert(op.store_last_month_sold > 0 and market.dist_units > 0 and first_month == 10 + op.store_last_month_sold + market.dist_units, "同月订单、零售和分销的订阅均从签约月算起")
+
+
+func _t4_order_revenue_sources(data: DataLoader) -> void:
+	var st := TurnEngine.create_new_game(data, "heir", "多类订单", 4411)
+	st.set_auto_ops_mode(0)
+	var hardware := _own_product(712, 2000, 2, 2)
+	hardware.kind = "hardware"
+	var agency := _agency(55, "华文汉字系统", 12, false)
+	agency.merge({"stock": 2, "category_id": 0, "vendor": "华文"}, true)
+	st.agencies.append(agency)
+	st.own_products.append(_own_product(711, 1000, 1, 2))
+	st.own_products.append(hardware)
+	for item in [[1, "own:711", 1000], [2, "own:712", 2000], [3, "ag:55", 900]]:
+		st.pending_orders.append({"id": item[0], "product_key": item[1], "unit_price": item[2],
+			"qty": 2, "client_name": "客户", "product_name": "产品", "expires_in": 3})
+	var result := MarketSim.fulfill_all_ready_orders(st)
+	_assert(result.ok and result.count == 3 and result.revenue == 7040, "自研软件、硬件与代理订单可同时履约，渠道让利各扣一次")
+	TurnEngine.advance_month(st, data)
+	var report := st.last_month_summary
+	_assert(report.own_sw_rev == 1840 and report.own_hw_rev == 3400 and report.agency_rev == 1800, "月结分别确认软件、硬件及代理订单收入")
+	_assert(report.own_rev == 5240 and report.sales_revenue == 7040, "自研收入不含代理，商品总收入不重复记账")
+
+
+func _t4_agency_expiry(data: DataLoader) -> void:
+	for route in ["joint", "independent"]:
+		var st := TurnEngine.create_new_game(data, "heir", "末月补货", 777)
+		var ag := _agency(55, "华文汉字系统", 1, false)
+		ag.merge({"category_id": 0, "vendor": "华文", "total_sold": 148, "last_month_sold": 15, "stock": 0}, true)
+		st.agencies.append(ag)
+		var result := MarketSim.execute_agency_leap(st, data, 0, route)
+		if route == "joint":
+			_assert(result.ok and "+10%" in result.msg and "15%" in result.msg, "联合本土化提示显示加成")
+			continue
+		_assert(result.ok and "+20%" in result.msg and "-20%" in result.msg, "自立门户提示显示加成")
+		var summary := MarketSim.agency_attention_summary(st, data)
+		_assert(summary.expiring_count == 0 and summary.expiring_renew_cost == 0, "自立门户的商品不再提示续约或占用续约预算")
+		st.pending_orders.append({"id": 1, "qty": 10, "unit_price": 900, "product_key": "ag:55",
+			"client_name": "客户", "product_name": ag.name, "expires_in": 3})
+		st.protect_retail = true
+		for mode in [2, 3]:
+			st.set_auto_ops_mode(mode)
+			var plan := MarketSim.bulk_restock_plan(st, true, data)
+			_assert(plan.count == 1 and plan.items[0].qty == 25, "禁止续约的末月仅补当月需求与未交付订单，托管模式 %d" % mode)
+
+
 # ---------------------------------------------------------------- P1-5
 func _t5_negative_boost(data: DataLoader) -> void:
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "P1-5负向加成", 9105)
@@ -533,9 +634,12 @@ func _t13_property_bids(data: DataLoader) -> void:
 		if not EstateSim.is_vacant_plot(lm) or not EstateSim.is_landmark_open(lm, st.year):
 			continue
 		var price := EstateSim.property_quote(st, lm)
+		var base := EstateSim.effective_buy_price(lm, st.year, st.month)
+		var bid := EstateSim.property_competition(st, lm)
+		_assert(bid.ceiling == 30 and bid.pct == 23 and bid.rival == "", "P1-13 第五处无竞买方时加价 23%，上限 30%")
 		before = st.cash
 		var bought := EstateSim.buy_vacant_land(st, data, lm.id)
-		_assert(bought.ok and before - st.cash == price and price == roundi(EstateSim.effective_buy_price(lm, st.year, st.month) * 1.30), "P1-13 第五处拍地加价 30%")
+		_assert(bought.ok and before - st.cash == price and price == base + roundi(base * 0.23), "P1-13 拍地按实际竞价交割")
 		var land := EstateSim.get_site_by_landmark(st, lm.id)
 		_assert(land.get("buy_cost", 0) == price and EstateSim.site_sale_price(st, lm, land) < price, "P1-13 竞价不推升卖价")
 		break
@@ -768,6 +872,9 @@ func _process(_delta: float) -> bool:
 		_t2_settle_guard(data)
 		_t3_flash_sale(data)
 		_t4_order_channel_fee(data)
+		_t4_subscription_orders(data)
+		_t4_order_revenue_sources(data)
+		_t4_agency_expiry(data)
 		_t5_negative_boost(data)
 		_t6_buyback(data)
 		_t7_endless_evergreen(data)

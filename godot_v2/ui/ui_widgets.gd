@@ -2263,6 +2263,8 @@ static func score_breakdown_icon(bd_id: String) -> String:
 			return "market"
 		"reputation":
 			return "company"
+		"estate_hold":
+			return "estate"
 		"ecosystem":
 			return "factory"
 	return "report"
@@ -2354,7 +2356,8 @@ static func make_score_diagnosis_card(
 	hdr.add_theme_constant_override("separation", 8)
 	vb.add_child(hdr)
 	hdr.add_child(make_inline_icon("trophy", 18))
-	hdr.add_child(make_label("终局六维冲榜诊断卡", ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true))
+	var bd_rows: Array = ev_now.get("breakdown", []) as Array
+	hdr.add_child(make_label("终局%d维冲榜诊断卡" % maxi(6, bd_rows.size()), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true))
 
 	var is_high_grade: bool = (not is_bankrupt) and (grade_s in ["SSS", "SS", "S"])
 	var badge_bg: Color = ThemeFactory.COL_RED if is_bankrupt else (ThemeFactory.COL_GOLD if is_high_grade else ThemeFactory.COL_PRIMARY)
@@ -2375,8 +2378,8 @@ static func make_score_diagnosis_card(
 		status_txt = "✦ 已登顶 SSS 终局殿堂"
 		status_col = ThemeFactory.COL_GOLD_DARK
 	else:
-		# 兼容兜底：当 core 尚未返回 next_grade 时优雅降级展示当前等级与六维明细
-		status_txt = "当前 %s 级 · 六维实时积分" % grade_s
+		# 兼容兜底：当 core 尚未返回 next_grade 时优雅降级展示当前等级与各维明细
+		status_txt = "当前 %s 级 · %d 维实时积分" % [grade_s, maxi(6, (ev_now.get("breakdown", []) as Array).size())]
 		status_col = ThemeFactory.COL_TEXT_SUB
 
 	var status_l: Label = make_label(status_txt, ThemeFactory.FONT_META, status_col, true)

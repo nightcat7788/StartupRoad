@@ -968,7 +968,7 @@ func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
 	var ev_ma: Dictionary = ProgressionSim.evaluate_final_score(st, data)
 	_assert(String(ev_ma.get("archetype_tag", "")) == "产业并购巨擘", "Commercial: M&A-heavy run receives '产业并购巨擘' archetype")
 	st.ipo_completed = true
-	st.standards_held.append({"id": "std_1997", "name": "中文信息处理平台标准", "cats": [0, 3, 11], "until_turn": 999, "royalty_rate": 0.04})
+	st.standards_held.append({"id": "std_1997", "name": "中文信息处理平台标准", "cats": [0, 3, 16], "until_turn": 999, "royalty_rate": 0.04})
 	st.owned_sites.append({"landmark_id": 0, "name": "自持A", "mode": "owned", "role": "store", "level": 2})
 	st.owned_sites.append({"landmark_id": 3, "name": "自持B", "mode": "owned", "role": "lab", "level": 2})
 	st.owned_sites.append({"landmark_id": 4, "name": "自持C", "mode": "owned", "role": "hq", "level": 2})

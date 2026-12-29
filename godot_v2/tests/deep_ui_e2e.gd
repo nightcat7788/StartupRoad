@@ -1335,15 +1335,16 @@ func _process(_delta: float) -> bool:
 		_assert(_find_cashflow_chart(panels_er.get("_modal_body")) != null, "Report modal: renders CashflowChart widget")
 		_assert(_find_label_by_substr(panels_er, "实时财富榜") != null and _find_label_by_substr(panels_er, "创业里程碑成就") != null, "Report modal: renders company rankings and milestones")
 		var ev_diag: Dictionary = ProgressionSim.evaluate_final_score(st_er, data_er)
-		_assert(_find_live_label_by_substr(panels_er, "终局六维冲榜诊断卡") != null, "Cockpit Diagnosis: renders 6-dimension diagnosis card in report overview")
+		_assert(_find_live_label_by_substr(panels_er, "冲榜诊断卡") != null, "Cockpit Diagnosis: renders 6-dimension diagnosis card in report overview")
 		var bd_diag: Array = ev_diag.get("breakdown", [])
-		var all_bd_ok: bool = bd_diag.size() == 6
+		# 维度数由 core 的 breakdown 决定（加入实业根基分项后为 7 维），不得写死。
+		var all_bd_ok: bool = bd_diag.size() >= 6
 		for bd_it in bd_diag:
 			var bd_t: String = String((bd_it as Dictionary).get("title", ""))
 			if bd_t.is_empty() or _find_live_label_by_substr(panels_er, bd_t) == null:
 				all_bd_ok = false
 				break
-		_assert(all_bd_ok, "Cockpit Diagnosis: renders all 6 score breakdown dimensions")
+		_assert(all_bd_ok, "Cockpit Diagnosis: renders every score breakdown dimension")
 		if ev_diag.has("next_grade") and not String(ev_diag.get("next_grade", "")).is_empty() and int(ev_diag.get("points_to_next_grade", 0)) > 0:
 			_assert(_find_live_label_by_substr(panels_er, "还差") != null, "Cockpit Diagnosis: renders points_to_next_grade gap prompt")
 		var sc_btn_chk: Button = _find_button_by_substr(panels_er, "提升【")
@@ -1373,8 +1374,11 @@ func _process(_delta: float) -> bool:
 		var saved_bk_er: bool = st_er.bankrupt
 		st_er.bankrupt = true
 		_main.call("_open_ui_panel", "report", 0)
-		_assert(_find_live_label_by_substr(panels_er, "已破产") != null and _find_live_label_by_substr(panels_er, "折算前") != null, "Cockpit Diagnosis (Bankrupt): shows bankrupt 0.5x pre-discount score hint")
-		_assert(_find_live_label_by_substr(panels_er, "短板冲榜直达") == null and _find_live_label_by_substr(panels_er, "还差") == null and _find_button_by_substr(panels_er, "提升【") == null, "Cockpit Diagnosis (Bankrupt): hides next-grade prompt and bottleneck shortcuts")
+		# 只检查当前月报。隐藏的地标抽屉会保留上一次查看的商圈进度。
+		var report_body := panels_er.get("_modal_body") as Control
+		_assert(report_body.is_visible_in_tree(), "Cockpit Diagnosis (Bankrupt): report visible")
+		_assert(_find_live_label_by_substr(report_body, "已破产") != null and _find_live_label_by_substr(report_body, "折算前") != null, "Cockpit Diagnosis (Bankrupt): shows bankrupt 0.5x pre-discount score hint")
+		_assert(_find_live_label_by_substr(report_body, "短板冲榜直达") == null and _find_live_label_by_substr(report_body, "还差") == null and _find_button_by_substr(report_body, "提升【") == null, "Cockpit Diagnosis (Bankrupt): hides next-grade prompt and bottleneck shortcuts")
 		st_er.bankrupt = saved_bk_er
 		panels_er.call("close_panel", true)
 
@@ -2369,7 +2373,8 @@ func _process(_delta: float) -> bool:
 
 		# 月报 KPI 的成本口径文案与月结字段一致
 		_main.call("_open_ui_panel", "report", 0)
-		_assert(not st_q.last_month_summary.is_empty() and _find_label_by_substr(panels_q, "上月固定成本（工资/房租/广宣/利息/持有）") != null and _find_label_by_substr(panels_q, "上月运营成本（研发/签约/人才/商战）") != null, "Report Cost Labels: KPI tiles name the real cost buckets (ads sit in fixed cost, restock is not operating expense)")
+		var reported_cost := int(st_q.last_month_summary.get("operating_expense", 0)) + int(st_q.last_month_summary.get("equipment_depreciation", 0))
+		_assert(not st_q.last_month_summary.is_empty() and _find_label_by_substr(panels_q, "上月固定成本（工资/房租/广宣/利息/持有）") != null and _find_label_by_substr(panels_q, "上月运营成本（含设备折旧） " + ThemeFactory.fmt_compact_money(reported_cost)) != null, "Report cost labels show fixed costs separately and the exact operating cost including depreciation, excluding stock purchases")
 
 		# 没有研发工程师把关品控时，「一键排满高利 OEM」置灰而不是点了必败
 		st_q.oem_contracts = [{"id": 9803, "units": 100, "total_profit": 5000, "gross_total": 9000, "material_cost": 4000, "client_name": "口径委办厂", "item_name": "口径测试模组", "rep_gain": 1, "category_id": 15}]
@@ -2394,12 +2399,21 @@ func _process(_delta: float) -> bool:
 		sum_q["other_operating_rev"] = 0
 		sum_q["investing_in"] = 0
 		sum_q["financing_in"] = 0
-		sum_q["fixed_cost"] = 765000
+		sum_q["fixed_cost"] = 665000
 		sum_q["operating_expense"] = 0
 		sum_q["inventory_purchase"] = 0
-		sum_q["investing_out"] = 0
+		sum_q["investing_out"] = 50000
+		sum_q["renewal_cost"] = 50000
+		sum_q["income_tax"] = 40000
+		sum_q["non_operating"] = -10000
+		sum_q["other_cash_net"] = 0
+		sum_q["cash_open"] = 1000000
+		sum_q["cash_end"] = 236000
+		sum_q["month_cash_delta"] = -764000
 		sum_q["financing_out"] = 0
 		_main.call("_open_ui_panel", "stocks", -1)
+		for detail in ["年度所得税 " + ThemeFactory.fmt_compact_money(-40000), "售后设备 " + ThemeFactory.fmt_compact_money(-50000), "营业外 " + ThemeFactory.fmt_compact_money(-10000)]:
+			_assert(_count_labels_with_substr(panels_q, detail) > 0, "Cash flow includes each monthly settlement detail: " + detail)
 		var net_title_q: Label = _find_label_by_substr(panels_q, "月净现金流")
 		var net_val_q: String = ""
 		if net_title_q != null and net_title_q.get_parent() is HBoxContainer:

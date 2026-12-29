@@ -69,7 +69,7 @@ class MetalMedal extends Control:
 
 
 static func build_ending_gala_payload(state: GameState, data: DataLoader) -> Dictionary:
-	# 终局成就殿堂演出的真实数据打包（六维 104 分制分项 + 总分 + 评级 + 企业称号 + 商业流派）。
+	# 终局成就殿堂演出的真实数据打包（各维度分项 + 总分 + 评级 + 企业称号 + 商业流派）。
 	# 全部取自 ProgressionSim.evaluate_final_score 的终局评定结果，绝不虚构任何分数。
 	if state == null or data == null:
 		return {}
@@ -256,7 +256,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 
 
 static func render_credits(body: VBoxContainer) -> void:
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.8.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "4.0.0"))
 
 	# 1. 品牌与版本主卡片（Opt1 浅瓷白鎏金典藏卡）
 	var hero: PanelContainer = PanelContainer.new()

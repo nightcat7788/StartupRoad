@@ -23,12 +23,12 @@ const CURVE_OPS_CPI: Array = [1.0, 1.8, 3.2, 4.0, 5.2, 7.5, 10.5, 13.5, 16.0]
 const CURVE_LAND: Array = [1.0, 2.0, 4.4, 8.2, 14.5, 25.0, 36.0, 43.0, 48.0]
 # 建安工程与装修改制造价指数（钢混/幕墙/电梯/机电/建筑人工，明显慢于核心地价涨幅）
 const CURVE_CONSTRUCTION: Array = [1.0, 1.9, 3.5, 5.2, 7.5, 11.0, 14.5, 17.0, 18.5]
-# 现成写字楼/商厦整栋产权市价指数（土地 + 建安自然加权，43 年升值约 30 倍；D5′ 自 55 倍回调，审计 §11）
-const CURVE_PROPERTY: Array = [1.0, 1.8, 3.8, 7.0, 12.0, 20.0, 26.0, 28.5, 30.0]
-# 中关村写字楼承租月租指数（与 CURVE_PROPERTY 同比例回调防租售比漂移；1984-2000 保护前期容错）
+# 现成写字楼/商厦整栋产权市价指数（放缓市场扩张期的升值，终局为 1984 年的 28.5 倍）
+const CURVE_PROPERTY: Array = [1.0, 1.8, 3.8, 6.6, 9.0, 13.5, 18.0, 23.5, 28.5]
+# 中关村写字楼承租月租指数（保持租赁开局和续租节奏）
 const CURVE_RENT: Array = [1.0, 1.7, 3.5, 5.8, 10.0, 15.0, 20.0, 23.5, 26.0]
 # 自有大厦主动招租 NPC 满租月化额外收益率（1984 高租售比 3.36%/年 -> 2026 成熟期 2.22%/年）
-# 叠加 2.16%/年散租保底与扩建甲级溢价（Lv.5 +16%），净现金回报全年代严格低于最低银行贷息（6.12%/年）防套利
+# 叠加 0.84%/年散租保底与扩建甲级溢价（Lv.5 +16%），净现金回报全年代严格低于最低银行贷息（6.12%/年）防套利
 const CURVE_NPC_RENT_YIELD: Array = [0.0028, 0.0028, 0.0027, 0.0025, 0.0023, 0.0021, 0.00195, 0.00185, 0.00185]
 # 中国科技市场单品需求与渠道吞吐规模倍率（与时代商品单价跃迁、多品类矩阵相乘后，总营收从 1984 几十万自然成长至 2026 数亿级）
 const CURVE_MARKET_SCALE: Array = [0.45, 0.72, 1.25, 2.00, 3.00, 4.20, 5.60, 7.00, 8.50]
@@ -208,6 +208,8 @@ static func effective_buy_price(lm: Dictionary, year: int, month: int = 6) -> in
 const BID_EXEMPT_COUNT := 3
 const BID_STEP_PCT := 15
 const BID_MAX_PCT := 180
+const UPKEEP_STEP := 0.006
+const UPKEEP_CAP := 0.024
 
 
 static func property_bid_pct(state: GameState, batch_count: int = 0) -> int:
@@ -218,24 +220,52 @@ static func property_bid_pct(state: GameState, batch_count: int = 0) -> int:
 	return clampi((count + 1 - BID_EXEMPT_COUNT) * BID_STEP_PCT, 0, BID_MAX_PCT)
 
 
-static func property_bid_price(state: GameState, base_price: int, batch_count: int = 0) -> int:
-	return base_price + roundi(base_price * property_bid_pct(state, batch_count) / 100.0)
+# 第五处起，报价中的竞价部分由实际在场企业决定。弱对手不会把每栋楼都抬到上限。
+# 并购方接管目标的自有据点时，卖方不参与抬价。竞价只影响成交，不改变变现价。
+static func property_competition(state: GameState, lm: Dictionary, batch: int = 0, seller: int = -1) -> Dictionary:
+	var cap := property_bid_pct(state, batch)
+	var result := {"pct":cap, "rival":"", "ceiling":cap}
+	if cap <= BID_STEP_PCT or lm.get("city", "zgc") == "sv":
+		return result
+	var floor_pct := BID_STEP_PCT + roundi((cap - BID_STEP_PCT) * 0.50)
+	result.pct = floor_pct
+	var occupants := RivalAiSim.rival_site_occupants(state, int(lm.get("id", -1)))
+	if occupants.is_empty():
+		return result
+	var reference := current_buy_price(lm, state.year, state.month)
+	for occupant in occupants:
+		if int(occupant.rival_id) == seller:
+			continue
+		for rv in state.rivals:
+			if int(rv.id) != int(occupant.rival_id) or int(rv.get("found_year", 1984)) > state.year:
+				continue
+			var offer := mini(cap, floor_pct + floori(10.0 * maxi(0, int(rv.get("cash", 0))) / maxi(reference, 1)))
+			if offer > int(result.pct):
+				result.pct = offer
+				result.rival = String(rv.get("name", occupant.rival_name))
+			break
+	return result
 
 
 static func property_quote(state: GameState, lm: Dictionary, site: Dictionary = {}) -> int:
 	var base := effective_buy_price(lm, state.year, state.month)
 	if site.get("mode", "rent") != "rent" or not is_landmark_open(lm, state.year):
 		return base
-	return property_bid_price(state, base)
+	var pct := int(property_competition(state, lm).pct)
+	return base + roundi(base * pct / 100.0)
 
 
 static func property_bid_hint(state: GameState, lm: Dictionary, site: Dictionary) -> String:
 	if site.get("mode", "rent") != "rent" or not is_landmark_open(lm, state.year):
 		return ""
-	var pct := property_bid_pct(state)
+	var market := property_competition(state, lm)
+	var pct := int(market.pct)
 	if pct == 0:
 		return ""
-	return "本次溢价 %d%%，已含在报价内，不计入估值。前 %d 处产权免溢价，此后每处加 %d 个百分点，最高 %d%%。第6处起，每新增一处，该处增值部分的年维护费率递增0.08个百分点，最多加1.6个百分点。" % [pct, BID_EXEMPT_COUNT, BID_STEP_PCT, BID_MAX_PCT]
+	var rival_note := "【%s】参与竞价。" % market.rival if not String(market.rival).is_empty() else ""
+	if pct < int(market.ceiling):
+		rival_note += "比竞价上限低 %d 个百分点。" % (int(market.ceiling) - pct)
+	return "%s报价含溢价 %d%%，不计入估值。第4处起按增值部分加收年维护费，每档 +%.1f 个百分点，最多 +%.1f。" % [rival_note, pct, UPKEEP_STEP * 100.0, UPKEEP_CAP * 100.0]
 
 
 static func reindex_leased_rents(state: GameState, data: DataLoader, events: Array) -> void:
@@ -313,6 +343,15 @@ static func sites_by_role(state: GameState, role: String, city_filter: String = 
 		if String(s.get("role", "")) == role:
 			out.append(s)
 	return out
+
+
+# 硅谷总部属海外分部，既不替代中关村主址，也不占用国内总部保留名额。
+static func _is_domestic_hq(site: Dictionary) -> bool:
+	return String(site.get("role", "")) == "hq" and String(site.get("city", "zgc")) == "zgc" and not is_site_inactive(String(site.get("mode", "")))
+
+
+static func is_protected_hq(state: GameState, site: Dictionary) -> bool:
+	return _is_domestic_hq(site) and sites_by_role(state, "hq").size() <= 1
 
 
 static func _rd_slot_block_msg(state: GameState, skip_landmark_id: int, verb: String) -> String:
@@ -585,7 +624,10 @@ static func district_bonus_summary(state: GameState, data: DataLoader = null) ->
 
 
 static func office_tier_bonuses(state: GameState) -> Dictionary:
-	var t: int = clampi(state.office_tier, 1, 3)
+	return _bonuses_for_office_tier(state.office_tier)
+
+
+static func _bonuses_for_office_tier(t: int) -> Dictionary:
 	if t >= 3:
 		return {
 			"tier": 3,
@@ -747,7 +789,6 @@ static func allowed_roles_for_landmark(lm: Dictionary) -> Array:
 
 
 static func era_property_multiplier(year: int) -> float:
-	# 1984(1.0x) -> 1995(3.8x) -> 2000(7.0x) -> 2010(20.0x) -> 2026(30.0x)，D5′ 回调后年化约 8%
 	return snappedf(_lerp_year_curve(year, CURVE_PROPERTY), 0.05)
 
 
@@ -827,8 +868,8 @@ static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual
 		var mode: String = String(ent["mode"])
 		var value: float = float(ent["value"])
 		var annual_rate: float = 0.004 if owned_count < 2 else high_rate
-		# 大规模持有产生额外维护成本。第六处起仅对该处增值部分加收，既有小业主不受影响。
-		annual_rate += clampf((owned_count - 4) * 0.0008, 0.0, 0.016)
+		# 大规模持有产生额外维护成本。第四处起仅对该处增值部分加收，既有小业主不受影响。
+		annual_rate += clampf((owned_count - 2) * UPKEEP_STEP, 0.0, UPKEEP_CAP)
 		var taxable_value: float = value
 		if owned_count >= 2 and not lm.is_empty():
 			# 第 3 栋起仅对相对原始年代基准的增值部分累进，避免早期经营现金流尚弱时按全额估值重税致死。
@@ -844,18 +885,18 @@ static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual
 
 
 static func owned_site_monthly_rental_income(lm: Dictionary, mode: String, year: int, month: int = 6) -> int:
-	# 买断/自建整栋中关村或硅谷园区大厦后，富余楼层对外招租产生稳健现金流（年化净租金约 2.16%，低于银行贷息防套利）
+	# 买断/自建整栋中关村或硅谷园区大厦后，富余楼层对外招租产生稳健现金流（年化净租金约 0.84%，低于银行贷息防套利）
 	if mode != "owned":
 		return 0
 	var val: int = site_market_value(lm, mode, year, month)
-	var raw_inc: float = float(val) * 0.0018
+	var raw_inc: float = float(val) * 0.0007
 	var step_i: float = 10000.0 if raw_inc >= 200000.0 else (1000.0 if raw_inc >= 20000.0 else 500.0)
 	return maxi(1000, int(round(raw_inc / step_i)) * int(step_i))
 
 
 static func npc_tenant_monthly_rent(lm: Dictionary, year: int, relation: int = 0, site_level: int = 1, month: int = 6) -> int:
 	# 签约具名中关村 NPC 友商入驻富余楼层的主力租金（随年代商业租售比平滑收敛 + 扩建甲级溢价 +4%/级）
-	# 叠加 2.16%/年 散租保底后，满租毛年化约 4.4%~6.0%，扣除持有维护费后全年代严格低于最低银行贷息防套利
+	# 叠加 0.84%/年 散租保底后，满租毛年化约 3%~4.8%，扣除持有维护费后全年代严格低于最低银行贷息防套利
 	var val: int = site_market_value(lm, "owned", year, month)
 	if val <= 0:
 		return 0
@@ -898,6 +939,8 @@ static func site_monthly_rental_breakdown(state: GameState, data: DataLoader, si
 	var is_sv: bool = String(site.get("city", lm.get("city", "zgc"))) == "sv"
 	var tenants: Array = [] if is_sv else (site.get("tenants", []) as Array)
 	for t in tenants:
+		if RivalrySim.is_rival_acquired(state, int(t.get("rival_id", -1))):
+			continue
 		npc_r += int((t as Dictionary).get("monthly_rent", 0))
 	var tot: int = base_r + npc_r
 	var val: int = site_market_value(lm, "owned", state.year, state.month)
@@ -917,6 +960,25 @@ static func total_owned_rental_income(state: GameState, data: DataLoader) -> int
 	return total
 
 
+# 同一友商的需求跨楼共享。按当年经济规模折算周转金，资金雄厚的知名企业才会布局第三处。
+static func _tenant_limit(rv: Dictionary, scale: float) -> int:
+	var cash := int(rv.get("cash", 0))
+	if cash >= 3000000 * scale and int(rv.get("reputation", 0)) >= 65:
+		return 3
+	return 2 if cash >= 1500000 * scale else 1
+
+
+static func _tenant_counts(state: GameState) -> Dictionary:
+	var counts := {}
+	for site in state.owned_sites:
+		if site.get("mode") != "owned" or site.get("city") == "sv":
+			continue
+		for tenant in site.get("tenants", []):
+			var rid := int(tenant.get("rival_id", -1))
+			counts[rid] = int(counts.get(rid, 0)) + 1
+	return counts
+
+
 static func available_npc_tenants(state: GameState, data: DataLoader, landmark_id: int) -> Array:
 	var out: Array = []
 	if state == null or data == null or not data.landmarks_by_id.has(landmark_id):
@@ -929,6 +991,8 @@ static func available_npc_tenants(state: GameState, data: DataLoader, landmark_i
 	var cur_ids: Dictionary = {}
 	for t in (site.get("tenants", []) as Array):
 		cur_ids[int((t as Dictionary).get("rival_id", -1))] = true
+	var counts := _tenant_counts(state)
+	var scale := era_economy_mult(state.year)
 	var pool: Array = []
 	for rv in state.rivals:
 		var rvd: Dictionary = rv as Dictionary
@@ -938,6 +1002,8 @@ static func available_npc_tenants(state: GameState, data: DataLoader, landmark_i
 		if RivalrySim.is_rival_acquired(state, rid):
 			continue
 		if int(rvd.get("found_year", 1984)) > state.year:
+			continue
+		if int(counts.get(rid, 0)) >= _tenant_limit(rvd, scale):
 			continue
 		var rel: int = int(rvd.get("relation", 0))
 		if rel < -45:
@@ -989,6 +1055,11 @@ static func lease_out_to_npc(state: GameState, data: DataLoader, landmark_id: in
 		return {"ok": false, "msg": "【%s】已被我方并购，不可作为外部租客签约。" % String(target_rv.get("name", ""))}
 	if int(target_rv.get("found_year", 1984)) > state.year:
 		return {"ok": false, "msg": "该企业尚未成立，暂不可签约。"}
+	var count := int(_tenant_counts(state).get(rival_id, 0))
+	var limit := _tenant_limit(target_rv, era_economy_mult(state.year))
+	if count >= limit:
+		_remove_tenant_offer(state, -1, rival_id)
+		return {"ok": false, "msg": "该企业已在旗下 %d 栋楼入驻，暂无新增租赁需求。" % count}
 	var rel: int = int(target_rv.get("relation", 0))
 	if rel < -45:
 		return {"ok": false, "msg": "与【%s】关系过于敌对（%d），对方拒绝承租我方大楼。" % [String(target_rv.get("name", "")), rel]}
@@ -1002,13 +1073,15 @@ static func lease_out_to_npc(state: GameState, data: DataLoader, landmark_id: in
 		"months_left": lease_m,
 		"since_date": state.date_string(),
 	})
-	_remove_tenant_offer(state, landmark_id, rival_id)
-	RivalrySim.adjust_rival_relation(state, rival_id, 4)
+	_remove_tenant_offer(state, -1 if count + 1 >= limit else landmark_id, rival_id)
+	if count == 0:
+		RivalrySim.adjust_rival_relation(state, rival_id, 4)
 	state.add_chronicle("楼宇招商", "将【%s】富余楼层招租给【%s】（月租 +%s · 租期 %d 月）。" % [String(site.get("name", "自有大厦")), t_name, ThemeFactory.fmt_compact_money(m_rent), lease_m])
 	return {
 		"ok": true,
-		"msg": "招租签约成功：【%s】入驻【%s】（额外月租 +%s · 租期 %d 月 · 双方关系 +4，后续每月 +1）。" % [
-			t_name, String(site.get("name", "自有大厦")), ThemeFactory.fmt_compact_money(m_rent), lease_m
+		"msg": "招租签约成功：【%s】入驻【%s】（额外月租 +%s · 租期 %d 月 · %s）。" % [
+			t_name, String(site.get("name", "自有大厦")), ThemeFactory.fmt_compact_money(m_rent), lease_m,
+			"首租关系 +4，后续每月 +1" if count == 0 else "增租不叠加关系加成"
 		],
 	}
 
@@ -1068,7 +1141,7 @@ static func evict_npc_tenant(state: GameState, landmark_id: int, rival_id: int) 
 static func _remove_tenant_offer(state: GameState, landmark_id: int, rival_id: int) -> void:
 	for i in range(state.pending_tenant_offers.size() - 1, -1, -1):
 		var ofd: Dictionary = state.pending_tenant_offers[i] as Dictionary
-		if int(ofd.get("landmark_id", -1)) == landmark_id and int(ofd.get("rival_id", -1)) == rival_id:
+		if int(ofd.get("rival_id", -1)) == rival_id and (landmark_id < 0 or int(ofd.get("landmark_id", -1)) == landmark_id):
 			state.pending_tenant_offers.remove_at(i)
 
 
@@ -1099,6 +1172,13 @@ static func settle_monthly_tenants(state: GameState, data: DataLoader, events: A
 	var moved_out: Array[String] = []
 	var renewed: Array[String] = []
 	var vacant_owned: Array = []
+	var counts := _tenant_counts(state)
+	var tenants_by_id := {}
+	var rewarded := {}
+	var scale := era_economy_mult(state.year)
+	if not counts.is_empty() or not state.pending_tenant_offers.is_empty():
+		for rv in state.rivals:
+			tenants_by_id[int(rv.id)] = rv
 	for s in state.owned_sites:
 		if String(s.get("mode", "")) != "owned":
 			continue
@@ -1119,23 +1199,22 @@ static func settle_monthly_tenants(state: GameState, data: DataLoader, events: A
 				continue
 			npc_total += int(t.get("monthly_rent", 0))
 			tenant_cnt += 1
-			# 房东睦邻红利：在租 NPC 友商每月友好度 +1（上限 +65）
-			var cur_rel: int = 0
-			for rv in state.rivals:
-				if int((rv as Dictionary).get("id", -1)) == rid:
-					cur_rel = int((rv as Dictionary).get("relation", 0))
-					if cur_rel < 65:
-						rv["relation"] = mini(65, cur_rel + 1)
-						cur_rel = int(rv["relation"])
-					break
+			# 多处租约只结算一次睦邻奖励。存量合同照付，到期才释放超出需求的席位。
+			var rv: Dictionary = tenants_by_id.get(rid, {})
+			var cur_rel := int(rv.get("relation", 0))
+			if not rv.is_empty() and not rewarded.has(rid) and cur_rel < 65:
+				cur_rel += 1
+				rv["relation"] = cur_rel
+				rewarded[rid] = true
 			var rem: int = int(t.get("months_left", 12)) - 1
 			if rem <= 0:
-				if cur_rel >= 0:
+				if cur_rel >= 0 and not rv.is_empty() and counts[rid] <= _tenant_limit(rv, scale):
 					t["months_left"] = 12
 					t["monthly_rent"] = npc_tenant_monthly_rent(lm, state.year, cur_rel, int(s.get("level", 1)), state.month)
 					renewed.append(String(t.get("name", "租客")))
 					keep.append(t)
 				else:
+					counts[rid] -= 1
 					moved_out.append(String(t.get("name", "租客")))
 			else:
 				t["months_left"] = rem
@@ -1156,6 +1235,8 @@ static func settle_monthly_tenants(state: GameState, data: DataLoader, events: A
 			and not o_site.is_empty()
 			and String(o_site.get("mode", "")) == "owned"
 			and not RivalrySim.is_rival_acquired(state, o_rid)
+			and tenants_by_id.has(o_rid)
+			and int(counts.get(o_rid, 0)) < _tenant_limit(tenants_by_id[o_rid], scale)
 			and (o_site.get("tenants", []) as Array).size() < max_tenant_slots(o_lm, int(o_site.get("level", 1)))
 		)
 		if valid_o:
@@ -1207,7 +1288,7 @@ static func settle_monthly_tenants(state: GameState, data: DataLoader, events: A
 			"type": "tenant_vacated",
 			"room": "finance",
 			"title": "楼宇租约到期退租",
-			"text": "【%s】因关系冷淡，租约到期后已退租搬离，对应楼宇席位已重新开放招商。" % "、".join(moved_out.slice(0, 3)),
+			"text": "【%s】到期未续租，空出的楼层已重新开放招商。" % "、".join(moved_out.slice(0, 3)),
 		})
 	elif not renewed.is_empty():
 		events.append({
@@ -1667,6 +1748,8 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	var t_slots_before: int = max_tenant_slots(lm, cur_lvl) if is_owned_zgc_up else 0
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
+	if site.get("mode") == "owned" and int(site.get("buy_cost", 0)) > 0:
+		site["buy_cost"] = int(site.buy_cost) + cost
 	site["level"] = cur_lvl + 1
 	site["staff_capacity"] = int(site.get("staff_capacity", 16)) + 8
 	var is_sv_up: bool = String(site.get("city", lm.get("city", "zgc"))) == "sv"
@@ -1700,19 +1783,19 @@ static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
 			continue
 		if String(s.get("mode", "rent")) != "rent":
 			return {"ok": false, "msg": "该大楼为自有产权，无需退租。"}
-		if String(s.get("role", "")) == "hq" and sites_by_role(state, "hq").size() <= 1:
-			return {"ok": false, "msg": "公司总部主址不可直接退租。"}
+		if is_protected_hq(state, s):
+			return {"ok": false, "msg": "请先在中关村另设总部，再退租当前主址。"}
 		var rd_blk_t: String = _rd_slot_block_msg(state, landmark_id, "退租")
 		if not rd_blk_t.is_empty():
 			return {"ok": false, "msg": rd_blk_t}
-		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
-		if state.staff.size() > cap_after:
-			return {"ok": false, "msg": "退租后剩余工位（%d）不足以容纳现有 %d 名员工，请先扩建其他据点或精简团队。" % [cap_after, state.staff.size()]}
 		var deposit: int = int(s.get("deposit", int(s.get("monthly_rent", 0))))
 		var held_months: int = state.turn_index - int(s.get("leased_turn", -99))
 		var early_breach: bool = held_months < 3
 		var penalty: int = (deposit / 2) if early_breach else 0
 		var refund: int = deposit - penalty
+		var cap_after: int = _office_after_disposal(state, s, state.cash + refund).capacity
+		if state.staff.size() > cap_after:
+			return {"ok": false, "msg": "退租后剩余工位（%d）不足以容纳现有 %d 名员工，请先扩建其他据点或精简团队。" % [cap_after, state.staff.size()]}
 		var nm: String = String(s.get("name", "写字楼"))
 		state.owned_sites.remove_at(i)
 		state.cash += refund
@@ -1813,8 +1896,11 @@ static func active_city_count(state: GameState) -> int:
 	return maxi(1, cities.size())
 
 
+const BASE_STAFF_SEATS := 6
+
+
 static func total_staff_capacity(state: GameState) -> int:
-	var cap: int = 6 + int(office_tier_bonuses(state).get("extra_seats", 0))
+	var cap: int = BASE_STAFF_SEATS + int(office_tier_bonuses(state).get("extra_seats", 0))
 	for s in state.owned_sites:
 		cap += int(s.get("staff_capacity", 0))
 	return cap
@@ -1864,8 +1950,8 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	var cur_role: String = String(site.get("role", "hq"))
 	if cur_role == new_role:
 		return {"ok": false, "msg": "当前已是该业态，无需重复改造。"}
-	if cur_role == "hq" and new_role != "hq" and sites_by_role(state, "hq").size() <= 1:
-		return {"ok": false, "msg": "这是公司唯一总部主址，不可改作其他业态（请先将另一处物业设为总部）。"}
+	if is_protected_hq(state, site):
+		return {"ok": false, "msg": "请先在中关村另设总部，再改造当前主址。"}
 	if cur_role == "lab" and new_role != "lab":
 		var rd_blk_r: String = _rd_slot_block_msg(state, landmark_id, "改造")
 		if not rd_blk_r.is_empty():
@@ -1879,6 +1965,8 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 		return {"ok": false, "msg": "业态装修改造费需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
+	if int(site.get("buy_cost", 0)) > 0:
+		site["buy_cost"] = int(site.buy_cost) + cost
 	var lvl: int = maxi(2, int(site.get("level", 2)))
 	site["role"] = new_role
 	var is_sv_rep: bool = String(site.get("city", lm.get("city", "zgc"))) == "sv"
@@ -1897,12 +1985,23 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 
 
 # 持有不足一年按实付成本九折封顶。挂牌预览与实际成交走同一条路径。
-static func site_sale_price(state: GameState, lm: Dictionary, site: Dictionary) -> int:
+static func _sale_before_levy(state: GameState, lm: Dictionary, site: Dictionary) -> int:
 	var price := estimate_sale_price(lm, String(site.get("mode", "")), state.year, state.month)
 	var cost := int(site.get("buy_cost", 0))
 	if cost > 0 and site.has("bought_turn") and state.turn_index - int(site.bought_turn) < 12:
 		return mini(price, _round_estate_money(cost * 0.90))
 	return price
+
+
+# 游戏内物业增值结算。先按实际成交价扣除原始成本，抵押余额只影响最后到手现金。
+static func sale_levy(site: Dictionary, gross: int) -> int:
+	var basis := int(site.get("buy_cost", 0))
+	return roundi(maxi(0, gross - basis) * 0.30) if basis > 0 else 0
+
+
+static func site_sale_price(state: GameState, lm: Dictionary, site: Dictionary) -> int:
+	var gross := _sale_before_levy(state, lm, site)
+	return gross - sale_levy(site, gross)
 
 
 static func mortgage_monthly_rate(state: GameState) -> float:
@@ -1961,21 +2060,20 @@ static func sync_mortgages_to_total_debt(state: GameState) -> void:
 			sd["mortgage_debt"] = rem
 
 
-static func _reduce_debt_for_mortgage(state: GameState, pay: int, m_rate: float) -> void:
+static func _reduce_debt_for_mortgage(state: GameState, pay: int, m_rate: float, voluntary: bool = false) -> bool:
 	var eff_pay: int = mini(maxi(0, pay), maxi(0, state.debt))
 	if eff_pay <= 0:
-		return
+		return false
 	var old_d: int = state.debt
 	var old_r: float = state.debt_monthly_rate
 	var rem_d: int = old_d - eff_pay
 	state.debt = rem_d
 	if rem_d <= 0:
-		state.debt_monthly_rate = 0.0
-		state.debt_cycle_peak = 0
-	else:
-		var use_mr: float = m_rate if m_rate > 0.0001 else old_r
-		var rem_r: float = (float(old_d) * old_r - float(eff_pay) * use_mr) / float(rem_d)
-		state.debt_monthly_rate = clampf(rem_r, 0.0040, 0.0250)
+		return state.finish_debt_cycle(voluntary)
+	var use_mr: float = m_rate if m_rate > 0.0001 else old_r
+	var rem_r: float = (float(old_d) * old_r - float(eff_pay) * use_mr) / float(rem_d)
+	state.debt_monthly_rate = clampf(rem_r, 0.0, 1.0)
+	return false
 
 
 static func mortgage_quote(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
@@ -2059,18 +2157,13 @@ static func redeem_site_mortgage(state: GameState, landmark_id: int) -> Dictiona
 		return {"ok": false, "msg": "赎楼解押需一次性结清本金 %s，当前现金不足。" % ThemeFactory.fmt_compact_money(m_debt)}
 	var m_rate: float = float(site.get("mortgage_rate", state.debt_monthly_rate))
 	state.cash -= m_debt
-	_reduce_debt_for_mortgage(state, m_debt, m_rate)
+	var rewarded := _reduce_debt_for_mortgage(state, m_debt, m_rate, true)
 	state.record_ledger("financing_out", m_debt)
 	site.erase("mortgage_debt")
 	site.erase("mortgage_rate")
 	var rep_note: String = ""
-	if state.debt == 0:
-		var eligible: bool = state.serviced_principal >= 10000
-		state.serviced_principal = 0
-		if state.last_debt_rep_year != state.year and eligible:
-			state.last_debt_rep_year = state.year
-			state.add_reputation(5)
-			rep_note = "（全司债务清零，行业声望 %s）" % GameState.fmt_rep_delta(state.rep_last_delta)
+	if rewarded:
+		rep_note = "（全司债务清零，行业声望 %s）" % GameState.fmt_rep_delta(state.rep_last_delta)
 	return {
 		"ok": true,
 		"paid": m_debt,
@@ -2088,25 +2181,31 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 			continue
 		if String(s.get("mode", "")) == "rent":
 			return {"ok": false, "msg": "在租物业请使用退租解约。"}
-		if String(s.get("role", "")) == "hq" and sites_by_role(state, "hq").size() <= 1:
-			return {"ok": false, "msg": "公司总部主址不可出售。"}
+		if is_protected_hq(state, s):
+			return {"ok": false, "msg": "请先在中关村另设总部，再出售当前主址。"}
 		var rd_blk_s: String = _rd_slot_block_msg(state, landmark_id, "出售")
 		if not rd_blk_s.is_empty():
 			return {"ok": false, "msg": rd_blk_s}
-		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
-		if state.staff.size() > cap_after:
-			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
 		var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
-		var sale_price := site_sale_price(state, lm, s)
+		var gross_sale: int = _sale_before_levy(state, lm, s)
+		var levy_paid: int = sale_levy(s, gross_sale)
+		var sale_price: int = gross_sale - levy_paid
 		var m_debt: int = site_mortgage_debt(state, s)
 		var m_rate: float = float(s.get("mortgage_rate", state.debt_monthly_rate))
 		if m_debt > 0 and state.cash + sale_price < m_debt:
 			return {"ok": false, "msg": "售房款 %s 与当前现金合计不足以结清该楼抵押尾款 %s，暂无法售出。" % [ThemeFactory.fmt_compact_money(sale_price), ThemeFactory.fmt_compact_money(m_debt)]}
 		var nm: String = String(s.get("name", "物业"))
 		var net_cash: int = sale_price - m_debt
+		var cap_after: int = _office_after_disposal(state, s, state.cash + net_cash).capacity
+		if state.staff.size() > cap_after:
+			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
 		state.owned_sites.remove_at(i)
 		state.cash += net_cash
-		state.record_ledger("investing_in", sale_price)
+		# 账桶分记：成交总额记 investing_in，增值税部分记 property_tax。
+		# 此前只记净额，30% 增值税在账桶里凭空消失，报表无法解释「成交价与实收」的差额。
+		state.record_ledger("investing_in", gross_sale)
+		if levy_paid > 0:
+			state.record_ledger("property_tax", levy_paid)
 		if m_debt > 0:
 			_reduce_debt_for_mortgage(state, m_debt, m_rate)
 			state.record_ledger("financing_out", m_debt)
@@ -2191,7 +2290,8 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 			var lm: Dictionary = eff_data.landmarks_by_id.get(lid, {}) if eff_data != null else {}
 			var market_val: int = site_market_value(lm, mode, state.year)
 			var base_sale: int = site_sale_price(state, lm, s)
-			var gross_payout: int = maxi(0, int(round(float(base_sale) * sale_factor)))
+			var auction := maxi(0, roundi(_sale_before_levy(state, lm, s) * sale_factor))
+			var gross_payout := auction - sale_levy(s, auction)
 			var m_debt_liq: int = site_mortgage_debt(state, s)
 			var payout: int = maxi(0, gross_payout - m_debt_liq)
 			if payout <= 0:
@@ -2202,6 +2302,7 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 			site_cands.append({
 				"landmark_id": lid,
 				"name": String(s.get("name", "自有物业")),
+				"city": String(s.get("city", "zgc")),
 				"mode": mode,
 				"role": String(s.get("role", "")),
 				"staff_capacity": int(s.get("staff_capacity", 0)),
@@ -2209,6 +2310,8 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 				"market_value": market_val,
 				"base_sale_price": base_sale,
 				"gross_payout": gross_payout,
+				"auction_gross": auction,
+				"auction_levy": sale_levy(s, auction),
 				"mortgage_clear": m_debt_liq,
 				"payout": payout,
 			})
@@ -2221,7 +2324,7 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 		)
 		var remaining_sites: int = state.owned_sites.size()
 		var remaining_hqs: int = sites_by_role(state, "hq").size()
-		var cap_left: int = total_staff_capacity(state)
+		var office := office_tier_requirements(state)
 		var raw_rd_slots: int = 1 + int(state.founder_talent().get("rd_slot_bonus", 0))
 		for s_rd in state.owned_sites:
 			var srd: Dictionary = s_rd as Dictionary
@@ -2234,21 +2337,19 @@ static func emergency_liquidation_plan(state: GameState, data: DataLoader, targe
 			var sc_site: Dictionary = sc_site_raw as Dictionary
 			if remaining_sites <= 1:
 				continue
-			var s_mode: String = String(sc_site.get("mode", ""))
-			var s_role: String = String(sc_site.get("role", ""))
-			var is_active_hq: bool = (not is_site_inactive(s_mode)) and s_role == "hq"
+			var is_active_hq := _is_domestic_hq(sc_site)
 			if is_active_hq and remaining_hqs <= 1:
 				continue
 			var s_rd_c: int = int(sc_site.get("rd_contrib", 0))
 			if s_rd_c > 0 and state.active_projects.size() > clampi(raw_rd_slots - s_rd_c, 1, 5):
 				continue
-			var s_cap: int = int(sc_site.get("staff_capacity", 0))
-			if s_cap > 0 and state.staff.size() > cap_left - s_cap:
+			var projected := _office_after_disposal(state, sc_site, state.cash + proceeds + int(sc_site.payout), office)
+			if state.staff.size() > int(projected.capacity):
 				continue
 			planned_sites.append(sc_site)
 			proceeds += int(sc_site.get("payout", 0))
 			remaining_sites -= 1
-			cap_left -= s_cap
+			office = projected
 			raw_rd_slots -= s_rd_c
 			if is_active_hq:
 				remaining_hqs -= 1
@@ -2310,6 +2411,9 @@ static func execute_emergency_liquidation(state: GameState, data: DataLoader, ta
 		var site_p: Dictionary = site_p_raw as Dictionary
 		var lid: int = int(site_p.get("landmark_id", -1))
 		var gross_s: int = int(site_p.get("gross_payout", site_p.get("payout", 0)))
+		# 清算同样按「成交总额记 investing_in、增值税记 property_tax」分记，与正常卖楼路径同口径。
+		var auction_gross: int = int(site_p.get("auction_gross", gross_s))
+		var auction_levy: int = int(site_p.get("auction_levy", 0))
 		for i in range(state.owned_sites.size()):
 			var s_item: Dictionary = state.owned_sites[i] as Dictionary
 			if int(s_item.get("landmark_id", -1)) == lid:
@@ -2318,7 +2422,9 @@ static func execute_emergency_liquidation(state: GameState, data: DataLoader, ta
 				var net_s: int = maxi(0, gross_s - m_clr)
 				state.owned_sites.remove_at(i)
 				state.cash += net_s
-				state.record_ledger("investing_in", gross_s)
+				state.record_ledger("investing_in", auction_gross)
+				if auction_levy > 0:
+					state.record_ledger("property_tax", auction_levy)
 				if m_clr > 0:
 					_reduce_debt_for_mortgage(state, m_clr, m_rt_l)
 					state.record_ledger("financing_out", m_clr)
@@ -2436,48 +2542,79 @@ static func site_factory_capacity(state: GameState, base_cap: int) -> int:
 	return int(round(float(base_cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
+static func factory_procurement_share(year: int) -> float:
+	var maturity := clampf((era_market_scale(year) - 2.0) / 3.6, 0.0, 1.0)
+	return lerpf(0.10, 0.70, maturity)
+
+
 static func hardware_cost_multiplier(state: GameState) -> float:
-	var fcap: int = 0
-	for s in state.owned_sites:
-		if String((s as Dictionary).get("city", "zgc")) == "sv":
+	var total := 0
+	var largest := 0
+	for site in state.owned_sites:
+		if site.get("city", "zgc") == "sv":
 			continue
-		fcap += int(s.get("factory_capacity", 0))
-	if fcap <= 0:
+		var cap := maxi(0, int(site.get("factory_capacity", 0)))
+		largest = maxi(largest, cap)
+		total += cap
+	if total <= 0:
 		return 1.0
-	# 拥有自有生产基地可显著降低硬件生产成本；西区制造基地额外降本，扩产可阶梯压低至 -36%（0.64x）
+	# 各厂产量照常相加。异地工厂只能共享部分采购折扣，按最大工厂计主产线，不受购入顺序影响。
+	var shared_capacity := float(largest)
+	if total > largest:
+		shared_capacity += factory_procurement_share(state.year) * (total - largest)
 	var dist_disc: float = float(district_bonus_summary(state).get("factory_extra_discount", 0.0))
-	return clampf(0.86 - float(fcap) / 11000.0 - dist_disc, 0.64, 0.86)
+	return clampf(0.86 - shared_capacity / 11000.0 - dist_disc, 0.64, 0.86)
 
 
 static func office_tier_requirements(state: GameState) -> Dictionary:
-	var has_owned: bool = false
+	var owned_cnt := 0
+	var base_seats := BASE_STAFF_SEATS
 	var built_cnt: int = 0
 	for s in state.owned_sites:
+		base_seats += int(s.get("staff_capacity", 0))
 		var m_s: String = String(s.get("mode", ""))
 		if not is_site_inactive(m_s):
 			built_cnt += 1
 		if m_s == "owned":
-			has_owned = true
+			owned_cnt += 1
 	var ops_m: float = era_ops_mult(state.year)
 	return {
 		"built_cnt": built_cnt,
-		"has_owned": has_owned,
+		"has_owned": owned_cnt > 0,
+		"owned_cnt": owned_cnt,
+		"base_seats": base_seats,
 		"tier2_cash": int(round(300000.0 * ops_m)),
 		"tier3_cash": int(round(1000000.0 * ops_m)),
 	}
 
 
+static func _target_office_tier(req: Dictionary, cash: int, staff_count: int) -> int:
+	if req.has_owned or req.built_cnt >= 3 or cash >= req.tier3_cash:
+		return 3
+	if req.built_cnt >= 2 or staff_count >= 5 or cash >= req.tier2_cash:
+		return 2
+	return 1
+
+
+# 变卖或退租后，总部可能降档。按净回款和剩余物业推算工位，连续处置时仅累计已选物业。
+static func _office_after_disposal(state: GameState, site: Dictionary, cash: int, prior: Dictionary = {}) -> Dictionary:
+	var req := office_tier_requirements(state) if prior.is_empty() else prior.duplicate()
+	var mode := String(site.get("mode", ""))
+	if not is_site_inactive(mode):
+		req.built_cnt -= 1
+	if mode == "owned":
+		req.owned_cnt -= 1
+		req.has_owned = req.owned_cnt > 0
+	req.base_seats -= int(site.get("staff_capacity", 0))
+	var tier := _target_office_tier(req, cash, state.staff.size())
+	req.capacity = req.base_seats + _bonuses_for_office_tier(tier).extra_seats
+	return req
+
+
 static func refresh_office_tier(state: GameState, allow_downgrade: bool = true) -> void:
 	# 档位必须实时反映当前资产与现金：默认允许降档。
 	# 旧实现默认只升不降（maxi），导致卖光地产、花光现金后仍永久保留 Lv.3 的 +4 工位 / +4 代理位 / 忠诚护盾 / 招标加价。
-	var req: Dictionary = office_tier_requirements(state)
-	var has_owned: bool = bool(req["has_owned"])
-	var built_cnt: int = int(req["built_cnt"])
-	var target_tier: int = 1
-	if has_owned or built_cnt >= 3 or state.cash >= int(req["tier3_cash"]):
-		target_tier = 3
-	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= int(req["tier2_cash"]):
-		target_tier = 2
+	var target_tier := _target_office_tier(office_tier_requirements(state), state.cash, state.staff.size())
 	if allow_downgrade:
 		state.office_tier = target_tier
 	else:

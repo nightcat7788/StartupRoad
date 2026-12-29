@@ -49,7 +49,7 @@ class ProfitWaterfallChart extends Control:
 		var gp: int = int(sum.get("gross_profit", sales_rev - int(sum.get("sales_cogs", 0))))
 		var cogs: int = maxi(0, int(sum.get("sales_cogs", sales_rev - gp)))
 		var fixed_cost: int = maxi(0, int(sum.get("fixed_cost", 0)))
-		var op_exp: int = int(sum.get("operating_expense", 0))
+		var op_exp: int = Review.operating_cost(sum)
 
 		var after_cogs: int = total_rev - cogs
 		var after_fixed: int = after_cogs - fixed_cost
@@ -271,7 +271,7 @@ static func build_curtain_card(
 	var other_rev: int = int(sum.get("other_operating_rev", 0)) if has_sum else 0
 	var gp: int = int(sum.get("gross_profit", sales_rev - int(sum.get("sales_cogs", 0)))) if has_sum else 0
 	var fixed_cost: int = int(sum.get("fixed_cost", 0)) if has_sum else 0
-	var op_exp: int = int(sum.get("operating_expense", 0)) if has_sum else 0
+	var op_exp: int = Review.operating_cost(sum) if has_sum else 0
 	var net_op := Review.profit(sum)
 
 	var acc_col: Color = ThemeFactory.COL_PRIMARY if not has_sum else (ThemeFactory.COL_GREEN if net_op >= 0 else ThemeFactory.COL_RED)
@@ -343,7 +343,7 @@ static func build_curtain_card(
 			var rk_c: Dictionary = RivalAiSim.company_rankings(state, data)
 			var prk: int = int(rk_c.get("player_rank", 1))
 			chips_flow.add_child(_make_stat_chip("期末现金", ThemeFactory.fmt_compact_money(int(sum.get("cash_end", state.cash))), ThemeFactory.COL_TEXT))
-			chips_flow.add_child(_make_stat_chip("全村排名", "#%d / %d" % [prk, int(rk_c.get("total", 1))], ThemeFactory.COL_AMBER_HOVER if prk <= 3 else ThemeFactory.COL_TEXT))
+			chips_flow.add_child(_make_stat_chip("企业估值", "%s · 第 %d 名" % [ThemeFactory.fmt_compact_money(int(rk_c.get("player_value", 0))), prk], ThemeFactory.COL_AMBER_HOVER if prk <= 3 else ThemeFactory.COL_TEXT))
 
 		var cost_row: HFlowContainer = HFlowContainer.new()
 		cost_row.add_theme_constant_override("h_separation", 10)
@@ -351,7 +351,7 @@ static func build_curtain_card(
 		cost_row.alignment = FlowContainer.ALIGNMENT_END
 		right_v.add_child(cost_row)
 		cost_row.add_child(UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fixed_cost), 12, ThemeFactory.COL_TEXT_SUB, true))
-		cost_row.add_child(UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_exp), 12, ThemeFactory.COL_AGENCY, true))
+		cost_row.add_child(UiWidgets.make_label("上月运营成本（含设备折旧） %s" % ThemeFactory.fmt_compact_money(op_exp), 12, ThemeFactory.COL_AGENCY, true))
 
 	var note := Review.cash_note(sum)
 	if not note.is_empty():

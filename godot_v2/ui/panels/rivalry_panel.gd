@@ -63,6 +63,7 @@ static func _make_business_pill(state: GameState, data: DataLoader, rvid: int) -
 static func _make_style_pill(state: GameState, rvid: int) -> PanelContainer:
 	var rv: Dictionary = _rival_by_id(state, rvid)
 	var pill: PanelContainer = UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB)
+	pill.tooltip_text = String(RivalAiSim.strategy_for(rv).hint)
 	var lbl: Label = pill.get_child(0) as Label
 	if lbl != null:
 		lbl.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
@@ -220,6 +221,11 @@ static func render(
 			mi_txt += " 激进吸收 %d 笔，本月全员忠诚 -%d。" % [aggressive_count, aggressive_count * 2]
 		if integrations.size() > aggressive_count:
 			mi_txt += " 平稳融合 %d 笔，每笔完成时全员忠诚 +4、声望 +2。" % (integrations.size() - aggressive_count)
+		var fees := 0
+		for deal in integrations:
+			fees += int(deal.get("integration_fee", 0))
+		if fees > 0:
+			mi_txt += " 本月整合费 %s。" % ThemeFactory.fmt_compact_money(fees)
 		var mi_label := UiWidgets.make_label(mi_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 		mi_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mi_card.add_child(mi_label)
@@ -631,6 +637,13 @@ static func _render_diplomacy_law_tab(
 		info_v.add_child(rv_stat_l)
 		info_v.add_child(_make_relation_spectrum_row(sel_rel))
 
+		var warehouse := clampi(int(sel_rv.get("warehouse_level", 0)), 0, 3)
+		var tactics := UiWidgets.make_label("%s · 区域仓 %d 级　%s" % [
+			String(sel_rv.get("style", "稳健型")), warehouse, String(RivalAiSim.strategy_for(sel_rv).hint)
+		], 12, ThemeFactory.COL_TEXT_SUB)
+		tactics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		st_vb.add_child(tactics)
+
 		var quote_card: PanelContainer = PanelContainer.new()
 		quote_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 8))
 		st_vb.add_child(quote_card)
@@ -686,9 +699,14 @@ static func _render_ma_tab(
 		"中关村战略并购与资产整合（M&A · 已完成 %d 宗）" % state.ma_deals_done,
 		rule + fin_hint
 	))
+	var policy := UiWidgets.make_label("整合结束次月自动经营。月净贡献按当前景气估算，集团分摊另计。管理团队可降低协调费。2021 年起管理超负荷会逐步压低子公司估值。", 12, ThemeFactory.COL_TEXT_SUB)
+	policy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(policy)
 
 	var previews: Array = []
 	var branches := PackedStringArray()
+	var extra_coordination := RivalrySim.ma_extra_coordination_cost(state)
+	var tax := TurnEngine.expansion_tax_reserve(state)
 	for rv in active_rvs:
 		if rv.get("regional_branch", false):
 			branches.append(rv.name)
@@ -696,7 +714,7 @@ static func _render_ma_tab(
 		var rvid: int = int(rv.get("id", -1))
 		if RivalrySim.is_rival_acquired(state, rvid):
 			continue
-		var pv: Dictionary = RivalrySim.ma_buyout_preview(state, data, rvid)
+		var pv: Dictionary = RivalrySim.ma_buyout_preview(state, data, rvid, true, extra_coordination)
 		if bool(pv.get("ok", false)):
 			previews.append(pv)
 	previews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -833,6 +851,33 @@ static func _render_ma_tab(
 					"color": ThemeFactory.COL_PRIMARY,
 				},
 			], true))
+			var fee_total := int(pv.integration_fee) * months
+			var fee_tight := state.cash - price - fee_total < int(risk.monthly_fixed) * 6
+			var fee_note := "整合费 %s/月，共 %s。" % [ThemeFactory.fmt_compact_money(pv.integration_fee), ThemeFactory.fmt_compact_money(fee_total)]
+			fee_note += EmpireView.takeover_note(state, pv.sites)
+			var contribution := int(pv.subsidiary_incremental_net)
+			if pv.subsidiary_basis <= 0:
+				fee_note += "仅接管资产，无独立业务收入。"
+			if pv.subsidiary_basis > 0 or extra_coordination > 0:
+				fee_note += "整合后预计月净贡献 %s%s" % ["+" if contribution > 0 else "", ThemeFactory.fmt_compact_money(contribution)]
+				if extra_coordination > 0:
+					fee_note += "，已扣现有业务新增协调和售后成本约 %s" % ThemeFactory.fmt_compact_money(extra_coordination)
+				fee_note += "。"
+			if tax > 0 and state.cash >= price and state.cash - price - fee_total < tax:
+				fee_note += "全款并预留整合费后不足以支付预计年税 %s。" % ThemeFactory.fmt_compact_money(tax)
+			elif fee_tight and not is_risky:
+				fee_note += "预留整合费后不足半年固定支出。"
+			var added_factories := 0
+			for acquired_site in pv.sites:
+				var target_lm: Dictionary = data.landmarks_by_id.get(acquired_site.landmark_id, {})
+				if EstateSim.allowed_roles_for_landmark(target_lm).front() == "factory":
+					added_factories += 1
+			var group_rate := TurnEngine.group_admin_rate(state, pv.sites.size(), 1, added_factories)
+			if group_rate > 0:
+				fee_note += "交割后集团运营预计共分摊当月正经营结余的 %.1f%%。" % (group_rate * 100.0)
+			var fee_label := UiWidgets.make_label(fee_note, 11, ThemeFactory.COL_AMBER_HOVER if fee_tight or contribution < 0 else ThemeFactory.COL_TEXT_SUB)
+			fee_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			mv.add_child(fee_label)
 			if pv.property_bid_extra > 0:
 				mv.add_child(UiWidgets.make_label("总价含产权竞价 %s" % ThemeFactory.fmt_compact_money(pv.property_bid_extra), 11, ThemeFactory.COL_AMBER_HOVER))
 			if leg_cnt > 0:
@@ -921,7 +966,7 @@ static func _render_ma_tab(
 			if not high_risk_ma:
 				var b_agg: Button = Button.new()
 				b_agg.text = "激进吸收 · 忠诚 -2/月 × %d" % months
-				b_agg.tooltip_text = "全款交割，扣除产权竞价后回笼 10% 资产，额外研发 +1%。整合期间全员每月忠诚 -2。"
+				b_agg.tooltip_text = "全款交割，扣除产权竞价后回笼 10% 资产，子公司经营规模同步缩减。额外研发 +1%，整合期间全员每月忠诚 -2。"
 				b_agg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b_agg.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
 				ThemeFactory.style_role_button(b_agg, "neutral", 7)

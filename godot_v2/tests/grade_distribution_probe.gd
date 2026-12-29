@@ -1,7 +1,8 @@
 extends SceneTree
 
 # 终局评级分布探针（设计校准与回归验证工具）
-# 目的：在 12 局 43 年长跑（3 档 bot × 2 主角 × 2 种子）上实测终局总分、六维明细与 2010→2026 爬坡增量。
+# 目的：在 20 局 43 年长跑（5 档 bot × 2 主角 × 2 种子）上实测终局总分、各维明细与 2010→2026 爬坡增量。
+# 2026-12-29 起纳入 run_all_tests.ps1 的 CI 基线：阈值与公式脱钩时红线会被直接拦下。
 # 分项口径直接从 ProgressionSim.evaluate_final_score(st, data)["breakdown"] 读取，杜绝探针公式漂移：
 #   净资产(34) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态(10) = 104 上限
 
@@ -52,7 +53,8 @@ func _init() -> void:
 				var ipo_s: int = int(bd.get("ipo", 0))
 				var rep_s: int = int(bd.get("reputation", 0))
 				var eco_s: int = int(bd.get("ecosystem", 0))
-				var bd_sum: int = nw_s + ms_s + own_s + ipo_s + rep_s + eco_s
+				var hold_s: int = int(bd.get("estate_hold", 0))
+				var bd_sum: int = nw_s + ms_s + own_s + ipo_s + rep_s + hold_s + eco_s
 				var score_v: int = int(ev.get("score", 0))
 				var raw_score_v: int = int(ev.get("raw_score", 0))
 				_assert(bd_sum == raw_score_v, "breakdown sum == raw_score for %s/%s/%d (%d vs %d)" % [mode, pid, sd, bd_sum, raw_score_v])
@@ -83,6 +85,7 @@ func _init() -> void:
 					"protag_done": st.protag_goal_done,
 					"bankrupt": st.bankrupt, "completed": st.completed_43_years, "date": st.date_string(),
 					"ma": st.ma_deals_done, "fac": fac_sum, "awards": st.annual_awards.size(),
+					"hold": hold_s, "towers": int(ev.get("owned_towers", 0)),
 					"eco_lv": st.ecosystem_level, "ov_cnt": st.overseas_markets.size(),
 					"pillars": int(ev.get("sss_pillars_met", 0)), "pillars_need": int(ev.get("sss_pillars_need", 2)),
 					"rep_raw": st.reputation, "ipo_done": st.ipo_completed,
@@ -95,7 +98,7 @@ func _init() -> void:
 
 	# 明细：每个分项与 2010→2026 爬坡增量
 	for r in rows:
-		print("[GRADE] %-7s %-8s seed=%d score=%3d %-3s (2010=%2d d=+%2d) | nw=%2d(%2d+%2d rk=%d/%d %s) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d(pg=%s) | ma=%d fac=%2d elv=%d ov=%d pil=%d/%d" % [
+		print("[GRADE] %-7s %-8s seed=%d score=%3d %-3s (2010=%2d d=+%2d) | nw=%2d(%2d+%2d rk=%d/%d %s) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d(pg=%s) | ma=%d fac=%2d elv=%d ov=%d pil=%d/%d hold=%d tw=%d" % [
 			String(r["mode"]), String(r["pid"]), int(r["seed"]), int(r["score"]), String(r["grade"]),
 			int(r["score_2010"]), int(r["delta_10_26"]),
 			int(r["nw"]), int(r["nw_abs"]), int(r["nw_rk"]), int(r["rank"]), int(r["rank_n"]),
@@ -103,6 +106,7 @@ func _init() -> void:
 			int(r["ms"]), int(r["own"]), int(r["own_prod"]), int(r["prem"]),
 			int(r["ipo"]), int(r["rep"]), int(r["eco"]), "Y" if bool(r["protag_done"]) else "N",
 			int(r["ma"]), int(r["fac"]), int(r["eco_lv"]), int(r["ov_cnt"]), int(r["pillars"]), int(r["pillars_need"]),
+			int(r.get("hold", 0)), int(r.get("towers", 0)),
 		])
 		print("        [2010] nw=%s(%2d+%2d) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d" % [
 			ThemeFactory.fmt_compact_money(int(r["nw_2010"])),
@@ -159,7 +163,7 @@ func _init() -> void:
 			var want_g: String = String(expected_grade[m_r])
 			_assert(got_g == want_g, "tier grade match %s/%s/%d: want %s got %s (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), want_g, got_g, sc_r])
 			_assert(d_r >= 1, "2010->2026 positive climb for %s/%s/%d (delta=+%d)" % [m_r, String(r["pid"]), int(r["seed"]), d_r])
-		_assert(sc_r < ProgressionSim.SCORE_MAX, "no 104 saturation for %s/%s/%d (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), sc_r])
+		_assert(sc_r < ProgressionSim.SCORE_MAX, "no score saturation for %s/%s/%d (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), sc_r])
 		if m_r == "full":
 			_assert(int(r["pillars"]) >= int(r["pillars_need"]), "full tier satisfies SSS empire dual pillars (%d/%d)" % [int(r["pillars"]), int(r["pillars_need"])])
 	_assert(d_mean >= 5.0, "2010->2026 mean climb >= +5.0 (got mean=+%.2f)" % d_mean)

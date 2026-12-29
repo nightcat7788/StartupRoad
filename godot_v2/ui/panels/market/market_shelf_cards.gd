@@ -425,11 +425,12 @@ static func render_agency_inspector(
 	var ml: int = int(ag.get("months_left", 12))
 	var base_p: Dictionary = data.catalog_by_pid.get(pid, {}) if not bool(ag.get("is_rival_agency", false)) else {"sign_fee": int(ag.get("sign_fee", 4000))}
 	var is_ret := MarketSim.agency_restock_closed(state, data, ag)
+	var no_renew := bool(ag.get("no_renew", false))
 	var is_excl: bool = bool(ag.get("exclusive", false))
 	var fls_mo: int = int(ag.get("flash_sale_months", 0))
 	var t_ag: Dictionary = MarketSim.agency_tier_info(ag)
 	var t_lv: int = int(t_ag.get("tier", 1))
-	var t_disc_p: int = int(round((float(t_ag.get("restock_disc", 0.0)) + (0.05 if is_excl else 0.0)) * 100.0))
+	var t_disc_p: int = roundi(MarketSim.agency_rebate(state, ag) * 100.0)
 	var padv_a: Dictionary = MarketSim.pricing_advice(ag, true)
 	var net_a: Dictionary = MarketSim.product_last_month_net(state, ag, true)
 	var stk_val: int = int(ag.get("stock", 0))
@@ -508,15 +509,16 @@ static func render_agency_inspector(
 			"label": "授权与进货返点",
 			"value": "%s · +%d%%信任" % [("-%d%%" % t_disc_p) if t_disc_p > 0 else "0%", int(round(float(t_ag.get("sales_bonus", 0.0)) * 100.0))],
 			"color": ThemeFactory.COL_AGENCY_DARK,
-			"tooltip": ("再出货 %d 台晋升高一级返点" % int(t_ag.get("next_units", 0))) if int(t_ag.get("next_units", 0)) > 0 else "已达最高渠道授权等级",
+			"tooltip": ("再出货 %d 台晋升高一级返点" % (int(t_ag.next_units) - int(t_ag.sold))) if int(t_ag.next_units) > 0 else "已达单品最高授权等级",
 		},
 		{
 			"label": "合约期限",
-			"value": "已停产" if is_ret else "剩 %d 个月" % ml,
+			"value": "已停产" if is_ret else ("剩 %d 月 · 不续" % ml if no_renew else "剩 %d 个月" % ml),
 			"color": ThemeFactory.COL_RED_DARK if (is_ret or ml <= 3) else ThemeFactory.COL_TEXT,
 		},
 	], false))
 	_render_turnover_bar(host, stk_val, disp_sold, "台", not is_ret, stock_hint)
+	EmpireView.add_agency(host, state)
 
 	# 3. 定价策略分区
 	var sec_p: VBoxContainer = _section_box(host, "定价策略", "建议零售价 %s（毛利率 %d%%）" % [ThemeFactory.fmt_money(int(padv_a["fair_price"])), int(padv_a["margin_pct"])])
@@ -568,7 +570,7 @@ static func render_agency_inspector(
 		brow.add_child(b_lg)
 		_add_priority_button(brow, state, ag, on_notify)
 
-		if ml <= 4:
+		if ml <= 4 and not no_renew:
 			var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag, state)
 			var br: Button = _role_btn("续约 (%s)" % ThemeFactory.fmt_compact_money(renew_fee), "positive" if ml <= 2 else "gold", "合约仅剩 %d 个月：续约 12 个月，授权费 %s" % [ml, ThemeFactory.fmt_compact_money(renew_fee)], func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid), "cash"))
 			UiWidgets.apply_affordability(br, state.cash, renew_fee)

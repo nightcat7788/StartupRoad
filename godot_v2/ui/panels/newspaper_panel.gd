@@ -598,7 +598,7 @@ static func _make_company_flash_card(state: GameState, snapshot: Dictionary = {}
 		return card
 	var rev_v := Review.revenue(sum)
 	var fixed_v: int = int(sum.get("fixed_cost", 0))
-	var opex_v: int = int(sum.get("operating_expense", 0))
+	var opex_v: int = Review.operating_cost(sum)
 	var cogs_v := int(sum.get("sales_cogs", maxi(0, int(sum.get("sales_revenue", 0)) - int(sum.get("gross_profit", 0)))))
 	var net_v := Review.profit(sum)
 	var spend_v: int = fixed_v + opex_v
@@ -608,7 +608,7 @@ static func _make_company_flash_card(state: GameState, snapshot: Dictionary = {}
 	var spend_txt: String = ThemeFactory.fmt_compact_money(spend_v)
 	if spend_v > 0:
 		spend_txt = "-" + spend_txt
-	_add_flash_row(v, "固定与运营支出", spend_txt, ThemeFactory.COL_NEWSPRINT_CRIMSON)
+	_add_flash_row(v, "固定与运营成本", spend_txt, ThemeFactory.COL_NEWSPRINT_CRIMSON)
 	# 月净利：金色大数字（设计稿视觉焦点）
 	var net_row: HBoxContainer = HBoxContainer.new()
 	net_row.add_theme_constant_override("separation", 6)

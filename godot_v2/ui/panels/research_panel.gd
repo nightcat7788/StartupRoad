@@ -244,15 +244,27 @@ static func _render_own_products_tab(
 	var sv: VBoxContainer = VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 4)
 	sum_bar.add_child(sv)
-	var total_launched_cnt: int = maxi(state.total_own_products_launched, state.own_products.size())
-	var retired_cnt: int = maxi(0, total_launched_cnt - state.own_products.size())
-	var hist_sum_s: String = "历史累计发布 %d 款（已退役 %d 款）" % [total_launched_cnt, retired_cnt] if retired_cnt > 0 else "历史累计发布 %d 款" % total_launched_cnt
-	sv.add_child(UiWidgets.make_label("自研产品族谱总览：在售 %d 款 · %s · 生效专利授权 %d 份（月收版税 %s）" % [
-		state.own_products.size(),
-		hist_sum_s,
-		state.active_patent_royalties.size(),
-		ThemeFactory.fmt_compact_money(monthly_roy_sum),
-	], 12, ThemeFactory.COL_TEXT, true))
+	var history := ProductLegacy.summary(state)
+	var title := UiWidgets.make_label("自研荣誉馆   ·   %d 款上市   %d 个系列   %d 款爆款（含 %d 款传奇）" % [
+		state.self_developed_product_count(), history.series, history.hits, history.legends,
+	], 13, ThemeFactory.COL_TEXT, true)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sv.add_child(title)
+	if not history.stars.is_empty():
+		var showcase := HFlowContainer.new()
+		showcase.add_theme_constant_override("h_separation", 8)
+		sv.add_child(showcase)
+		for star in history.stars.slice(0, 3):
+			var tag := UiWidgets.make_label("%s  %s《%s》 · %d 套" % [
+				str(int(star.year)) if star.year else "", star.title, star.name, int(star.sold),
+			], 12, ThemeFactory.COL_AMBER_HOVER if int(star.rank) > 0 else ThemeFactory.COL_TEXT_SUB, true)
+			tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tag.custom_minimum_size.x = 208
+			tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			showcase.add_child(tag)
+		var note := UiWidgets.make_label("按品类传承口碑，爆款让后作上市知名度 +2，传奇 +4。只取最高，退市后保留。", 11, ThemeFactory.COL_TEXT_SUB)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sv.add_child(note)
 	if not state.active_patent_royalties.is_empty():
 		var roy_parts: Array = []
 		for r in state.active_patent_royalties:
@@ -262,7 +274,7 @@ static func _render_own_products_tab(
 				ThemeFactory.fmt_compact_money(int(r.get("monthly_fee", 0))),
 				int(r.get("months_left", 0)),
 			])
-		var rlbl: Label = UiWidgets.make_label("持续收税合约：" + "  ·  ".join(roy_parts), 11, ThemeFactory.COL_GREEN_DARK)
+		var rlbl: Label = UiWidgets.make_label("专利授权 %d 份 · 每月版税 %s   %s" % [state.active_patent_royalties.size(), ThemeFactory.fmt_compact_money(monthly_roy_sum), "  ·  ".join(roy_parts)], 11, ThemeFactory.COL_GREEN_DARK)
 		rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sv.add_child(rlbl)
 
@@ -272,8 +284,9 @@ static func _render_own_products_tab(
 		var ev: VBoxContainer = VBoxContainer.new()
 		ev.add_theme_constant_override("separation", 8)
 		empty_c.add_child(ev)
-		ev.add_child(UiWidgets.make_label("尚未推出自研产品", 15, ThemeFactory.COL_TEXT, true))
-		var rd_empty_l: Label = UiWidgets.make_label("前往【研发立项工坊】打造公司第一款自主知识产权产品！评分 ≥ 72 分即可向友商对外授权核心专利赚取 12 个月躺赢版税，并支持精装典藏改版与 V2/V3 换代升级。", 12, ThemeFactory.COL_TEXT_SUB)
+		var returning := state.total_own_products_launched > 0
+		ev.add_child(UiWidgets.make_label("自研产品已全部退市" if returning else "尚未推出自研产品", 15, ThemeFactory.COL_TEXT, true))
+		var rd_empty_l: Label = UiWidgets.make_label("继续熟悉的系列，或开辟新品类。上市后通过真实销售争取爆款和传奇荣誉。", 12, ThemeFactory.COL_TEXT_SUB)
 		rd_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ev.add_child(rd_empty_l)
 		var b_go: Button = Button.new()
@@ -316,6 +329,7 @@ static func _render_own_products_tab(
 		tv.add_child(name_h)
 		var nl: Label = UiWidgets.make_label(String(op["name"]), 14, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_h.add_child(nl)
 		var ci_rd: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
 		var ci_rt: String = String(ci_rd.get("tier", "even"))
@@ -387,6 +401,19 @@ static func _render_own_products_tab(
 		], 11, ThemeFactory.COL_TEXT_SUB, true)
 		stat_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(stat_line)
+		if not bool(op.get("acquired_from_rival", false)):
+			var family: Dictionary = history.families.get(str(int(op.get("category_id", -1))), {})
+			var rank := ProductLegacy.tier(op)
+			var goal := UiWidgets.make_label(ProductLegacy.progress_text(op), 12, ThemeFactory.COL_AMBER_HOVER if rank > 0 else ThemeFactory.COL_TEXT_SUB, rank > 0)
+			goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(goal)
+			if int(family.get("count", 0)) >= 2:
+				var line := "系列共 %d 款 · 累计售出 %d 套" % [int(family.count), int(family.sold)]
+				if int(op.get("legacy_awareness", 0)) > 0:
+					line += " · 上市知名度已继承 +%d" % int(op.legacy_awareness)
+				var line_label := UiWidgets.make_label(line, 11, ThemeFactory.COL_GREEN_DARK)
+				line_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				vb.add_child(line_label)
 
 		V38StrategyWidgets.render_sp_patch_row(vb, state, data, op, on_notify)
 

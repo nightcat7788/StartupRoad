@@ -351,8 +351,8 @@ func _test_late_market(data: DataLoader) -> void:
 	_assert(expansion.volume == 100 and expansion.spent > 0 and tech.cash == balance + expansion.profit - expansion.spent, "First warehouse investment is paid for before it earns any bonus")
 	var reloaded := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
 	var next := RivalAiSim._wholesale_order(reloaded, reloaded.rivals[1], reloaded.channel_race.bids[0], 100.0)
-	# 2006 年开始回落，一级仓吞吐加成为 7% + 17% × 7/8，100 件可接 122 件。
-	_assert(reloaded.year == 2006 and next.warehouse_level == 1 and next.volume == 122 and next.spent == 0, "Paid warehouse capacity applies on next order and survives reload in 2006")
+	# 2006 年开始回落，一级仓吞吐加成为 7% + 30% × 7/8，100 件可接 133 件。
+	_assert(reloaded.year == 2006 and next.warehouse_level == 1 and next.volume == 133 and next.spent == 0, "Paid warehouse capacity applies on next order and survives reload in 2006")
 	top.cash = 100
 	var tiny := RivalAiSim._wholesale_order(st, top, {}, 10000.0)
 	_assert(tiny.volume == 0 and tiny.profit == 0 and top.cash == 100, "No wholesale shipment without working capital")
@@ -736,10 +736,45 @@ func _test_founder(data: DataLoader) -> void:
 	_assert(StockSim.buy_stock(chosen, stock_id, 100).ok and StockSim.buy_stock(base, stock_id, 100).ok and chosen.cash > base.cash, "Selected capital talent waives stock commission")
 
 
+func _test_standard_war_cats_live(data: DataLoader) -> void:
+	# 标准战争夺品类必须在开战当年有产品可售：玩家在赛道无在售自研时 prod_pts 恒 0，该局必输。
+	# 回归背景：std_1997 原含 cat11 汉卡/排版卡（sunset=144 / 1995-12 已退市），1997-03 开战已成死局。
+	for w_v in IndustrySim.STANDARD_WAR_DEFS:
+		var w: Dictionary = w_v as Dictionary
+		var war_ym: int = (int(w.get("year", 1984)) - 1984) * 12 + int(w.get("month", 1)) - 1
+		var wid := String(w.get("id", ""))
+		var cats: Array = w.get("cats", []) as Array
+		_assert(cats.size() > 0, "Standard war %s declares contest categories" % wid)
+		for cid_v in cats:
+			var cid := int(cid_v)
+			var cat: Dictionary = data.categories_by_id.get(cid, {}) as Dictionary
+			_assert(not cat.is_empty(), "Standard war %s references an existing category %d" % [wid, cid])
+			if cat.is_empty():
+				continue
+			var sunset := int(cat.get("sunset_month", 0))
+			_assert(sunset <= 0 or sunset > war_ym, "Standard war %s category %s (%s) must still be on sale at %d" % [
+				wid, str(cid), String(cat.get("name", "?")), war_ym])
+			# 开战当年至少要有一款该品类的产品处于在售窗口内（玩家才有得卖、有得分）。
+			var alive: int = 0
+			for p_v in data.catalog_products:
+				var p: Dictionary = p_v as Dictionary
+				if int(p.get("category_id", -1)) != cid:
+					continue
+				var rm := int(p.get("release_month", -1))
+				var tm := int(p.get("retire_month", 9999))
+				if rm <= 0 or rm > war_ym:
+					continue
+				if tm > war_ym:
+					alive += 1
+			_assert(alive > 0, "Standard war %s category %s (%s) needs at least one product on sale at %d" % [
+				wid, str(cid), String(cat.get("name", "?")), war_ym])
+
+
 func _init() -> void:
 	print("=== ZGC V2 Complete: Full Unit & 43-Year Multi-Route Balance Suite ===")
 	var data: DataLoader = DataLoader.load_all("res://data")
 	_test_founder(data)
+	_test_standard_war_cats_live(data)
 	_test_restock_cycle(data)
 	_test_supply_policy(data)
 	_test_business_choices(data)
@@ -957,7 +992,7 @@ func _init() -> void:
 	var st_econ_h: GameState = TurnEngine.create_new_game(data, "heir", "物价校验", 198401)
 	_assert(not bool(EstateSim.buy_landmark(st_econ_h, data, 1, "hq")["ok"]), "Economy: Turn-1 heir (¥20万) cannot buy out 8F starter building #1 (¥120万)")
 	var p_ts_26: int = EstateSim.current_buy_price(data.landmarks_by_id[12], 2026)
-	# D5′（审计 §11）：CURVE_PROPERTY 55× → 30×，2026 旗舰 26F 从 ¥3.5-6 亿回调至 ¥2-3 亿（年化 ≈ 8%）
+	# 终局旗舰楼的购置成本仍应与头部公司的资金体量匹配。
 	_assert(p_ts_26 >= 200000000 and p_ts_26 <= 300000000, "Economy: 2026 26F flagship #12 天枢科技广场 priced realistically at ¥2亿-¥3亿 after D5' curve (got %d)" % p_ts_26)
 	var lm_king: Dictionary = data.landmarks_by_id[21]
 	var k_land84: int = EstateSim.current_buy_price(lm_king, 1984)
@@ -1256,11 +1291,12 @@ func _init() -> void:
 	_assert(bool(train_r.get("ok", false)) and opx_paid > 0 and opx_bucket == opx_paid,
 		"P2 Operating Expense Ledger: staff training cash outflow lands in operating_expense (paid=%d bucket=%d)" % [opx_paid, opx_bucket])
 
-	# 3g2b. 评级阈值契约：满分 104，A0 重标定后三档清晰无交叉（实测 basic 75-83 -> S，partial 88-92 -> SS，full 95 -> SSS）
+	# 3g2b. 评级阈值契约：满分 110，加入「实业根基」分项后按实测分布重标定
+	# （实测 casual 72-75 -> A，basic 79-85 -> S，partial 88-93 -> SS，full 96-99 -> SSS）
 	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B and ProgressionSim.GRADE_B > 0,
 		"P2 Grade Thresholds: SSS>SS>S>A>B>0 strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
-	_assert(75 >= ProgressionSim.GRADE_S and 83 < ProgressionSim.GRADE_SS and 88 >= ProgressionSim.GRADE_SS and 92 < ProgressionSim.GRADE_SSS and 95 >= ProgressionSim.GRADE_SSS,
-		"P2 Grade Distinction: basic(75..83)->S, partial(88..92)->SS, full(95+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
+	_assert(75 >= ProgressionSim.GRADE_A and 79 >= ProgressionSim.GRADE_S and 85 < ProgressionSim.GRADE_SS and 88 >= ProgressionSim.GRADE_SS and 93 < ProgressionSim.GRADE_SSS and 96 >= ProgressionSim.GRADE_SSS,
+		"P2 Grade Distinction: casual(72..75)->A, basic(79..85)->S, partial(88..93)->SS, full(96+)->SSS (SSS>=%d SS>=%d S>=%d A>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A])
 	_assert(ProgressionSim.GRADE_SSS <= ProgressionSim.SCORE_MAX,
 		"P2 Grade Reachability: SSS threshold must be reachable within SCORE_MAX=%d (got %d)" % [ProgressionSim.SCORE_MAX, ProgressionSim.GRADE_SSS])
 
@@ -1625,9 +1661,10 @@ func _init() -> void:
 			if String(ev_bd.get("protagonist_id", "")).is_empty() and String(ev_bd.get("requires_flag", "")).is_empty():
 				base_era_cnt += 1
 		_assert(sim_st.triggered_event_ids.size() >= base_era_cnt + 2, "Route %s should experience all %d base era events + >=2 exclusive/chain events (got %d)" % [String(rt["name"]), base_era_cnt, sim_st.triggered_event_ids.size()])
-		_assert(ev_final.has("breakdown"), "V2.8 Ending: evaluate_final_score exposes 6-dimension breakdown array")
+		_assert(ev_final.has("breakdown"), "V2.8 Ending: evaluate_final_score exposes a multi-dimension breakdown array")
 		var bd_arr: Array = ev_final.get("breakdown", [])
-		_assert(bd_arr.size() == 6, "V2.8 Ending: breakdown has exactly 6 dimensions (got %d)" % bd_arr.size())
+		# 维度数由 core 决定（加入实业根基分项后为 7 维），不得写死；下方循环已校验各分项 max 之和 == 满分。
+		_assert(bd_arr.size() >= 6, "V2.8 Ending: breakdown exposes every score dimension (got %d)" % bd_arr.size())
 		var bd_sum: int = 0
 		var bd_max_sum: int = 0
 		for bd_it in bd_arr:
@@ -1639,7 +1676,7 @@ func _init() -> void:
 			_assert(b_sc >= 0 and b_sc <= b_mx, "V2.8 Ending: breakdown score within 0..max (%d/%d)" % [b_sc, b_mx])
 			bd_sum += b_sc
 			bd_max_sum += b_mx
-		_assert(bd_max_sum == ProgressionSim.SCORE_MAX, "V2.8 Ending: breakdown max sum == SCORE_MAX 104 (got %d)" % bd_max_sum)
+		_assert(bd_max_sum == ProgressionSim.SCORE_MAX, "V2.8 Ending: breakdown max sum == SCORE_MAX %d (got %d)" % [ProgressionSim.SCORE_MAX, bd_max_sum])
 		_assert(bd_sum == int(ev_final.get("raw_score", -1)), "V2.8 Ending: breakdown score sum == raw_score (%d vs %d)" % [bd_sum, int(ev_final.get("raw_score", -1))])
 
 

@@ -162,7 +162,7 @@ static func render(
 	var rent_roi_str: String = (
 		"余层月收租 %s" % ThemeFactory.fmt_compact_money(est_rent_inc)
 		if is_sv_lm
-		else "散租保底 %s/月 · 招满 %d 席 NPC 约 %s/月（年化 %.1f%%）" % [
+		else "散租保底 %s/月 · 招满 %d 席 NPC 约 %s/月（年毛回报 %.1f%%）" % [
 			ThemeFactory.fmt_compact_money(est_rent_inc), est_slots_n, ThemeFactory.fmt_compact_money(est_full_tot), est_yield_p
 		]
 	)
@@ -178,7 +178,9 @@ static func render(
 		roi_txt = "整栋产权收益：永久免缴自用月租 %s + %s · 享%s写字楼长期升值与授信抵押" % [
 			ThemeFactory.fmt_compact_money(cur_r), rent_roi_str, city_lbl_roi
 		]
-	var bid_hint := EstateSim.property_bid_hint(state, lm, site)
+	if site.get("mode") == "owned":
+		roi_txt += "\n挂牌报价已扣除增值部分的 30% 交易税费。"
+	var bid_hint := EstatePanel.purchase_hint(state, lm, site)
 	if not bid_hint.is_empty():
 		roi_txt += "\n" + bid_hint
 	var roi_l: Label = UiWidgets.make_label(roi_txt, 12, ThemeFactory.COL_TEXT_SUB, true)
@@ -416,6 +418,7 @@ static func render(
 		st_card.add_child(sv)
 		var is_own: bool = String(site["mode"]) == "owned"
 		var site_role: String = String(site.get("role", ""))
+		var protected_hq := EstateSim.is_protected_hq(state, site)
 		var disp_lv: int = maxi(int(site.get("level", 1)), state.office_tier) if site_role == "hq" else int(site.get("level", 1))
 		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), disp_lv], 15, ThemeFactory.COL_GREEN_DARK, true))
 		var r_bd_st: Dictionary = EstateSim.site_monthly_rental_breakdown(state, data, site) if is_own else {}
@@ -487,7 +490,7 @@ static func render(
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)
 			b_buy2.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, String(site["role"])), "fanfare"))
 			drawer_body.add_child(b_buy2)
-			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
+			if state.owned_sites.size() > 1 and not protected_hq:
 				var dep_ref: int = int(site.get("deposit", int(site.get("monthly_rent", 0))))
 				var early_t: bool = (state.turn_index - int(site.get("leased_turn", -99))) < 3
 				var ref_actual: int = (dep_ref - dep_ref / 2) if early_t else dep_ref
@@ -509,7 +512,7 @@ static func render(
 				b_term.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 				drawer_body.add_child(b_term)
 		else:
-			var allowed_rep: Array = EstateSim.allowed_roles_for_landmark(lm)
+			var allowed_rep: Array = [] if protected_hq else EstateSim.allowed_roles_for_landmark(lm)
 			var rep_cost: int = EstateSim.estimate_repurpose_cost(state)
 			var rep_row: GridContainer = GridContainer.new()
 			rep_row.columns = 2
@@ -536,6 +539,8 @@ static func render(
 				rep_row.add_child(b_rep)
 			if has_alt_role:
 				drawer_body.add_child(rep_row)
+			else:
+				rep_row.free()
 			var mq: Dictionary = EstateSim.mortgage_quote(state, data, lm_id)
 			if bool(mq.get("is_mortgaged", false)):
 				var m_amt: int = int(mq["mortgage_debt"])
@@ -568,13 +573,13 @@ static func render(
 					ThemeFactory.apply_disabled_state(b_mtg, b_mtg.tooltip_text)
 				b_mtg.pressed.connect(func() -> void: on_notify.call(EstateSim.mortgage_owned_site(state, data, lm_id), "cash"))
 				drawer_body.add_child(b_mtg)
-			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
+			if state.owned_sites.size() > 1 and not protected_hq:
 				var sale_est := EstateSim.site_sale_price(state, lm, site)
 				var m_cur_s: int = EstateSim.site_mortgage_debt(state, site)
 				var sell_lbl_s: String = ("挂牌出售变现（净得 %s · 扣抵押 %s）" % [ThemeFactory.fmt_compact_money(sale_est - m_cur_s), ThemeFactory.fmt_compact_money(m_cur_s)]) if m_cur_s > 0 else ("挂牌出售物业变现（%s）" % ThemeFactory.fmt_compact_money(sale_est))
 				var b_sell_s: Button = UiWidgets.make_confirm_action_button(
 					sell_lbl_s,
-					"确认售出该据点？不可撤销",
+					"确认出售？报价已扣增值税费",
 					func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"),
 					"ghost_danger", 3.0, 32.0)
 				b_sell_s.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
@@ -602,7 +607,7 @@ static func _render_npc_tenants_card(
 	var tv: VBoxContainer = VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 6)
 	t_card.add_child(tv)
-	var tn_hdr_txt: String = "富余楼层对外招租 NPC（%d / %d 席 · 额外 +%s/月 · 总年化 %.1f%%）" % [
+	var tn_hdr_txt: String = "富余楼层对外招租 NPC（%d / %d 席 · 额外 +%s/月 · 年毛回报 %.1f%%）" % [
 		cur_tenants.size(), max_ts, ThemeFactory.fmt_compact_money(npc_inc_st), float(r_bd_card.get("annual_yield_pct", 0.0))
 	]
 	if cur_tenants.size() >= 2:
@@ -663,7 +668,7 @@ static func _render_npc_tenants_card(
 		t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		t_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-		t_lbl.tooltip_text = "%s 入驻中（月租 +%s · 剩余 %d 月 · 每月外交关系 +1）" % [
+		t_lbl.tooltip_text = "%s 入驻中（月租 +%s · 剩余 %d 月 · 同一企业每月关系 +1）" % [
 			String(tn.get("name", "租客")),
 			ThemeFactory.fmt_compact_money(int(tn.get("monthly_rent", 0))),
 			int(tn.get("months_left", 12)),
@@ -688,7 +693,7 @@ static func _render_npc_tenants_card(
 	if cur_tenants.size() < max_ts:
 		var cands: Array = EstateSim.available_npc_tenants(state, data, lm_id)
 		if cands.is_empty():
-			var no_tn_l: Label = UiWidgets.make_label("当前暂无新的求租企业，下月将有更多中关村企业前来询价。", 11, ThemeFactory.COL_MUTED)
+			var no_tn_l: Label = UiWidgets.make_label("暂无新需求。每家友商按实力承租 1 至 3 栋，已有租约到期自动评估续签。", 11, ThemeFactory.COL_MUTED)
 			no_tn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			tv.add_child(no_tn_l)
 		else:
@@ -697,7 +702,7 @@ static func _render_npc_tenants_card(
 			var want_hdr: HBoxContainer = HBoxContainer.new()
 			want_hdr.add_theme_constant_override("separation", 6)
 			tv.add_child(want_hdr)
-			var want_tn_l: Label = UiWidgets.make_label("本月意向求租企业（签约关系+4 且每月+1）：", 11, ThemeFactory.COL_TEXT_SUB)
+			var want_tn_l: Label = UiWidgets.make_label("意向租客 · 每家承租 1 至 3 栋，首租关系 +4，每月 +1", 11, ThemeFactory.COL_TEXT_SUB)
 			want_tn_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			want_tn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			want_hdr.add_child(want_tn_l)
@@ -722,7 +727,7 @@ static func _render_npc_tenants_card(
 				c_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				c_lbl.clip_text = true
 				c_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-				c_lbl.tooltip_text = "%s（%s · 租期 %d 个月 · 月租 +%s · 签约关系+4 且每月+1）" % [
+				c_lbl.tooltip_text = "%s（%s · 租期 %d 个月 · 月租 +%s · 首租关系 +4，每月 +1，增租不叠加）" % [
 					String(cand["name"]), String(cand["rel_label"]), int(cand["lease_months"]),
 					ThemeFactory.fmt_compact_money(int(cand["monthly_rent"]))
 				]
