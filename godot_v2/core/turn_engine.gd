@@ -124,7 +124,7 @@ static func create_new_game(
 	if st.get("nw_ladder_rank") != null:
 		st.set("nw_ladder_rank", 0)
 
-	# 创建公司时选择首处总部；缺省仍是海淀创业小楼，完整保留旧路线。
+	# 创建公司时选择首处总部；缺省仍是海淀创业小楼，租金与选址不变，容量与租买/扩建共用同一公式。
 	# 创业扶持首址免收押金，月租仍在月末结算；空地、未开放或不允许总部的地标回退默认楼。
 	var starter_lm: Dictionary = data.landmarks_by_id.get(starter_landmark_id, {})
 	if starter_lm.is_empty() or EstateSim.is_vacant_plot(starter_lm) or not EstateSim.is_landmark_open(starter_lm, st.year) or not EstateSim.allowed_roles_for_landmark(starter_lm).has("hq"):
@@ -145,7 +145,7 @@ static func create_new_game(
 			"deposit": 0,
 			"leased_turn": st.turn_index,
 			"staff_capacity": int(starter_lm.get("staff_capacity", 16)),
-			"store_capacity": 85 if starter_lid == 1 else maxi(65, int(starter_lm.get("store_capacity", 0))),
+			"store_capacity": EstateSim.hq_store_capacity_for_level(starter_lm, 1),
 			"rd_speed_bonus": 0.10 if String(starter_lm.get("zone_type", "")) == "rd_office" else 0.05,
 		})
 

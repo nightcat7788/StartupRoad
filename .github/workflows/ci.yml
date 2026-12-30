@@ -1,5 +1,9 @@
 name: Startup Road v2 CI
 
+env:
+  GODOT_VERSION: "4.3-stable"
+  SUITE_TIMEOUT_SEC: "600"
+
 on:
   push:
     branches: [main]

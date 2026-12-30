@@ -144,9 +144,9 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 	match doc:
 		"industrial":
 			doc_store_cap_mult = 1.0 + 0.20 * aff_mult
-			hw_cost_mult = 1.0 - 0.08 * aff_mult
+			hw_cost_mult = 1.0 - 0.35 * aff_mult
 			oem_profit_mult = 1.0 + 0.25 * aff_mult
-			agency_slot_bonus = int(round(4.0 * aff_mult))
+			agency_slot_bonus = int(round(4.0 * aff_mult)); sales_vol_mult = 1.30
 			doc_ipo_raise_mult = 0.75
 			stock_cap_mult = 0.50
 		"capital":

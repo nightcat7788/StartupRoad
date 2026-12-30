@@ -1024,9 +1024,9 @@ static func agency_tier_info(ag: Dictionary) -> Dictionary:
 	# 真实中关村渠道进阶：累计出货决定厂商授权等级与进货/续约返点（普通经销 -> 核心代理 -> 区域总代）
 	var sold: int = int(ag.get("total_sold", 0))
 	if sold >= 350:
-		return {"tier": 3, "label": "区域总代", "restock_disc": 0.12, "sales_bonus": 0.12, "renew_disc": 0.50, "next_units": 0, "sold": sold}
+		return {"tier": 3, "label": "区域总代", "restock_disc": 0.03, "sales_bonus": 0.12, "renew_disc": 0.30, "next_units": 0, "sold": sold}
 	if sold >= 120:
-		return {"tier": 2, "label": "核心代理", "restock_disc": 0.06, "sales_bonus": 0.06, "renew_disc": 0.25, "next_units": 350, "sold": sold}
+		return {"tier": 2, "label": "核心代理", "restock_disc": 0.0, "sales_bonus": 0.06, "renew_disc": 0.10, "next_units": 350, "sold": sold}
 	return {"tier": 1, "label": "普通经销", "restock_disc": 0.0, "sales_bonus": 0.0, "renew_disc": 0.0, "next_units": 120, "sold": sold}
 
 

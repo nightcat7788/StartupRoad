@@ -864,11 +864,31 @@ func _init() -> void:
 	var st_start_rd_back: GameState = GameState.from_dict(st_start_rd.to_dict())
 	_assert(int(st_start_rd_back.owned_sites[0].get("landmark_id", -1)) == 3 and int(st_start_rd_back.owned_sites[0].get("monthly_rent", 0)) == 5200, "Starter Office: selected HQ persists through save/load")
 	var st_start_mall: GameState = TurnEngine.create_new_game(data, "heir", "商业首址", 2034, 0)
-	_assert(int(st_start_mall.owned_sites[0].get("store_capacity", 0)) == 240 and float(EstateSim.district_bonus_summary(st_start_mall, data).get("mall_traffic_mult", 1.0)) > 1.0, "Starter Office: mall HQ activates capacity and commercial traffic")
+	_assert(int(st_start_mall.owned_sites[0].get("store_capacity", 0)) == 156 and float(EstateSim.district_bonus_summary(st_start_mall, data).get("mall_traffic_mult", 1.0)) > 1.0, "Starter Office: mall HQ activates capacity and commercial traffic")
 	var st_start_big: GameState = TurnEngine.create_new_game(data, "tsinghua", "大空间首址", 2035, 4)
-	_assert(int(st_start_big.owned_sites[0].get("staff_capacity", 0)) == 100 and int(st_start_big.owned_sites[0].get("store_capacity", 0)) == 195, "Starter Office: large HQ applies its actual scale")
+	_assert(int(st_start_big.owned_sites[0].get("staff_capacity", 0)) == 100 and int(st_start_big.owned_sites[0].get("store_capacity", 0)) == 127, "Starter Office: large HQ applies its actual scale")
 	var st_start_invalid: GameState = TurnEngine.create_new_game(data, "heir", "非法首址", 2036, 14)
 	_assert(int(st_start_invalid.owned_sites[0].get("landmark_id", -1)) == 1, "Starter Office: vacant or invalid HQ falls back to default")
+	# 总部容量跨路径契约：注册/重租/直接买断/租后买断/升级必须同源，不得因操作顺序凭空增减。
+	for hq_case in [{"lid": 1, "lv1": 65, "lv2": 95}, {"lid": 0, "lv1": 156, "lv2": 192}, {"lid": 4, "lv1": 127, "lv2": 156}]:
+		var hq_lid: int = int(hq_case.lid)
+		var st_hq_start: GameState = TurnEngine.create_new_game(data, "speculator", "总部路径", 8800 + hq_lid, hq_lid)
+		_assert(int(st_hq_start.owned_sites[0].get("store_capacity", 0)) == int(hq_case.lv1), "HQ Path: starter capacity matches unified formula (lid=%d)" % hq_lid)
+		var st_hq_lease: GameState = TurnEngine.create_new_game(data, "speculator", "总部重租", 8900 + hq_lid)
+		st_hq_lease.owned_sites = []
+		st_hq_lease.cash = 10000000
+		EstateSim.lease_landmark(st_hq_lease, data, hq_lid, "hq")
+		_assert(int(st_hq_lease.owned_sites[0].get("store_capacity", 0)) == int(hq_case.lv1), "HQ Path: re-lease preserves starter capacity (lid=%d)" % hq_lid)
+		var st_hq_direct: GameState = TurnEngine.create_new_game(data, "speculator", "总部直买", 9000 + hq_lid)
+		st_hq_direct.owned_sites = []
+		st_hq_direct.cash = 10000000
+		EstateSim.buy_landmark(st_hq_direct, data, hq_lid, "hq")
+		_assert(int(st_hq_direct.owned_sites[0].get("store_capacity", 0)) == int(hq_case.lv2), "HQ Path: direct buyout matches level-2 formula (lid=%d)" % hq_lid)
+		st_hq_start.cash = 10000000
+		EstateSim.buy_landmark(st_hq_start, data, hq_lid, "hq")
+		_assert(int(st_hq_start.owned_sites[0].get("store_capacity", 0)) == int(hq_case.lv2), "HQ Path: rent-then-buyout matches direct buyout (lid=%d)" % hq_lid)
+		EstateSim.upgrade_site(st_hq_start, hq_lid, data)
+		_assert(int(st_hq_start.owned_sites[0].get("store_capacity", 0)) == EstateSim.hq_store_capacity_for_level(data.landmarks_by_id[hq_lid], 3), "HQ Path: upgrade uses same absolute formula (lid=%d)" % hq_lid)
 
 	# 1. Progressive 1984 locks + post-unlock stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "中关村先锋", 2026)
@@ -2271,7 +2291,7 @@ func _check_accounts(data: DataLoader) -> void:
 		s.pending_npc_event.clear()
 		paid += _dividend_paid(TurnEngine.advance_month(s, data))
 		profit += StockSim.player_operating_profit(s)
-	_assert(paid == roundi(maxi(0, profit) * 0.15), "2025 年经营利润 %d，实际分红 %d，应排除上年 12 月" % [profit, paid])
+	_assert(paid == roundi(maxi(0, profit) * 0.105), "2025 年经营利润 %d，实际分红 %d，应排除上年 12 月" % [profit, paid])
 
 	s = _game_at(data, 2025, 12)
 	s.ipo_completed = true
@@ -2280,7 +2300,7 @@ func _check_accounts(data: DataLoader) -> void:
 	s.ecosystem_devs = 2000
 	paid = _dividend_paid(TurnEngine.advance_month(s, data))
 	profit = StockSim.player_operating_profit(s)
-	_assert(profit > 0 and paid == roundi(profit * 0.15), "仅当年 12 月有记录，经营利润 %d，实际分红 %d，应包含生态分成" % [profit, paid])
+	_assert(profit > 0 and paid == roundi(profit * 0.105), "仅当年 12 月有记录，经营利润 %d，实际分红 %d，应包含生态分成" % [profit, paid])
 
 	s = _game_at(data, 2026, 12)
 	s.ipo_completed = true

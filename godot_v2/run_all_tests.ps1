@@ -224,6 +224,16 @@ if (Test-Path $checkPreloadScript) {
 
 # 基准值守卫：守住「preview 本身算对」——复用型配对的一致性断言天生恒绿，
 # 这是覆盖该固有盲区的唯一手段（详见 docs/PREVIEW_REUSE_REGISTRY.md §0）。
+# Fresh source ZIPs intentionally exclude .godot. Import before every Godot-backed
+# guard so global class_name types exist when the golden probe is parsed.
+Write-Host ">>> Syncing Godot asset import cache (--import) ..."
+$importResult = Invoke-GodotWithTimeout -ExePath $godot -Arguments "--headless --path `"$PSScriptRoot`" --import" -WallTimeoutSec 45
+if ($importResult.ExitCode -ne 0) {
+    Write-Host "[FAIL] Godot --import (exit=$($importResult.ExitCode) timeout=$($importResult.TimedOut))" -ForegroundColor Red
+    Write-Host $importResult.Text
+    exit 1
+}
+
 $checkGoldenScript = Join-Path $repoRoot 'tools\gen_baseline_values.py'
 if (Test-Path $checkGoldenScript) {
     Write-Host ">>> Running golden-value baseline guard ..."
@@ -251,9 +261,6 @@ if (Test-Path $checkProbeScript) {
     }
     Write-Host "[PASS] check_probe_ratchet: $($probeOut | Select-Object -Last 1)" -ForegroundColor Green
 }
-
-Write-Host ">>> Syncing Godot asset import cache (--import) ..."
-[void](Invoke-GodotWithTimeout -ExePath $godot -Arguments "--headless --path `"$PSScriptRoot`" --import" -WallTimeoutSec 45)
 
 $suites = @(
     @{ Name = 'run_tests';        Script = 'res://tests/run_tests.gd';        Timeout = $TimeoutSec },

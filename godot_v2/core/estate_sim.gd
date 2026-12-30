@@ -1437,8 +1437,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			if buy_city != "sv":
 				var ex_r: String = String(existing.get("role", "hq"))
 				if ex_r == "store" or ex_r == "hq":
-					var buy_gain: int = maxi(13, int(round(effective_upgrade_base_cap(lm, ex_r) * (0.25 if ex_r == "store" else 0.15))))
-					existing["store_capacity"] = int(existing.get("store_capacity", 65)) + buy_gain
+					existing["store_capacity"] = int(existing.get("store_capacity", 65)) + maxi(13, int(round(effective_upgrade_base_cap(lm, ex_r) * 0.25))) if ex_r == "store" else hq_store_capacity_for_level(lm, 2)
 				elif ex_r == "lab":
 					existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
 				elif ex_r == "factory":
@@ -1454,6 +1453,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
 		var rep_txt1: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
 		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d%s%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), rep_txt1, evicted_msg], "site": existing}
+	# 租后买断与直接买断都按 Lv.2 的绝对容量落位，不继承租赁路径差。
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -1747,6 +1747,7 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	var is_owned_zgc_up: bool = String(site.get("mode", "")) == "owned" and String(site.get("city", lm.get("city", "zgc"))) != "sv"
 	var t_slots_before: int = max_tenant_slots(lm, cur_lvl) if is_owned_zgc_up else 0
 	state.cash -= cost
+	# 总部升级的绝对容量在上方统一计算；现金流程保持原有序列。
 	state.record_ledger("investing_out", cost)
 	if site.get("mode") == "owned" and int(site.get("buy_cost", 0)) > 0:
 		site["buy_cost"] = int(site.buy_cost) + cost
@@ -1756,8 +1757,7 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	if not is_sv_up:
 		if role == "store" or role == "hq":
 			var base_cap: float = effective_upgrade_base_cap(lm, role)
-			var cap_gain: int = maxi(1, int(round(base_cap * (0.25 if role == "store" else 0.15))))
-			site["store_capacity"] = int(site.get("store_capacity", 65)) + cap_gain
+			site["store_capacity"] = hq_store_capacity_for_level(lm, cur_lvl + 1) if role == "hq" else int(site.get("store_capacity", 65)) + maxi(1, int(round(base_cap * 0.25)))
 		if role == "lab":
 			site["rd_speed_bonus"] = float(site.get("rd_speed_bonus", 0.16)) + 0.12
 		if role == "factory":
@@ -2531,14 +2531,14 @@ static func total_factory_capacity(state: GameState) -> int:
 		cap += int(s.get("factory_capacity", 0))
 	if cap <= 0:
 		return 0
-	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0))
+	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * (1.25 if state.doctrine == "industrial" else 1.0)
 	# 工厂已接近既有产能契约，按 G1 前置检查保留独立自动化扩容曲线。
 	return int(round(float(cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
 static func site_factory_capacity(state: GameState, base_cap: int) -> int:
 	# 单座工厂的实际月产能：与 total_factory_capacity 同一公式（年代扩产曲线 × 风口区加成），供逐厂展示用
-	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0))
+	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * (1.25 if state.doctrine == "industrial" else 1.0)
 	return int(round(float(base_cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
