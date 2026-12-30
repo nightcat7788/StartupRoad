@@ -1,17 +1,18 @@
 {
-  "edge_rule": "preload-policy/v1：core 内 preload( 计数单调不增（棘轮）；class_name 在全工程 .gd 文件间全局唯一；core 内 extends 仅允许 RefCounted / Node",
+  "edge_rule": "preload-policy/v1：core 内 preload( 计数单调不增（棘轮）；class_name 在全工程 .gd 文件间全局唯一；core 内 extends 仅允许 RefCounted / Node；全工程 .gd 禁止设置 Engine.print_error_messages（硬门禁）",
   "node_rule": "class_name-global-uniqueness",
-  "scope": "core/**/*.gd",
+  "scope": "core/**/*.gd + 全工程 *.gd（R2/R4）",
   "allowed_extends": [
     "RefCounted",
     "Node"
   ],
   "counts": {
     "preloads": 1,
-    "class_names": 93,
+    "class_names": 94,
     "duplicate_class_names": 0,
-    "core_files": 39,
-    "project_files": 145
+    "core_files": 40,
+    "project_files": 147,
+    "error_print_switches": 0
   },
   "preloads": [
     {
@@ -22,8 +23,9 @@
   ],
   "duplicate_class_names": {},
   "extends_counts": {
-    "RefCounted": 38,
+    "RefCounted": 39,
     "Node": 1
   },
-  "bad_extends": []
+  "bad_extends": [],
+  "error_print_switches": []
 }

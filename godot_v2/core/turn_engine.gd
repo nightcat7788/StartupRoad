@@ -109,7 +109,7 @@ static func create_new_game(
 	st.protagonist_title = String(p.get("title", "中关村创业者"))
 	st.configure_founder(founder_name, founder_talent_id)
 	var base_cash: int = int(round(float(int(p.get("cash", 100000))) * float(scen["cash_mult"])))
-	st.cash = base_cash
+	st.set_cash_initial(base_cash)
 	st.debt = int(round(float(int(p.get("debt", 0))) * (1.0 if scen_key == "1984" else float(scen["cash_mult"]) * 0.55)))
 	st.debt_monthly_rate = float(p.get("debt_monthly_rate", 0.0))
 	if st.protagonist_id == "comeback" and st.debt > 0 and scen_key == "1984":

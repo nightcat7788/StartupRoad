@@ -6,6 +6,11 @@ __pycache__/
 .zcode/
 .superpowers/
 .tmp/
+# 一次性验证夹具（本地模拟 CI 用的假 godot、补丁脚本、日志）。
+# 历史上它们散落在仓库根目录成 .tmp_* 形式，而 .gitignore 只忽略 .tmp/ 目录，
+# 导致 `git add -A` 会把「伪造测试结果」的脚本提交进仓库。
+# 现已统一收进 .tmp/，此规则作为第二道防线。
+.tmp_*
 
 # Godot 4 可重建导入缓存、导出产物与本地便携引擎
 godot_v2/.godot/

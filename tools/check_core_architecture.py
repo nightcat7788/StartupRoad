@@ -286,8 +286,14 @@ def check_dynamic_access(godot_root: Path) -> list[str]:
       - 理由：其余 5 项守卫生效时都会**响亮报错**；只有 G6′ 面对的是
         「静默创建垃圾键 → 状态悄悄错 → 测试仍绿」⇒ 只能靠零容忍规则挡。
 
-    口径自检：字段基线里的 `rules.dynamic_access_rule` / `rules.meta_bypass_rule`
-    必须与实现常量逐字一致 ⇒ 不一致即 exit 1（不静默重算基线）。
+    口径自检：字段基线里的 `rules.dynamic_access_rule` 必须与实现常量逐字一致
+    ⇒ 不一致即 exit 1（不静默重算基线）。
+
+    ★ 字段基线的 `rules` 段现有 6 个键，**已无 `meta_bypass_rule`** —— 该口径已并入
+      `dynamic_access_rule` 文本（`tools/gen_field_baseline.py` 是权威源）。
+      实现侧 `check_rule_consistency` 也只比对 `dynamic_access_rule` 一个键，与之一致。
+      注意：顶层 `guard_strategy.meta_bypass_expected_strategy` 是**另一个独立字段**，
+      策略自检（V11）依赖它，**不要删**。
     """
     field_baseline = _g6prime.load_field_baseline(godot_root)
     rule_problems = _g6prime.check_rule_consistency(field_baseline)
@@ -389,12 +395,20 @@ def main():
     if args.write_baseline:
         baseline_file.parent.mkdir(parents=True, exist_ok=True)
         total_lines = sum(len(p.read_text(encoding="utf-8").split("\n")) for p in files)
+        # ★ 写盘前对每个类别排序：check_cycles 用 set 去重后直接 append，顺序随
+        #   set 迭代序漂移 ⇒ 每次 --write-baseline 都可能把 59 条 cycle 整段重排，
+        #   真实变化（新增边 / 违规数变化）被淹没在噪音 diff 里，棘轮的
+        #   「review 中核对基线 diff」机制随之失效（实测：本轮真变化只有 3 行，
+        #   却混进 20+ 行 cycle 重排）。
+        #   判定侧用 sorted(set(items) - known)，与顺序无关 ⇒ 本排序只影响
+        #   落盘稳定性，不改变任何判定结果。
+        stable_violations = {k: sorted(v) for k, v in violations.items()}
         data = {
             "edge_rule": GUARD_EDGE_RULE,
             "node_rule": GUARD_NODE_RULE,
             "scope": GUARD_SCOPE,
-            "counts": {k: len(v) for k, v in violations.items()},
-            "violations": violations,
+            "counts": {k: len(v) for k, v in stable_violations.items()},
+            "violations": stable_violations,
             "core_files": len(files),
             "core_lines": total_lines,
         }

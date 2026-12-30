@@ -236,6 +236,22 @@ if (Test-Path $checkGoldenScript) {
     Write-Host "[PASS] gen_baseline_values: $($goldenOut | Select-Object -Last 1)" -ForegroundColor Green
 }
 
+# Known-probe-failure ratchet self-check. CI runs this in the guards job, so a
+# probe baseline that drifts from the probe's real output only turns red after a
+# push. That is exactly the feedback the ratchet needs most: it decides which
+# probe failures are allowed through. Keep it local too.
+$checkProbeScript = Join-Path $repoRoot 'tools\check_probe_ratchet.py'
+if (Test-Path $checkProbeScript) {
+    Write-Host ">>> Running known-probe-failure ratchet self-check ..."
+    $probeOut = & python $checkProbeScript --self-check 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] check_probe_ratchet.py --self-check (exit=$LASTEXITCODE)" -ForegroundColor Red
+        Write-Host ($probeOut | Out-String)
+        exit 1
+    }
+    Write-Host "[PASS] check_probe_ratchet: $($probeOut | Select-Object -Last 1)" -ForegroundColor Green
+}
+
 Write-Host ">>> Syncing Godot asset import cache (--import) ..."
 [void](Invoke-GodotWithTimeout -ExePath $godot -Arguments "--headless --path `"$PSScriptRoot`" --import" -WallTimeoutSec 45)
 
@@ -255,6 +271,7 @@ $suites = @(
     @{ Name = 'notice_budget_test'; Script = 'res://tests/notice_budget_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'v37_systems_test';   Script = 'res://tests/v37_systems_test.gd';   Timeout = $TimeoutSec },
     @{ Name = 'preview_execute_consistency'; Script = 'res://tests/preview_execute_consistency_test.gd'; Timeout = [Math]::Max($TimeoutSec, 90) },
+    @{ Name = 'cash_contract_test'; Script = 'res://tests/cash_contract_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'v38_iteration_test'; Script = 'res://tests/v38_iteration_test.gd'; Timeout = [Math]::Max($TimeoutSec, 120) },
     @{ Name = 'v400_empire_test'; Script = 'res://tests/v400_empire_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'v400_map_test'; Script = 'res://tests/v400_map_test.gd'; Timeout = $TimeoutSec },

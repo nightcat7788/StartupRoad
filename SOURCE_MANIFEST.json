@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v4.0.0_source",
-  "file_count": 580,
-  "uncompressed_bytes": 136544513,
+  "file_count": 584,
+  "uncompressed_bytes": 136632444,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -70,13 +70,13 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 17987,
-      "sha256": "4c3000086e59fa348287bbeb3a7a91c0ffc7d9e7ddeb6d10f770ba573353ec62"
+      "size": 18035,
+      "sha256": "949cb5b166bb6242de181136116baadd3e5d283e75583a25a5dada9b0b7815cf"
     },
     {
       "path": ".gitignore",
-      "size": 209,
-      "sha256": "05c9f01d8ceac3619d52a92502df0cd86b97baf09156e652d309a8ca4c4b9b23"
+      "size": 549,
+      "sha256": "f58368fccbb19ab4670d192c317fb3b36257a2672ce905082bfd1b86607eb084"
     },
     {
       "path": "docs/ARCH_REFACTOR_PLAN.md",
@@ -87,6 +87,11 @@
       "path": "docs/B4E_IMPLEMENTATION_CHECKLIST.md",
       "size": 12396,
       "sha256": "45a055c1566a3b9bcc457562186bac82756bf3610b26e7636976480d9c545f51"
+    },
+    {
+      "path": "docs/CI_ARCHITECTURE.md",
+      "size": 40030,
+      "sha256": "f144e356668341b88b4c9ced894144a17d249ad7bb3de74c073dd74f078971d2"
     },
     {
       "path": "docs/design/content/v3.7-living-events-achievements-pack.md",
@@ -140,8 +145,8 @@
     },
     {
       "path": "docs/GUARD_G6PRIME_SPEC.md",
-      "size": 34065,
-      "sha256": "a5d10fa1dcc607cbfe2d5955a613618551706a8facb0917588593471f065913f"
+      "size": 39748,
+      "sha256": "e8bebff6dfd9ebf2e403f78cab65b3a37e38eb8aab7b0fad3477aab259fda329"
     },
     {
       "path": "docs/PREVIEW_EXECUTE_CONSISTENCY_SPEC.md",
@@ -1910,23 +1915,28 @@
     },
     {
       "path": "godot_v2/core/_arch/baseline_graph.json",
-      "size": 35544,
-      "sha256": "8df2f7caba93ab1e95e9c97c769bea8d511b9093d8ad9a2710353146a6bcf6f0"
+      "size": 35262,
+      "sha256": "322d2857a3410f1c3de033ce130e4e49c08f78f4389e9bb3605ed70e19b97bde"
     },
     {
       "path": "godot_v2/core/_arch/baseline_numeric.json",
-      "size": 243808,
-      "sha256": "5a18eca989f90a1835040d4f3175fc080078a0852b7e214b7c2e4cdb43706bea"
+      "size": 244056,
+      "sha256": "e9c6eb2752b7dd46c835e0d19c3a81b71f302fda7ac12d4f1551ca4075079300"
     },
     {
       "path": "godot_v2/core/_arch/baseline_preload.json",
-      "size": 751,
-      "sha256": "37b1e12825f034797b91bad75c646318f9a60aaeeb9b0b4ed5cea50149682517"
+      "size": 912,
+      "sha256": "5b481a34a9f9dee6b5a5cd1b87e1599009fd3c45e059149bff6cd7a20dbd6421"
     },
     {
       "path": "godot_v2/core/_arch/baseline_values.json",
       "size": 3206,
       "sha256": "eb4909de94cd0ba40631b89566f156a7112c55ce3ac7727c080a42563d405fc9"
+    },
+    {
+      "path": "godot_v2/core/_arch/cash_exceptions.json",
+      "size": 1325,
+      "sha256": "e46b37ee93fcfb13360bbff31cda6ed497ebb05b0917cac913b8290e791b2a76"
     },
     {
       "path": "godot_v2/core/_arch/known_probe_failures.json",
@@ -2000,8 +2010,8 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 80210,
-      "sha256": "1b6b4145eeb22048f71a0f705d4248fef61b4a65f0a5a464717626031dd49786"
+      "size": 89795,
+      "sha256": "1f08bcf278c81e82a90587dece0cc3ec81f512be1bc61973c5b6ac40348ca9ee"
     },
     {
       "path": "godot_v2/core/global_trade_sim.gd",
@@ -2022,6 +2032,11 @@
       "path": "godot_v2/core/industry_sim.gd",
       "size": 108861,
       "sha256": "7c9ba774e3b619e40c71e3e6387c08273e4beb2a3b933c7de90282edd02d2f2f"
+    },
+    {
+      "path": "godot_v2/core/ledger_buckets.gd",
+      "size": 4479,
+      "sha256": "3fdae29922ee44a9258e592c0720158a53556a40614afcf847d932b601e90b88"
     },
     {
       "path": "godot_v2/core/market_sim.gd",
@@ -2120,8 +2135,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 78203,
-      "sha256": "c5a3c629bc0ec0009f0fc059724c473b1341ca3de4b3474a87047505d10ea35f"
+      "size": 78214,
+      "sha256": "5d9a7d47785b6b2602aca14cc6587a21c28a1cf8e1f85cd34e4df463e6ef84e6"
     },
     {
       "path": "godot_v2/core/v38_strategy_sim.gd",
@@ -2225,8 +2240,8 @@
     },
     {
       "path": "godot_v2/perf-baseline.json",
-      "size": 1462,
-      "sha256": "f73cd362c6a279b20a5a27c20a639134a470d815e8a1677f9c0529f488b7013a"
+      "size": 2079,
+      "sha256": "f8bca597458abd400cc875aa96a3dec93558931d8d99f73fa647b5f9819ec9f5"
     },
     {
       "path": "godot_v2/project-spec.json",
@@ -2240,8 +2255,8 @@
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
-      "size": 17825,
-      "sha256": "e7e3c8b95f7b32d8525053f4119a717ef847b5da66c24e9694a89d554f4c8f48"
+      "size": 18776,
+      "sha256": "57cf556794260efa6524b8dc352d0f44716d5c5fe91b68d597dd935623756809"
     },
     {
       "path": "godot_v2/run_render_probe.ps1",
@@ -2337,6 +2352,11 @@
       "path": "godot_v2/tests/business_stories_test.gd",
       "size": 6248,
       "sha256": "78da01dce14b693dd7a5b3d12a108f9abf537ef8f531d3f8a486169d84129151"
+    },
+    {
+      "path": "godot_v2/tests/cash_contract_test.gd",
+      "size": 18744,
+      "sha256": "871bf70b43d8bd3660776219f48e4afae7fb5f1584c5a5441200627e91405889"
     },
     {
       "path": "godot_v2/tests/compile_shaders.gd",
@@ -2820,13 +2840,13 @@
     },
     {
       "path": "tools/check_ci_suite_parity.py",
-      "size": 8748,
-      "sha256": "2aea336fc56dbb58c9153331a412c6a4fe11fbd908602c28560851195dd7ac34"
+      "size": 9489,
+      "sha256": "a75d65548a3e979f8d27d2cc6dd8a44b8e72d6ad07ebfd442b0e967cd6425467"
     },
     {
       "path": "tools/check_core_architecture.py",
-      "size": 21052,
-      "sha256": "8a1ccc0eb3494c9bc870c160bcb25eeb7a89d43898197e6a093ab117af0fdddd"
+      "size": 22181,
+      "sha256": "a18f5f32a74744de716a491cbc6a9671b03966f7ad94187e9bc05b0de7dee00f"
     },
     {
       "path": "tools/check_facade_purity.py",
@@ -2845,13 +2865,13 @@
     },
     {
       "path": "tools/check_preload_policy.py",
-      "size": 12657,
-      "sha256": "557b1ae5bf2e31f4a0e8919e87f82a587e28fdceadeeb7c1d37c8e342495c04b"
+      "size": 16257,
+      "sha256": "2c11a4bc4c53bbc7c5e6fc5821858d3ea21f828981dd41e031ebd030a7271214"
     },
     {
       "path": "tools/check_probe_ratchet.py",
-      "size": 5598,
-      "sha256": "5773ce24da6e8dd6a2d3b20ee12754b16abd8f115b91d717e1bb322f46143755"
+      "size": 6119,
+      "sha256": "3d685e8a734c5a604029139f85de29b02ab6d4ec4fbe7ea7436e78836d906963"
     },
     {
       "path": "tools/check_ui_tokens.py",

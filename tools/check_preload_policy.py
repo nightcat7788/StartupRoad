@@ -25,6 +25,20 @@
     也会让静态调用图之外多出一条隐式依赖。
     ⇒ 白名单：`RefCounted` / `Node`。
 
+**R4 — 全工程禁止设置 `Engine.print_error_messages`（硬门禁，不走棘轮）**
+    `tools/ci_suite_verdict.py` 的崩溃类判定靠**输出里的 `ERROR:` / `SCRIPT ERROR`
+    文本**（`ERROR_RE`）。任何脚本只要先执行 `Engine.print_error_messages = false`，
+    引擎就不再打印这些行 ⇒ **崩溃类判定被整体绕过**。
+    实测（Godot 4.3 headless）：子函数里的 Nil 成员访问（真运行时 `SCRIPT ERROR`）
+    在开关关闭后**完全消失**，而调用方继续执行并打出
+    `RESULTS: passed=1 failed=0` + `[SUITE_COMPLETE]` + `exit=0`
+    ⇒ 判定器给出 `VERDICT=PASS`，**一个跑着运行时错误的套件被判全绿**。
+    编译期 Parse Error 不受影响（引擎在脚本加载期就报错，开关来不及生效）。
+    ⇒ 必须在**源码层**拦：改开关的代码根本不该进仓库。
+    ★ 判据是**扫源码**，不是扫套件输出 —— 开关是在代码里设的，输出里不会出现
+      `print_error_messages` 字样，故「输出含该字符串即判 FAIL」这类方案
+      **抓不到真实绕过路径**（已实测验证）。
+
 **口径元数据纪律**：基线快照记录 `edge_rule` / `node_rule` / `scope`；
 守卫启动时断言其与实现常量一致，不一致 ⇒ **报错退出，不得静默重算基线**。
 
@@ -47,10 +61,11 @@ from pathlib import Path
 GUARD_EDGE_RULE = (
     "preload-policy/v1：core 内 preload( 计数单调不增（棘轮）；"
     "class_name 在全工程 .gd 文件间全局唯一；"
-    "core 内 extends 仅允许 RefCounted / Node"
+    "core 内 extends 仅允许 RefCounted / Node；"
+    "全工程 .gd 禁止设置 Engine.print_error_messages（硬门禁）"
 )
 
-GUARD_SCOPE = "core/**/*.gd"
+GUARD_SCOPE = "core/**/*.gd + 全工程 *.gd（R2/R4）"
 
 GUARD_NODE_RULE = "class_name-global-uniqueness"
 
@@ -59,6 +74,11 @@ ALLOWED_EXTENDS = ("RefCounted", "Node")
 
 #: 基线快照路径（相对 godot_root）。
 BASELINE_REL = "core/_arch/baseline_preload.json"
+
+#: R4 硬门禁：禁止出现的引擎错误打印开关（剥离注释与字符串后匹配）。
+#: 匹配 `.print_error_messages` 赋值/读取两种形态——读取同样可疑
+#: （`if Engine.print_error_messages: ...` 也能构造条件绕过）。
+_PRINT_ERROR_RE = re.compile(r"\bprint_error_messages\b")
 
 
 def resolve_godot_root(arg: str | None) -> Path:
@@ -158,6 +178,20 @@ def build_snapshot(core: Path, godot_root: Path) -> dict:
                 "extends": base,
             })
 
+    # --- R4: 全工程禁止设置 Engine.print_error_messages ---
+    # 必须扫**全工程**（含 tests/ 与 ui/）：套件在 tests/ 下，最危险的绕过点正在那里。
+    # 剥离注释与字符串后匹配，故文档里提到该开关不会误报。
+    error_print_switches: list[dict] = []
+    for p in project_files:
+        text = p.read_text(encoding="utf-8", errors="replace")
+        code = _strip_comments_and_strings(text)
+        for i, line in enumerate(code.split("\n"), 1):
+            if _PRINT_ERROR_RE.search(line):
+                error_print_switches.append({
+                    "file": p.relative_to(godot_root).as_posix(),
+                    "line": i,
+                })
+
     return {
         "edge_rule": GUARD_EDGE_RULE,
         "node_rule": GUARD_NODE_RULE,
@@ -169,11 +203,13 @@ def build_snapshot(core: Path, godot_root: Path) -> dict:
             "duplicate_class_names": len(duplicates),
             "core_files": len(core_files),
             "project_files": len(project_files),
+            "error_print_switches": len(error_print_switches),
         },
         "preloads": preloads,
         "duplicate_class_names": duplicates,
         "extends_counts": extends_counts,
         "bad_extends": bad_extends,
+        "error_print_switches": error_print_switches,
     }
 
 
@@ -319,6 +355,25 @@ def main() -> int:
             f"{list(ALLOWED_EXTENDS)} 内"
         )
 
+    # --- R4: 全工程禁止设置/读取 Engine.print_error_messages（硬门禁，不走棘轮）---
+    # 单独判定、单独报错：它的失败语义是「崩溃类判定可被绕过」，与结构类违规不同源。
+    # 硬门禁 ⇒ 不进基线、不走棘轮，命中即红（判据是扫源码，不是扫套件输出）。
+    switch_hits = cur.get("error_print_switches", [])
+    if switch_hits:
+        print(
+            f"[FAIL] 预加载策略守卫：{len(switch_hits)} 处设置/读取 "
+            f"Engine.print_error_messages（硬门禁）"
+        )
+        for hit in switch_hits:
+            print(f"  · {hit['file']}:{hit['line']}")
+        print(
+            "  ⇒ 关闭引擎错误打印会让 ci_suite_verdict.py 的 ERROR_RE 整体失效：\n"
+            "     实测子函数内的运行时 SCRIPT ERROR 被完全吞掉，而套件仍打出\n"
+            "     passed=N failed=0 + [SUITE_COMPLETE] + exit=0 ⇒ 判 PASS（假绿）。\n"
+            "     若确需静默某个引擎报错，请改判定口径，不要放宽 ERROR_RE 或关打印。"
+        )
+        return 1
+
     if failures:
         print(f"[FAIL] 预加载策略守卫：{len(failures)} 处违规")
         for f in failures:
@@ -333,7 +388,8 @@ def main() -> int:
         f"预加载策略守卫通过（棘轮制）：core {cur['counts']['core_files']} 文件，"
         f"preload={cur_preloads}（基线 {base_preloads}），"
         f"全工程 class_name={cur['counts']['class_names']} 个全部唯一，"
-        f"core 继承分布 {ext_summary}。"
+        f"core 继承分布 {ext_summary}；"
+        f"R4 错误打印开关 0 处命中（硬门禁）。"
     )
     for imp in improved:
         print(f"  提示：{imp}，可收紧基线快照。")

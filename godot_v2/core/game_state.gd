@@ -414,6 +414,7 @@ static func new_month_ledger() -> Dictionary:
 func reset_month_ledger() -> void:
 	month_cash_open = cash
 	month_ledger = new_month_ledger()
+	cash_txn.clear()  # 令牌只在当月有效：跨月后未 commit/rollback 的令牌一律失效
 
 
 func record_ledger(bucket: String, amount: int) -> void:
@@ -1210,7 +1211,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.protagonist_id = String(d.get("protagonist_id", "speculator"))
 	st.protagonist_title = String(d.get("protagonist_title", "南下商海实业客"))
 	st.configure_founder(d.get("founder_name"), d.get("founder_talent_id"))
-	st.cash = _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000)
+	st.set_cash_initial(_safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000))
 	st.service_equipment = _safe_int(d.get("service_equipment", 0), 0, 0, 1000000000000000)
 	st.empire = _dup_dict(d, "empire")
 	st.debt = _safe_int(d.get("debt", 0), 0, 0, 1000000000000000)
@@ -1748,3 +1749,202 @@ static func slot_meta(path: String) -> Dictionary:
 		"saved_unix": unix_t,
 		"saved_at": saved_at_s,
 	}
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# 现金写入收口契约（B3）
+#
+# 现金的唯一写入口。此前 188 处 `state.cash += / -=` 散落在 22 个模块里，
+# 「改现金」与「记账」是两步、且顺序/符号各写各的 —— 漏账、双扣、符号记反
+# 都无法被任何守卫发现。本契约把两者绑成一次调用。
+#
+# ★ 物理落点是 GameState 的实例方法，而不是独立的 CashService 类：
+#   独立类带 `state: GameState` 类型标注会立即制造 game_state ↔ cash_service 二环，
+#   正好违反本次要立的 R2；且现有范式 add_reputation / record_ledger 本来就是
+#   GameState 实例方法。
+#
+# ★ 本批（B3）只提供入口 + 测试，**不改任何调用点** —— 188 处裸写保持原样，
+#   可独立验收、独立回滚。迁移属 B4a-d。
+# ════════════════════════════════════════════════════════════════════════════
+
+# 现金事务令牌表：{token: {kind, delta, bucket, reason}}。
+# 实例字段而非 static var —— static var 是脚本级进程全局，会跨存档/跨局/跨测试泄漏。
+# ★ 不入存档：to_dict 不写、from_dict 不读（事务是瞬态的，读档后不得复活）。
+var cash_txn: Dictionary = {}
+var cash_txn_seq: int = 0
+
+const CASH_EXCEPTIONS_PATH: String = "res://core/_arch/cash_exceptions.json"
+const TXN_KIND_RESERVE: String = "reserve"
+const TXN_KIND_DEFER: String = "defer"
+
+
+# 读取「刻意不记账」白名单里的 reason 集合。
+# ★ 只认非下划线键 —— `_rule` / `_rule_note` / `_line_numbers_note` 是元数据，
+#   若把它们当成合法 reason，「忘记记账」会被静默放行，白名单就废了。
+static func _cash_exception_reasons() -> Array[String]:
+	var out: Array[String] = []
+	if not FileAccess.file_exists(CASH_EXCEPTIONS_PATH):
+		return out
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CASH_EXCEPTIONS_PATH))
+	if not (parsed is Dictionary):
+		return out
+	var d: Dictionary = parsed
+	for k in d.keys():
+		var key: String = String(k)
+		if not key.begins_with("_"):
+			out.append(key)
+	return out
+
+
+# apply_cash 的 bucket / reason 校验。合法返回空串，否则返回拒绝原因。
+# 校验失败一律 push_warning + 拒绝变更（现金不变、不记账），**不用 push_error / assert**：
+# push_error 产出的 `ERROR:` 行会被 tools/ci_suite_verdict.py 的 ERROR_RE 命中，
+# 使「设计内的正常拒绝」被判成崩溃类失败（实测验证）。
+static func _cash_reject_reason(bucket: String, reason: String) -> String:
+	if bucket == "":
+		if reason == "":
+			return "bucket 为空时必须给出 opts.reason"
+		if not (reason in _cash_exception_reasons()):
+			return "reason 未登记在 core/_arch/cash_exceptions.json：" + reason
+		return ""
+	if not LedgerBuckets.is_valid(bucket):
+		return "非法桶名：" + bucket
+	return ""
+
+
+# ── 核心写入口 ──────────────────────────────────────────────────────────────
+# 现金唯一写入口。delta > 0 入账，delta < 0 出账，返回变更后的现金余额。
+#
+# bucket: LedgerBuckets 的 20 个合法桶名之一；"" 表示本笔不记账，
+#         此时 opts.reason 必须在 core/_arch/cash_exceptions.json 白名单内。
+# opts:   "reason" (String) 审计理由；bucket == "" 时必填
+#         "defer"  (bool)   true = 现金立即变动、账桶延迟到 commit_deferred_cash
+#         "allow_negative" (bool, 默认 true) false = 结果现金 < 0 则拒绝本次变更
+#
+# ★ 记账符号口径由 LedgerBuckets.ledger_amount 按桶给出，**本方法不得自行判断**：
+#   成本桶记正的数量级（cash -= X ⇒ 桶 +X），收入桶与 non_operating 记 delta 本身。
+#   若这里直接 record_ledger(bucket, delta)，全部成本类写点会记反符号。
+#
+# 校验失败 ⇒ push_warning + 返回当前 cash（现金不变、不记账、不抛错）。
+func apply_cash(delta: int, bucket: String = "", opts: Dictionary = {}) -> int:
+	var reason: String = String(opts.get("reason", ""))
+	var reject: String = _cash_reject_reason(bucket, reason)
+	if reject != "":
+		push_warning("apply_cash rejected: " + reject)
+		return cash
+	if delta == 0:
+		return cash
+	if not bool(opts.get("allow_negative", true)) and cash + delta < 0:
+		push_warning("apply_cash rejected: 结果现金为负且 allow_negative=false")
+		return cash
+	cash += delta
+	if bucket != "" and not bool(opts.get("defer", false)):
+		record_ledger(bucket, LedgerBuckets.ledger_amount(bucket, delta))
+	return cash
+
+
+# ── 预留型事务（S3 成对回滚）────────────────────────────────────────────────
+# 先按 delta 变动现金并返回令牌（> 0）；失败时 rollback_cash_reserve 原路退回
+# 且不记账；成功时 commit_cash_reserve 按令牌记录的桶确认记账。
+#
+# ★ delta 带符号（与 apply_cash 同构）：delta < 0 = 预留支出（先扣现金）；
+#   delta > 0 = 预留入账（先垫高现金）。过桥债 progression_sim.gd:530 是后者
+#   —— 照「amount 恒为正 + 先扣现金」实现会把过桥债反向扣掉。
+#
+# delta == 0 或校验失败 ⇒ 返回 0（令牌恒 > 0，0 即失败信号）。
+func reserve_cash(delta: int, bucket: String = "", opts: Dictionary = {}) -> int:
+	if delta == 0:
+		return 0
+	var reason: String = String(opts.get("reason", ""))
+	var reject: String = _cash_reject_reason(bucket, reason)
+	if reject != "":
+		push_warning("reserve_cash rejected: " + reject)
+		return 0
+	if not bool(opts.get("allow_negative", true)) and cash + delta < 0:
+		push_warning("reserve_cash rejected: 结果现金为负且 allow_negative=false")
+		return 0
+	cash += delta
+	cash_txn_seq += 1
+	var token: int = cash_txn_seq
+	cash_txn[token] = {"kind": TXN_KIND_RESERVE, "delta": delta, "bucket": bucket, "reason": reason}
+	return token
+
+
+# 确认预留：按令牌记录的 bucket 记账。令牌不存在/已失效 ⇒ false。
+func commit_cash_reserve(token: int) -> bool:
+	if not cash_txn.has(token):
+		return false
+	var txn: Dictionary = cash_txn[token]
+	if String(txn.get("kind", "")) != TXN_KIND_RESERVE:
+		return false
+	cash_txn.erase(token)
+	var bucket: String = String(txn.get("bucket", ""))
+	if bucket != "":
+		var delta: int = int(txn.get("delta", 0))
+		record_ledger(bucket, LedgerBuckets.ledger_amount(bucket, delta))
+	return true
+
+
+# 回滚预留：退回 delta 的相反数，**不记账**。令牌不存在/已失效 ⇒ false。
+func rollback_cash_reserve(token: int) -> bool:
+	if not cash_txn.has(token):
+		return false
+	var txn: Dictionary = cash_txn[token]
+	if String(txn.get("kind", "")) != TXN_KIND_RESERVE:
+		return false
+	cash_txn.erase(token)
+	cash -= int(txn.get("delta", 0))
+	return true
+
+
+# ── 延迟记账型（S1/S2）──────────────────────────────────────────────────────
+# 现金立即变动，账桶稍后由调用方决定。返回 pending_id（> 0）。
+# commit_deferred_cash 把这笔金额记入指定桶；
+# discard_deferred_cash 放弃记账（**现金不回滚**）。
+func defer_cash(delta: int, opts: Dictionary = {}) -> int:
+	if delta == 0:
+		return 0
+	if not bool(opts.get("allow_negative", true)) and cash + delta < 0:
+		push_warning("defer_cash rejected: 结果现金为负且 allow_negative=false")
+		return 0
+	cash += delta
+	cash_txn_seq += 1
+	var pending_id: int = cash_txn_seq
+	cash_txn[pending_id] = {
+		"kind": TXN_KIND_DEFER, "delta": delta, "bucket": "", "reason": String(opts.get("reason", "")),
+	}
+	return pending_id
+
+
+# 把延迟的金额记入指定桶。pending_id 不存在/已失效/桶名非法 ⇒ false（现金不变）。
+func commit_deferred_cash(pending_id: int, bucket: String) -> bool:
+	if not cash_txn.has(pending_id):
+		return false
+	var txn: Dictionary = cash_txn[pending_id]
+	if String(txn.get("kind", "")) != TXN_KIND_DEFER:
+		return false
+	if not LedgerBuckets.is_valid(bucket):
+		push_warning("commit_deferred_cash rejected: 非法桶名：" + bucket)
+		return false
+	cash_txn.erase(pending_id)
+	var delta: int = int(txn.get("delta", 0))
+	record_ledger(bucket, LedgerBuckets.ledger_amount(bucket, delta))
+	return true
+
+
+# 放弃延迟记账：令牌作废，**现金不回滚**。
+func discard_deferred_cash(pending_id: int) -> bool:
+	if not cash_txn.has(pending_id):
+		return false
+	var txn: Dictionary = cash_txn[pending_id]
+	if String(txn.get("kind", "")) != TXN_KIND_DEFER:
+		return false
+	cash_txn.erase(pending_id)
+	return true
+
+
+# ── 初始化专用（不是「变更」）────────────────────────────────────────────────
+# 仅用于读档与开局赋值（game_state.gd 的 from_dict、turn_engine.gd:112）。
+# 独立于 apply_cash，避免把「置值」误记进账桶。
+func set_cash_initial(value: int) -> void:
+	cash = value

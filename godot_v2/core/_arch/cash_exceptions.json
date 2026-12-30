@@ -1,0 +1,11 @@
+{
+  "_rule": "apply_cash 的 bucket==\"\" 时，opts.reason 必须在本表内，否则拒绝变更（push_warning + 现金不变 + 不记账）。",
+  "_rule_note": "本表只登记「刻意不记账」的写点。★ 关键区分：「忘记记账」与「刻意不记账」从此可机器区分——前者会被 apply_cash 拒绝，后者走本表放行。",
+  "_line_numbers_note": "★ 值里的行号是 2026-12-29 实测值，会随代码改动漂移。它们只是给人看的定位线索，守卫不读它们（apply_cash 只比对 key）。",
+  "monthly_fixed_cost_aggregate":  "turn_engine.gd:647 固定支出聚合扣款；账桶在 payroll/rent/ad_spend 等处逐项记",
+  "rivalry_shield_fee_no_ledger":  "rivalry_sim.gd:386 法务防火墙费；已并入 fixed_cost，再记会双扣",
+  "era_bridge_loan_advance":       "progression_sim.gd:530 过桥债预留（现金 += bridge_debt，方向为正）；由 commit_cash_reserve 记 financing_in",
+  "era_choice_cost_settle":        "progression_sim.gd:543 与 :547 时代抉择实际成本（if/else 双分支，两支都执行）；与预留分离",
+  "trade_export_settlement":       "global_trade_sim.gd:960 出口回款；账桶在邻块统一记",
+  "trade_overseas_settlement":     "global_trade_sim.gd:1207 海外回款；账桶在邻块统一记"
+}

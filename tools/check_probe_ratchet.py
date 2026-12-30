@@ -98,7 +98,15 @@ def main():
                 entry = data.get(key)
                 break
     if entry is None:
-        # 不在已知债务清单里 → 任何失败都必须阻断
+        # 不在已知债务清单里 → 任何失败都必须阻断。
+        # ★ 必须往 stderr 写原因：ci_suite_verdict.py 靠 proc.stderr 拼 VERDICT_REASON，
+        #   静默 return 会让「fast/heavy 套件断言失败」这条最常见的 CI 失败路径
+        #   拿到空原因 ⇒ 失败处置表（按 VERDICT_REASON 分类）无从定位。
+        print(
+            f"BLOCK {probe_name}: 不在已知失败基线里（仅 probes job 的套件可登记为已知债务），"
+            f"任何失败都必须修代码",
+            file=sys.stderr,
+        )
         return 1
 
     base_count = int(entry.get("failed_count", 0))

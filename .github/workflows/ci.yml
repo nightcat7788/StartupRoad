@@ -73,7 +73,7 @@ jobs:
   # 与 heavy / guards 之间没有任何 needs 依赖，三者真并行。
   # ==========================================================================
   fast:
-    name: Fast test suites (18 suites)
+    name: Fast test suites (19 suites)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -116,6 +116,7 @@ jobs:
             res://tests/notice_budget_test.gd \
             res://tests/v37_systems_test.gd \
             res://tests/preview_execute_consistency_test.gd \
+            res://tests/cash_contract_test.gd \
             res://tests/v400_empire_test.gd \
             res://tests/v400_map_test.gd \
             res://tests/v400_product_test.gd \
