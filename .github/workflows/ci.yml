@@ -124,6 +124,7 @@ jobs:
             res://tests/v400_empire_test.gd \
             res://tests/v400_map_test.gd \
             res://tests/v400_product_test.gd \
+            res://tests/commercial_vertical_test.gd \
             res://tests/compile_shaders.gd;
             do
             echo ">>> Running ${suite}"

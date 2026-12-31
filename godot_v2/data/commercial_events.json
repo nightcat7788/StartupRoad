@@ -1,0 +1,12 @@
+{
+  "events": [
+    {"id": "stockout", "kind": "stockout", "title": "商业现场 · 爆款断货", "hint": "库存、现金和下一笔回款之间必须做取舍。", "choices": ["restock", "price_down", "defer"]},
+    {"id": "channel_price", "kind": "channel_price", "title": "商业现场 · 渠道压价", "hint": "经销商要求降价走量，守价和出货不能兼得。", "choices": ["price_down", "brand", "defer"]},
+    {"id": "overstock", "kind": "overstock", "title": "商业现场 · 库存积压", "hint": "库存占用了本可用于研发和补货的现金。", "choices": ["clearance", "price_down", "defer"]},
+    {"id": "rival_bid", "kind": "rival_bid", "title": "商业现场 · 友商抢单", "hint": "对手正在用价格战或品牌攻势争夺同一批客户。", "choices": ["match", "brand", "defer"]},
+    {"id": "rd_delay", "kind": "rd_delay", "title": "商业现场 · 研发延期", "hint": "研发进度落后，追加经费可以换时间，但会占用现金。", "choices": ["rd_expedite", "qa", "defer"]},
+    {"id": "staff_morale", "kind": "staff_morale", "title": "商业现场 · 核心员工不满", "hint": "忠诚下降会带来离职和研发/销售波动。", "choices": ["salary_raise", "defer"]},
+    {"id": "ad_roi", "kind": "ad_roi", "title": "商业现场 · 广告回报分化", "hint": "继续加曝光还是缩减预算，要看产品、库存和当前广告回报。", "choices": ["ad_up", "ad_down", "defer"]},
+    {"id": "distributor_due", "kind": "distributor_due", "title": "商业现场 · 分销临近交付", "hint": "老订单临近交付，新机会又在眼前，先兑现哪一种现金回笼？", "choices": ["fulfill", "restock_fulfill", "defer"]}
+  ]
+}

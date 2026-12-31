@@ -108,6 +108,7 @@ var _btn_factory: Button = null
 var _btn_talent: Button = null
 var _btn_stocks: Button = null
 var _btn_report: Button = null
+var _btn_commercial: Button = null
 var _btn_rivalry: Button = null
 var _btn_global_trade: Button = null
 var _btn_newspaper: Button = null
@@ -869,6 +870,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif not _panels.visible:
 			_open_ui_panel("global_trade")
 		get_viewport().set_input_as_handled()
+	elif kc == KEY_C:
+		if _panels.visible and _panels.get("_current_panel") == "commercial":
+			_panels.close_panel()
+		elif not _panels.visible:
+			_open_ui_panel("commercial")
+		get_viewport().set_input_as_handled()
 	elif kc == KEY_F5 and state != null and not _panels.visible:
 		_on_save_slot(1)
 		get_viewport().set_input_as_handled()
@@ -1296,6 +1303,9 @@ func _build_wizard_step1_subview() -> void:
 		{"id": "1995", "t": "1995 短篇", "tip": "192 个月短剧本（1995—2010）：开局自带小团队与 V1 自研软件，冲刺 PC 与门户黄金时代"},
 		{"id": "2000", "t": "2000 互联", "tip": "千禧门户与软件时代直开：高起步资金与成熟人才库，直面科网泡沫博弈"},
 		{"id": "2010", "t": "2010 移动", "tip": "智能手机与云计算风口直开：高资本密度与现代地标群激烈竞逐"},
+		{"id": "commercial_counter", "t": "柜台挑战", "tip": "36 个月限定挑战：先让柜台活下来，再完成首款自研产品"},
+		{"id": "commercial_bubble", "t": "泡沫挑战", "tip": "48 个月互联网泡沫：扩张、团队与现金流不能同时失守"},
+		{"id": "commercial_supply", "t": "供应链挑战", "tip": "48 个月硬件供应链：降本、交付、海外供应与国产替代"},
 	]
 	for si in range(sc_defs_ui.size()):
 		if si > 0:
@@ -3796,6 +3806,13 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	)
 	dhb.add_child(_btn_report)
 
+	_btn_commercial = UiWidgets.make_icon_button("商业现场", "advance", 86)
+	_btn_commercial.add_theme_font_size_override("font_size", 12)
+	_btn_commercial.tooltip_text = "每月经营决策、成本与结果复盘，以及限定时代挑战 (快捷键 C)"
+	ThemeFactory.style_hud_button(_btn_commercial, ThemeFactory.COL_GOLD, 9, 10, 5)
+	_btn_commercial.pressed.connect(func() -> void: _open_ui_panel("commercial"))
+	dhb.add_child(_btn_commercial)
+
 	var d_sep2: ColorRect = ColorRect.new()
 	d_sep2.color = ThemeFactory.COL_HUD_BORDER
 	d_sep2.custom_minimum_size = Vector2(1, 20)
@@ -5472,8 +5489,8 @@ func _trigger_blockbuster_hitstop() -> void:
 		_hitstop_tw.kill()
 	Engine.time_scale = 0.25
 	_hitstop_tw = create_tween()
-	_hitstop_tw.set_ignore_time_scale(true)
-	_hitstop_tw.tween_interval(0.08)
+	# Godot 4.3 的 Tween 没有 set_ignore_time_scale；0.02 秒在 0.25 倍速下约为 0.08 秒真实停顿。
+	_hitstop_tw.tween_interval(0.02)
 	_hitstop_tw.tween_callback(func() -> void:
 		Engine.time_scale = 1.0
 		_hitstop_tw = null

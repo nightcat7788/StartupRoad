@@ -7,6 +7,9 @@ const SCENARIO_DEFS: Dictionary = {
 	"1995": {"year": 1995, "end_year": 2010, "title": "1995—2010 黄金年代（192 个月）", "cash_mult": 6.5, "rep_add": 12, "starter_staff": 2, "sales_fac": 1, "starter_product": true},
 	"2000": {"year": 2000, "end_year": 2026, "title": "2000 互联网浪潮", "cash_mult": 16.0, "rep_add": 18, "starter_staff": 3, "sales_fac": 1},
 	"2010": {"year": 2010, "end_year": 2026, "title": "2010 移动互联网", "cash_mult": 55.0, "rep_add": 30, "starter_staff": 4, "sales_fac": 2},
+	"commercial_counter": {"year": 1984, "end_year": 1986, "title": "1984 柜台求生（36 个月）", "cash_mult": 1.0, "rep_add": 0, "starter_staff": 0, "sales_fac": 0},
+	"commercial_bubble": {"year": 2000, "end_year": 2003, "title": "2000 互联网泡沫（48 个月）", "cash_mult": 16.0, "rep_add": 18, "starter_staff": 3, "sales_fac": 1},
+	"commercial_supply": {"year": 2018, "end_year": 2021, "title": "2018 供应链大考（48 个月）", "cash_mult": 45.0, "rep_add": 24, "starter_staff": 4, "sales_fac": 2},
 }
 
 
@@ -925,6 +928,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	_advance_calendar(state, data, rng, events)
 	if not state.bankrupt and not state.completed_43_years:
 		BusinessStories.step(state, data, events)
+	# 商业现场只在上月所有经营结算与时代事件都完成后生成；挑战剧本的结算也在这里落档。
+	CommercialSim.tick_month(state, data, events)
 
 	EstateSim.refresh_office_tier(state)
 	if not state.bankrupt:
@@ -1072,6 +1077,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		state.history.remove_at(0)
 	EmpireSim.settle(state, data, summary)
 	V38StrategySim.step_post_summary_v38(state, summary, events)
+	# 商业挑战收官使用本月最终经营净利、连盈计数与现金；早于这里会少算最后一个月。
+	CommercialSim.finalize_if_needed(state, data)
 	# 升级提示与当月结算后的评分使用同一窗口，含本月，尤其是最后一个十二月。
 	ProgressionSim.check_grade_promotion(state, data, events)
 	ProfileStore.check_achievement_hints(state, data, events)

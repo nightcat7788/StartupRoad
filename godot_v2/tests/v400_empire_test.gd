@@ -141,6 +141,10 @@ func _test_dealer(data: DataLoader) -> void:
 	_check(MarketSim.agency_renew_fee({}, product, st) == roundi(fee * 0.85) and MarketSim.agency_exclusive_cost(st, product) == roundi(exclusive * 0.7), "National contract terms")
 	var rt := GameState.from_dict(JSON.parse_string(JSON.stringify(st.to_dict())))
 	_check(AgencyCareer.tier(rt) == 3 and AgencyCareer.summary(rt).contains("全国总代理"), "Agency career survives reload")
+	_check(AgencyCareer.summary(rt).contains(String.chr(0xA0) + "亿"), "Agency summary keeps amount and 亿 unit on the same line")
+	var st_nb := TurnEngine.create_new_game(data, "heir", "金额单位", 4005)
+	st_nb.empire["agency"] = {"sold": 0, "gross": 18000, "vendors": {}}
+	_check(AgencyCareer.summary(st_nb).contains("毛利 ¥28.2" + String.chr(0xA0) + "万"), "Agency next-tier goal uses non-breaking space before 万")
 	for i in 3:
 		st.agencies.append({"pid":i,"months_left":6,"total_sold":150})
 	for i in 12:

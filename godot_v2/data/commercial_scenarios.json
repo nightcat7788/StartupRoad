@@ -1,0 +1,39 @@
+{
+  "scenarios": [
+    {
+      "id": "commercial_counter",
+      "end_year": 1986,
+      "title": "1984 柜台求生",
+      "subtitle": "36 个月，先让柜台活下来并完成首款自研",
+      "goals": [
+        {"kind": "profit_streak", "target": 6, "label": "连续 6 个月经营净利为正"},
+        {"kind": "own_products", "target": 1, "label": "至少 1 款自研产品上市"},
+        {"kind": "min_cash", "target": 60000, "label": "期末现金 ≥ ¥60,000"}
+      ]
+    },
+    {
+      "id": "commercial_bubble",
+      "end_year": 2003,
+      "title": "2000 互联网泡沫",
+      "subtitle": "48 个月，在扩张与寒冬之间保住现金流和团队",
+      "goals": [
+        {"kind": "profit_streak", "target": 8, "label": "连续 8 个月经营净利为正"},
+        {"kind": "min_staff", "target": 6, "label": "团队规模 ≥ 6 人"},
+        {"kind": "min_cash", "target": 500000, "label": "期末现金 ≥ ¥500,000"},
+        {"kind": "net_worth", "target": 3000000, "label": "期末净资产 ≥ ¥3,000,000"}
+      ]
+    },
+    {
+      "id": "commercial_supply",
+      "end_year": 2021,
+      "title": "2018 供应链大考",
+      "subtitle": "48 个月，完成硬件降本、交付和海外供应目标",
+      "goals": [
+        {"kind": "own_hardware", "target": 2, "label": "至少 2 款硬件自研产品上市"},
+        {"kind": "factory_capacity", "target": 500, "label": "自有工厂月产能 ≥ 500 台"},
+        {"kind": "export_nodes", "target": 1, "label": "至少 1 个海外经营节点（海外仓或品牌驻地）"},
+        {"kind": "supply_ready", "target": 1, "label": "供应链压力达到 softened 或 immune"}
+      ]
+    }
+  ]
+}

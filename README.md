@@ -16,6 +16,12 @@
 - **资产竞价**从第五处产权开始，根据在场对手的资金调整本地报价。并购时卖方不参与抬价。地产、地图与并购的原有页面提示商圈进度。经营报告和终局展示影响力与年度成绩。
 - 可直接读取旧存档。保留原有单品授权、成交底账和产权。已退市且未留销售记录的旧产品无法追溯，新版渠道生涯从可核对成交成本的销售开始累计。
 
+## 商业现场与时代挑战
+
+- **商业现场**：每月根据库存、现金、研发、员工、广告、友商价格战和分销订单生成经营决策，当前包含断货、渠道压价、库存积压、友商抢单、研发延期、员工不满、广告回报分化与分销交付 8 类现场。选项先展示成本与影响，执行后回看真实结果，失败可以改选。
+- **时代挑战**：提供「1984 柜台求生」「2000 互联网泡沫」「2018 供应链大考」三个限定剧本，分别对应 36/48/48 个月经营目标与分级评价。挑战目标与结果保存在本局 `story_flags.commercial_result`，不覆盖其他创业存档。
+- **入口与快捷键**：底部【商业现场】按钮或快捷键 `C` 打开决策与复盘面板；未处理的选择可通过【时代号外】弹窗继续处理。
+
 ## v3.9.5 扩张与资金周转
 
 - 第四季度自动补货先满足本月销量，再按已实现利润预估年税，手头紧时少囤远期库存。预估沿用免减期、高新税率和亏损结转，年底按实际利润结算。手动采购照常，买楼与并购在原报价内提示税款缺口。
@@ -216,7 +222,7 @@ godot --path godot_v2
 
 ## 一键打包 Windows、macOS 与 Android 发行包
 
-内置打包前静态数据校验（`tools/validate_data.py`）、全部 13 套自动化测试、Godot 4.3 Release 导出、Windows `.ico`/PE 元数据压印与可选代码签名（`-SignCertThumbprint`）、macOS Universal（Apple Silicon + Intel）内置 ad-hoc 签名导出、Android `zipalign` + `apksigner` v1/v2/v3 签名校验、`SHA256SUMS.txt` 清单生成及 zip/apk 产物输出（位于 `godot_v2/builds/`，已配置 `.gitignore`）：
+内置打包前静态数据校验（`tools/validate_data.py`）、全部 26 套自动化测试、Godot 4.3 Release 导出、Windows `.ico`/PE 元数据压印与可选代码签名（`-SignCertThumbprint`）、macOS Universal（Apple Silicon + Intel）内置 ad-hoc 签名导出、Android `zipalign` + `apksigner` v1/v2/v3 签名校验、`SHA256SUMS.txt` 清单生成及 zip/apk 产物输出（位于 `godot_v2/builds/`，已配置 `.gitignore`）：
 
 ```powershell
 # 仅构建 Windows 独立发行包
@@ -240,7 +246,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行 13 套自动化测试。脚本自动探测 Godot 4.3，使用隔离的存档目录，检查超时、完成标记、脚本报错和对象泄漏。11 套计数测试的总断言数由脚本汇总，最低要求见 `godot_v2/perf-baseline.json`。UI 冒烟和着色器编译另外检查。
+一键运行 26 套自动化测试。脚本自动探测 Godot 4.3，使用隔离的存档目录，检查超时、完成标记、脚本报错和对象泄漏。11 套计数测试的总断言数由脚本汇总，最低要求见 `godot_v2/perf-baseline.json`。UI 冒烟和着色器编译另外检查。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -288,7 +294,7 @@ python tools/update_source_manifest.py --check
 ```
 
 渲染探针需要真实 OpenGL3 上下文（headless 无渲染目标，截图全黑），所以单独一条命令并自动校验
-`perf-baseline.json` 的三项预算（标签绘制数 / 总部静态层重绘请求 / 布局越界）与 `[PASS]`、`[PERF_GATE_OK]`、
+`perf-baseline.json` 的四项预算（标签绘制数 / 总部静态层重绘请求 / 布局越界 / 城市稳态帧耗时 p95）与 `[PASS]`、`[PERF_GATE_OK]`、
 `[LAYOUT_OK]` 三个哨兵；`-ShotDir` 可指定截图输出目录。**真实渲染下自动存盘不会被 headless 分支拦下**，
 所以脚本会给探针进程单独指一个空的 `APPDATA`（跑完即清理），不会覆写本机的滚动自动存档；
 手工直接运行上面那条 `render_probe.gd` 命令时请自行把 `APPDATA` 指到空目录：

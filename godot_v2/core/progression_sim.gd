@@ -102,12 +102,12 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 			"sales_mult_bonus": 0.0, "rd_quality_bonus": 0, "ops_cost_discount": 0.0,
 			"ipo_raise_mult": 1.0, "ipo_price_mult": 1.0, "credit_mult_bonus": 0.0,
 			"ma_discount": 0.0, "patent_mult_bonus": 0.0,
-			"doctrine": "", "doctrine_affinity": false,
+			"doctrine": "", "doctrine_affinity": false, "doctrine_ipo_raise_mult": 1.0,
 			"hw_cost_mult": 1.0, "oem_profit_mult": 1.0, "agency_slot_bonus": 0,
 			"stock_cap_mult": 1.0, "ma_cost_mult": 1.0, "credit_mult": 1.0,
-			"rd_quality_add": 0, "ipo_dilution_add": 0.0, "capital_mandatory_div": false,
+			"rd_quality_add": 0, "ipo_dilution_add": 0.0, "capital_mandatory_div": false, "capital_mandatory_div_rate": 0.0,
 			"patent_royalty_mult": 1.0, "std_war_mult": 1.0, "trait_th_delta": 0,
-			"sales_vol_mult": 1.0,
+			"sales_vol_mult": 1.0, "factory_cap_mult": 1.0,
 		}
 	var sf: Dictionary = state.story_flags
 	var doc: String = state.doctrine
@@ -136,17 +136,23 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 	var rd_quality_add: int = 0
 	var ipo_dilution_add: float = 0.0
 	var capital_mandatory_div: bool = false
+	var capital_mandatory_div_rate: float = 0.0
 	var patent_royalty_mult: float = 1.0
 	var std_war_mult: float = 1.0
 	var trait_th_delta: int = 0
 	var sales_vol_mult: float = 1.0
+	var factory_cap_mult: float = 1.0
 
 	match doc:
 		"industrial":
 			doc_store_cap_mult = 1.0 + 0.20 * aff_mult
-			hw_cost_mult = 1.0 - 0.35 * aff_mult
+			# 硬件成本系数全局下限 0.50，与首发/补货公式一致；身世亲和不再跌破下限。
+			hw_cost_mult = maxf(0.50, 1.0 - 0.35 * aff_mult)
 			oem_profit_mult = 1.0 + 0.25 * aff_mult
-			agency_slot_bonus = int(round(4.0 * aff_mult)); sales_vol_mult = 1.30
+			agency_slot_bonus = int(round(4.0 * aff_mult))
+			# 当前设计：销量与工厂产能对非亲和主角同样生效（不按 aff_mult 缩放）。
+			sales_vol_mult = 1.30
+			factory_cap_mult = 1.25
 			doc_ipo_raise_mult = 0.75
 			stock_cap_mult = 0.50
 		"capital":
@@ -157,6 +163,7 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 			rd_quality_add = -2
 			ipo_dilution_add = 5.0
 			capital_mandatory_div = true
+			capital_mandatory_div_rate = 0.105
 		"tech":
 			rd_quality_add = int(round(3.0 * aff_mult))
 			patent_royalty_mult = 1.0 + 0.30 * aff_mult
@@ -200,6 +207,7 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 		"patent_mult_bonus": pat_b,
 		"doctrine": doc,
 		"doctrine_affinity": has_affinity,
+		"doctrine_ipo_raise_mult": doc_ipo_raise_mult,
 		"hw_cost_mult": hw_cost_mult,
 		"oem_profit_mult": oem_profit_mult,
 		"agency_slot_bonus": agency_slot_bonus,
@@ -209,11 +217,49 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 		"rd_quality_add": rd_quality_add,
 		"ipo_dilution_add": ipo_dilution_add,
 		"capital_mandatory_div": capital_mandatory_div,
+		"capital_mandatory_div_rate": capital_mandatory_div_rate,
 		"patent_royalty_mult": patent_royalty_mult,
 		"std_war_mult": std_war_mult,
 		"trait_th_delta": trait_th_delta,
 		"sales_vol_mult": sales_vol_mult,
+		"factory_cap_mult": factory_cap_mult,
 	}
+
+
+static func _signed_int(v: int) -> String:
+	return ("+%d" % v) if v >= 0 else str(v)
+
+
+static func _signed_pct(mult: float) -> String:
+	return _signed_int(int(round((mult - 1.0) * 100.0))) + "%"
+
+
+static func doctrine_summary(state: GameState) -> Dictionary:
+	# 流派长期加成与代价的玩家可读出口。所有数值直接读 era_and_strategy_bonuses，
+	# UI、抉择说明与测试共用，禁止在界面另写一份常量。
+	if state == null or state.doctrine.is_empty():
+		return {"title": "战略流派 · 尚未拍板", "lines": ["1993–1998 年【股份制改制与战略流派抉择】后，此处展示长期生效的流派加成与代价。"]}
+	var b: Dictionary = era_and_strategy_bonuses(state)
+	var doc_store: float = float(b.get("store_cap_mult", 1.0)) / (1.15 if bool(b.get("mega_chain_active", false)) else 1.0)
+	var doc: String = state.doctrine
+	var title: String = {"industrial": "实业制造", "capital": "资本运作", "tech": "技术标准"}.get(doc, doc)
+	var lines: Array[String] = []
+	match doc:
+		"industrial":
+			lines.append("硬件首发与补货成本 ×%s（0.50 下限）；自研与代理销量 ×%s" % [snappedf(b.get("hw_cost_mult", 1.0), 0.001), snappedf(b.get("sales_vol_mult", 1.0), 0.01)])
+			lines.append("工厂产能 ×%s；门店容量 %s" % [snappedf(b.get("factory_cap_mult", 1.0), 0.01), _signed_pct(doc_store)])
+			lines.append("OEM 代工利润 ×%s；代理柜位 %s" % [snappedf(b.get("oem_profit_mult", 1.0), 0.001), _signed_int(int(b.get("agency_slot_bonus", 0)))])
+			lines.append("管理部运营费用 -3%%；IPO 募资 ×%s；单票持仓上限 ×%s" % [snappedf(b.get("doctrine_ipo_raise_mult", 1.0), 0.01), snappedf(b.get("stock_cap_mult", 1.0), 0.01)])
+		"capital":
+			lines.append("IPO 募资 ×%s；信贷额度 ×%s；并购费用 ×%s" % [snappedf(b.get("doctrine_ipo_raise_mult", 1.0), 0.01), snappedf(b.get("credit_mult", 1.0), 0.01), snappedf(b.get("ma_cost_mult", 1.0), 0.01)])
+			lines.append("单票持仓上限 ×%s；研发品质 %s；IPO 外部稀释 +%s%%" % [snappedf(b.get("stock_cap_mult", 1.0), 0.01), _signed_int(int(b.get("rd_quality_add", 0))), snappedf(b.get("ipo_dilution_add", 0.0), 0.1)])
+			lines.append("上市后每年 12 月按当年经营净利 %s%% 强制现金分红" % snappedf(float(b.get("capital_mandatory_div_rate", 0.0)) * 100.0, 0.1))
+		"tech":
+			lines.append("研发品质 %s；专利授权收益 ×%s；行业标准战收益 ×%s" % [_signed_int(int(b.get("rd_quality_add", 0))), snappedf(b.get("patent_royalty_mult", 1.0), 0.01), snappedf(b.get("std_war_mult", 1.0), 0.01)])
+			lines.append("传奇人才声望门槛 %s；销量 ×%s；代理柜位 %s；门店容量 -10%%" % [_signed_int(int(b.get("trait_th_delta", 0))), snappedf(b.get("sales_vol_mult", 1.0), 0.01), _signed_int(int(b.get("agency_slot_bonus", 0)))])
+	if bool(b.get("doctrine_affinity", false)):
+		lines.append("身世亲和：硬件/门店/OEM/柜位等部分流派加成按 1.5× 计算")
+	return {"title": "战略流派 · " + title, "lines": lines}
 
 
 static func sync_feature_unlocks(state: GameState, events: Array) -> Array:
@@ -329,9 +375,9 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 			"title": "【高光拍板】股份制改制与战略流派抉择",
 			"desc": doc_desc,
 			"choices": [
-				{"label": "实业制造：坚守自持股权与渠道产能（¥0，全员忠诚+8，声望+3）", "cash": 0, "rep": 3, "loyalty_all": 8, "doctrine": "industrial", "set_flag": "route_industrial_steady"},
-				{"label": "资本运作：全面规范股份制冲刺上市（-%s，声望+6，研发+2%%）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 6, "rd_perm": 0.02, "doctrine": "capital", "set_flag": "route_capital_ipo"},
-				{"label": "技术标准：聚焦核心研发与行业标准（-%s，研发+4%%，声望+4）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 4, "rd_perm": 0.04, "doctrine": "tech", "set_flag": "route_tech_standard"},
+				{"label": "实业制造：硬件成本×0.50~0.65、销量×1.30、工厂产能×1.25、柜位+4~6、管理部费用-3%；代价：IPO募资×0.75、炒股仓位×0.5（¥0，忠诚+8，声望+3）", "cash": 0, "rep": 3, "loyalty_all": 8, "doctrine": "industrial", "set_flag": "route_industrial_steady"},
+				{"label": "资本运作：IPO募资/信贷/并购优化、持仓上限+30%%~45%%；代价：研发品质-2、外部稀释+5%%、上市后每年强制分红10.5%%（-%s，声望+6，研发+2%%）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 6, "rd_perm": 0.02, "doctrine": "capital", "set_flag": "route_capital_ipo"},
+				{"label": "技术标准：研发品质+3~5、专利与标准战加成、人才门槛-1；代价：销量×0.92、代理柜位-4、门店容量-10%%（-%s，研发+4%%，声望+4）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 4, "rd_perm": 0.04, "doctrine": "tech", "set_flag": "route_tech_standard"},
 			],
 		}
 	elif not state.ipo_completed and not bool(state.story_flags.get("hl_ipo_ready", false)) and bool(StockSim.ipo_requirements(state, data).get("eligible", false)):
@@ -520,6 +566,9 @@ static func apply_era_choice(state: GameState, choice_idx: int, data: DataLoader
 	var choices: Array = state.pending_era_event.get("choices", [])
 	if choice_idx < 0 or choice_idx >= choices.size():
 		return {"ok": false, "msg": "无效的抉择项。"}
+	# 商业现场有独立的执行与失败重试语义，不走通用时代现金缩放与紧急过桥逻辑。
+	if bool(state.pending_era_event.get("is_commercial", false)):
+		return CommercialSim.apply_choice(state, choice_idx, data)
 	var aff: Dictionary = era_choice_affordability(state, choices, choice_idx)
 	if not bool(aff.get("allowed", false)):
 		return {"ok": false, "msg": String(aff.get("reason", "当前现金不足，无法执行该高成本战略！"))}
@@ -665,7 +714,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 		"ms_spy_law": (state.spy_ops_done >= 1 or state.lawsuits_won >= 1),
 		"ms_ipo": state.ipo_completed,
 		"ms_ten_million": nw >= bar_10m,
-		"ms_empire": (nw >= bar_100m or (state.has_completed_scenario() and state.start_year <= 1984)),
+		"ms_empire": (nw >= bar_100m or (state.has_completed_scenario() and state.start_year <= int(TurnEngine.SCENARIO_DEFS["1984"]["year"]) and TurnEngine.scenario_end_year(state) >= int(TurnEngine.SCENARIO_DEFS["1984"]["end_year"]))),
 		"ms_oem_master": state.total_oem_profit >= bar_oem,
 		"ms_patent_lord": has_patent_lic,
 		"ms_ma_tycoon": state.ma_deals_done >= 1,

@@ -889,6 +889,7 @@ func _init() -> void:
 		_assert(int(st_hq_start.owned_sites[0].get("store_capacity", 0)) == int(hq_case.lv2), "HQ Path: rent-then-buyout matches direct buyout (lid=%d)" % hq_lid)
 		EstateSim.upgrade_site(st_hq_start, hq_lid, data)
 		_assert(int(st_hq_start.owned_sites[0].get("store_capacity", 0)) == EstateSim.hq_store_capacity_for_level(data.landmarks_by_id[hq_lid], 3), "HQ Path: upgrade uses same absolute formula (lid=%d)" % hq_lid)
+	_check_estate_and_cost_parity(data)
 
 	# 1. Progressive 1984 locks + post-unlock stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "中关村先锋", 2026)
@@ -2248,6 +2249,163 @@ func _init() -> void:
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+func _check_estate_and_cost_parity(data: DataLoader) -> void:
+	# 2026-12-31 审查回归：地产六条路径同源、工厂/研发/门店买断不互相套利、
+	# 自建总部扩建不倒退、首发成本预估与结算同公式、流派长期修正有唯一出口。
+	var seed_base: int = 9100
+
+	# ---- 门店：直接买断 == 租后买断 == 租赁扩建 == 业态改造 == 自建竣工 ----
+	var lm_store: Dictionary = data.landmarks_by_id[0]
+	var st_store_direct: GameState = TurnEngine.create_new_game(data, "heir", "门店直买", seed_base + 1)
+	st_store_direct.cash = 100000000
+	EstateSim.buy_landmark(st_store_direct, data, 0, "store")
+	var st_store_rentbuy: GameState = TurnEngine.create_new_game(data, "heir", "门店租后买断", seed_base + 2)
+	st_store_rentbuy.cash = 100000000
+	EstateSim.lease_landmark(st_store_rentbuy, data, 0, "store")
+	EstateSim.buy_landmark(st_store_rentbuy, data, 0, "store")
+	var st_store_upgrade: GameState = TurnEngine.create_new_game(data, "heir", "门店租赁扩建", seed_base + 3)
+	st_store_upgrade.cash = 100000000
+	EstateSim.lease_landmark(st_store_upgrade, data, 0, "store")
+	EstateSim.upgrade_site(st_store_upgrade, 0, data)
+	var store_lv2: int = EstateSim.store_capacity_for_level(lm_store, 2)
+	for st_v in [st_store_direct, st_store_rentbuy, st_store_upgrade]:
+		_assert(int(EstateSim.get_site_by_landmark(st_v, 0).get("store_capacity", 0)) == store_lv2, "Store Path: direct/rent-buy/lease-upgrade share level-2 capacity=%d" % store_lv2)
+	for st_v3 in [st_store_direct, st_store_rentbuy]:
+		EstateSim.upgrade_site(st_v3, 0, data)
+		_assert(int(EstateSim.get_site_by_landmark(st_v3, 0).get("store_capacity", 0)) == EstateSim.store_capacity_for_level(lm_store, 3), "Store Path: next upgrade stays on the same absolute formula")
+	var lm_mixed: Dictionary = data.landmarks_by_id[4]
+	var st_store_rep: GameState = TurnEngine.create_new_game(data, "heir", "门店业态改造", seed_base + 4)
+	st_store_rep.cash = 100000000
+	EstateSim.buy_landmark(st_store_rep, data, 4, "store")
+	EstateSim.repurpose_owned_site(st_store_rep, data, 4, "lab")
+	EstateSim.repurpose_owned_site(st_store_rep, data, 4, "store")
+	_assert(int(EstateSim.get_site_by_landmark(st_store_rep, 4).get("store_capacity", 0)) == EstateSim.store_capacity_for_level(lm_mixed, 2), "Store Path: repurpose does not reset or inflate capacity")
+	var st_store_self: GameState = TurnEngine.create_new_game(data, "heir", "门店自建", seed_base + 5)
+	st_store_self.cash = 500000000
+	EstateSim.develop_vacant_land(st_store_self, data, 17, "store", true)
+	for _i_sb in range(24):
+		EstateSim.settle_monthly_construction(st_store_self, data, [])
+	_assert(int(EstateSim.get_site_by_landmark(st_store_self, 17).get("store_capacity", 0)) == EstateSim.store_capacity_for_level(data.landmarks_by_id[17], 2), "Store Path: self-built completion uses the same formula")
+
+	# ---- 研发楼：直接买断与租后买断/扩建一致，科研区加成不再因直买被吃低 ----
+	var lm_lab: Dictionary = data.landmarks_by_id[3]
+	var st_lab_direct: GameState = TurnEngine.create_new_game(data, "heir", "研发直买", seed_base + 6)
+	st_lab_direct.cash = 100000000
+	EstateSim.buy_landmark(st_lab_direct, data, 3, "lab")
+	var st_lab_rentbuy: GameState = TurnEngine.create_new_game(data, "heir", "研发租后买断", seed_base + 7)
+	st_lab_rentbuy.cash = 100000000
+	EstateSim.lease_landmark(st_lab_rentbuy, data, 3, "lab")
+	EstateSim.buy_landmark(st_lab_rentbuy, data, 3, "lab")
+	var st_lab_upgrade: GameState = TurnEngine.create_new_game(data, "heir", "研发租赁扩建", seed_base + 8)
+	st_lab_upgrade.cash = 100000000
+	EstateSim.lease_landmark(st_lab_upgrade, data, 3, "lab")
+	EstateSim.upgrade_site(st_lab_upgrade, 3, data)
+	var lab_lv2: float = EstateSim.lab_rd_bonus_for_level(lm_lab, 2)
+	for st_lv in [st_lab_direct, st_lab_rentbuy, st_lab_upgrade]:
+		_assert(is_equal_approx(float(EstateSim.get_site_by_landmark(st_lv, 3).get("rd_speed_bonus", 0.0)), lab_lv2), "Lab Path: direct/rent-buy/lease-upgrade share level-2 R&D bonus=%.2f" % lab_lv2)
+	var st_lab_rep: GameState = TurnEngine.create_new_game(data, "heir", "研发业态改造", seed_base + 9)
+	st_lab_rep.cash = 100000000
+	EstateSim.buy_landmark(st_lab_rep, data, 4, "lab")
+	EstateSim.repurpose_owned_site(st_lab_rep, data, 4, "store")
+	EstateSim.repurpose_owned_site(st_lab_rep, data, 4, "lab")
+	_assert(is_equal_approx(float(EstateSim.get_site_by_landmark(st_lab_rep, 4).get("rd_speed_bonus", 0.0)), EstateSim.lab_rd_bonus_for_level(lm_mixed, 2)), "Lab Path: repurpose uses zone-aware formula")
+	var st_lab_self: GameState = TurnEngine.create_new_game(data, "heir", "研发自建", seed_base + 10)
+	st_lab_self.cash = 500000000
+	EstateSim.develop_vacant_land(st_lab_self, data, 15, "lab", true)
+	for _i_sl in range(24):
+		EstateSim.settle_monthly_construction(st_lab_self, data, [])
+	_assert(is_equal_approx(float(EstateSim.get_site_by_landmark(st_lab_self, 15).get("rd_speed_bonus", 0.0)), EstateSim.lab_rd_bonus_for_level(data.landmarks_by_id[15], 2)), "Lab Path: self-built lab keeps research-district bonus")
+
+	# ---- 工厂：直接买断/租后买断/扩建/自建/改造同源，不再出现三条产能曲线 ----
+	var lm_fac: Dictionary = data.landmarks_by_id[2]
+	var st_fac_direct: GameState = TurnEngine.create_new_game(data, "heir", "工厂直买", seed_base + 11)
+	st_fac_direct.cash = 100000000
+	EstateSim.buy_landmark(st_fac_direct, data, 2, "factory")
+	var st_fac_rentbuy: GameState = TurnEngine.create_new_game(data, "heir", "工厂租后买断", seed_base + 12)
+	st_fac_rentbuy.cash = 100000000
+	EstateSim.lease_landmark(st_fac_rentbuy, data, 2, "factory")
+	EstateSim.buy_landmark(st_fac_rentbuy, data, 2, "factory")
+	var st_fac_upgrade: GameState = TurnEngine.create_new_game(data, "heir", "工厂租赁扩建", seed_base + 13)
+	st_fac_upgrade.cash = 100000000
+	EstateSim.lease_landmark(st_fac_upgrade, data, 2, "factory")
+	EstateSim.upgrade_site(st_fac_upgrade, 2, data)
+	var fac_lv2: int = EstateSim.factory_capacity_for_level(lm_fac, 2)
+	for st_fv in [st_fac_direct, st_fac_rentbuy, st_fac_upgrade]:
+		_assert(int(EstateSim.get_site_by_landmark(st_fv, 2).get("factory_capacity", 0)) == fac_lv2, "Factory Path: direct/rent-buy/lease-upgrade share level-2 capacity=%d" % fac_lv2)
+	var st_fac_self: GameState = TurnEngine.create_new_game(data, "heir", "工厂自建", seed_base + 14)
+	st_fac_self.cash = 500000000
+	EstateSim.develop_vacant_land(st_fac_self, data, 16, "factory", true)
+	for _i_sf in range(24):
+		EstateSim.settle_monthly_construction(st_fac_self, data, [])
+	_assert(int(EstateSim.get_site_by_landmark(st_fac_self, 16).get("factory_capacity", 0)) == EstateSim.factory_capacity_for_level(data.landmarks_by_id[16], 2), "Factory Path: self-built completion uses the same formula")
+	var st_fac_rep: GameState = TurnEngine.create_new_game(data, "heir", "工厂业态改造", seed_base + 15)
+	st_fac_rep.cash = 100000000
+	EstateSim.buy_landmark(st_fac_rep, data, 2, "factory")
+	EstateSim.repurpose_owned_site(st_fac_rep, data, 2, "lab")
+	EstateSim.repurpose_owned_site(st_fac_rep, data, 2, "factory")
+	_assert(int(EstateSim.get_site_by_landmark(st_fac_rep, 2).get("factory_capacity", 0)) == fac_lv2, "Factory Path: repurpose keeps capacity on the absolute formula")
+
+	# ---- 自建总部：扩建绝不降容，改造与扩建同级同值 ----
+	var lm_hq_self: Dictionary = data.landmarks_by_id[15]
+	var st_hq_self: GameState = TurnEngine.create_new_game(data, "heir", "自建总部", seed_base + 16)
+	st_hq_self.cash = 500000000
+	EstateSim.develop_vacant_land(st_hq_self, data, 15, "hq", true)
+	for _i_hq in range(24):
+		EstateSim.settle_monthly_construction(st_hq_self, data, [])
+	var hq_lv2_cap: int = int(EstateSim.get_site_by_landmark(st_hq_self, 15).get("store_capacity", 0))
+	_assert(hq_lv2_cap == EstateSim.hq_store_capacity_for_level(lm_hq_self, 2, true), "Self-built HQ: completion uses self-built floor")
+	st_hq_self.cash = 500000000
+	EstateSim.upgrade_site(st_hq_self, 15, data)
+	var hq_lv3_cap: int = int(EstateSim.get_site_by_landmark(st_hq_self, 15).get("store_capacity", 0))
+	_assert(hq_lv3_cap == EstateSim.hq_store_capacity_for_level(lm_hq_self, 3, true) and hq_lv3_cap > hq_lv2_cap, "Self-built HQ: upgrade must never shrink store capacity (Lv2=%d Lv3=%d)" % [hq_lv2_cap, hq_lv3_cap])
+	EstateSim.repurpose_owned_site(st_hq_self, data, 15, "lab")
+	EstateSim.repurpose_owned_site(st_hq_self, data, 15, "hq")
+	_assert(int(EstateSim.get_site_by_landmark(st_hq_self, 15).get("store_capacity", 0)) == hq_lv3_cap, "Self-built HQ: repurpose at same level matches upgraded capacity")
+
+	# ---- 首发成本：立项预估与实际首发公式完全一致，含供应链压力与 0.50 下限 ----
+	for cost_case in [{"doc": "", "yr": 2015}, {"doc": "", "yr": 2021}, {"doc": "industrial", "yr": 2015}, {"doc": "industrial", "yr": 2021}]:
+		var stc: GameState = TurnEngine.create_new_game(data, "speculator", "成本预估一致", seed_base + 30 + int(cost_case.yr) % 10)
+		stc.year = int(cost_case.yr)
+		stc.month = 6
+		stc.doctrine = String(cost_case.doc)
+		var fc: Dictionary = OperationsSim.project_launch_forecast(stc, data, 16, [4, 3, 3], -1, 1, 1)
+		var pred_c: Dictionary = OperationsSim.predecessor_preview(stc, 16)
+		var reuse_c: Dictionary = OperationsSim.cross_category_reuse_preview(stc, 16) if int(pred_c.get("next_version", 1)) == 1 else {}
+		var sv_c: Dictionary = SiliconValleySim.ready_blueprint_for_category(stc, 16)
+		var hw_c: float = OperationsSim.hardware_launch_cost_mult(stc, 16, float(sv_c.get("hw_cost_discount", 0.0)) + float(reuse_c.get("hw_disc", 0.0)))
+		var expected_c: int = OperationsSim._launch_unit_cost(stc.year, data.categories_by_id[16], int(fc.get("est_price", 0)), OperationsSim.RD_ROUTES[1], hw_c)
+		_assert(expected_c == int(fc.get("est_cost", -1)), "Launch Cost: forecast==actual formula (doc=%s yr=%d preview=%d actual=%d)" % [String(cost_case.doc), int(cost_case.yr), int(fc.get("est_cost", -1)), expected_c])
+		if String(cost_case.doc) == "industrial":
+			_assert(float(ProgressionSim.era_and_strategy_bonuses(stc).get("hw_cost_mult", 1.0)) >= 0.5, "Industrial: hardware cost multiplier respects the 0.50 floor")
+	var st_bp: GameState = TurnEngine.create_new_game(data, "speculator", "蓝图只读预估", seed_base + 40)
+	st_bp.sv_blueprints = [{"category_id": 16, "ready": true, "hw_cost_discount": 0.06, "quality_cap_bonus": 3, "init_progress_bonus": 15}]
+	var bp_before: int = st_bp.sv_blueprints.size()
+	var fc_bp: Dictionary = OperationsSim.project_launch_forecast(st_bp, data, 16, [4, 3, 3], -1, 1, 1)
+	_assert(st_bp.sv_blueprints.size() == bp_before, "Launch Cost: forecast must not consume the ready SV blueprint")
+	var expected_bp: int = OperationsSim._launch_unit_cost(st_bp.year, data.categories_by_id[16], int(fc_bp.get("est_price", 0)), OperationsSim.RD_ROUTES[1], OperationsSim.hardware_launch_cost_mult(st_bp, 16, 0.06))
+	_assert(expected_bp == int(fc_bp.get("est_cost", -1)), "Launch Cost: forecast includes SV hardware discount without consuming it")
+
+	# ---- 战略流派：长期修正与抉择文案/分红比例同源 ----
+	var st_doc_ind: GameState = TurnEngine.create_new_game(data, "speculator", "流派数值出口", seed_base + 41)
+	st_doc_ind.doctrine = "industrial"
+	var b_ind: Dictionary = ProgressionSim.era_and_strategy_bonuses(st_doc_ind)
+	_assert(is_equal_approx(float(b_ind.get("factory_cap_mult", 0.0)), 1.25) and is_equal_approx(float(b_ind.get("sales_vol_mult", 0.0)), 1.30), "Doctrine: factory capacity and sales volume exposed from single source")
+	var st_doc_cap: GameState = TurnEngine.create_new_game(data, "comeback", "资本流派出口", seed_base + 42)
+	st_doc_cap.doctrine = "capital"
+	var ds_cap: Dictionary = ProgressionSim.doctrine_summary(st_doc_cap)
+	_assert("\n".join(ds_cap.get("lines", [])).contains("10.5"), "Doctrine: summary discloses the capital mandatory dividend rate")
+	var st_hl: GameState = TurnEngine.create_new_game(data, "speculator", "流派抉择文案", seed_base + 43)
+	st_hl.year = 1993
+	st_hl.month = 1
+	ProgressionSim.check_highlight_decisions(st_hl, data, [])
+	var choice_labels: Array = []
+	for ch_v in st_hl.pending_era_event.get("choices", []):
+		choice_labels.append(String((ch_v as Dictionary).get("label", "")))
+	var all_labels: String = "\n".join(choice_labels)
+	_assert(all_labels.contains("销量×1.30") and all_labels.contains("10.5%") and all_labels.contains("销量×0.92"), "Doctrine: irreversible choice cards disclose permanent effects and costs")
+	_assert(all_labels.contains("管理部费用-3%") and not all_labels.contains("-3%%"), "Doctrine: industrial choice renders a single literal percent sign")
 
 
 func _game_at(data: DataLoader, year: int, month: int) -> GameState:

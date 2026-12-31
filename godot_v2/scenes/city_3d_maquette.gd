@@ -133,6 +133,8 @@ func _sync_mesh_detail() -> void:
 
 func set_graphics_quality(tier: String, mobile := AudioSynth.is_mobile_platform()) -> void:
 	_high_detail = tier == "high"
+	_sim_quality_tier = tier
+	_traffic_dt_accum = 0.0
 	_sync_mesh_detail()
 	var is_low: bool = (tier == "low")
 	if _sun != null:
@@ -335,9 +337,8 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 		_apply_camera_immediate()
 
 	apply_atmosphere(night_intensity, day_phase)
-	_step_vehicles(delta)
-	_step_pedestrians(delta)
-	_step_launch_crowd_and_fx(delta, anim_time)
+	# 交通时间分片在 traffic 模块内完成；水面、飞艇、摩天轮和事件环保持每帧动画。
+	_step_background_traffic(delta, anim_time)
 	_step_fountain_and_airship(anim_time, night_intensity)
 	var pulse_s: float = 1.0 + 0.009 * sin(anim_time * 3.6)
 	if _highlight_ring != null and _highlight_ring.visible:

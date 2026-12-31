@@ -68,6 +68,31 @@ static func hq_store_capacity_for_level(lm: Dictionary, lvl: int, is_self_built:
 	return maxi(65, int(round(lv2_base + float(lvl - 2) * step_hq)))
 
 
+# 容量/加成唯一公式源：租赁 Lv1、租赁扩建、直接买断、租后买断、自建竣工、业态改造
+# 六条路径必须全部调用这里，禁止各自维护增量公式（历史曾出现同楼同级不同值）。
+# 旧存档保留已落盘的历史数值，不回算；以下公式只约束新发生的变更。
+static func store_capacity_for_level(lm: Dictionary, lvl: int) -> int:
+	# 门店：Lv1 为基准吞吐，之后每级 +25%（与租赁扩建/租后买断既有曲线一致）。
+	var base: float = effective_upgrade_base_cap(lm, "store")
+	var gain: int = maxi(1, int(round(base * 0.25)))
+	return int(round(base)) + maxi(0, lvl - 1) * gain
+
+
+static func lab_rd_bonus_for_level(lm: Dictionary, lvl: int) -> float:
+	# 研发：科研办公区先天加成更高（与租赁 Lv1 同口径），之后每级 +0.12。
+	var base: float = 0.20 if String(lm.get("zone_type", "")) == "rd_office" else 0.16
+	return base + 0.12 * float(maxi(0, lvl - 1))
+
+
+static func factory_capacity_for_level(lm: Dictionary, lvl: int) -> int:
+	# 工厂：Lv1 保底 420；直接买断 Lv2 按 1.25 倍且保底 560，之后每级 +260
+	# （与直接买断/业态改造的既有曲线一致，租赁扩建与自建竣工对齐到同一公式）。
+	var raw: int = int(lm.get("factory_capacity", 0))
+	if lvl <= 1:
+		return maxi(420, raw)
+	return maxi(560, int(round(float(raw) * 1.25))) + (lvl - 2) * 260
+
+
 static func _lerp_year_curve(year: int, values: Array) -> float:
 	var n: int = mini(MACRO_YEARS.size(), values.size())
 	if n <= 0:
@@ -1343,7 +1368,6 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 	state.record_ledger("investing_out", deposit)
 	if site_city == "sv":
 		SiliconValleySim.record_bubble_deal(state, "lease_%d" % landmark_id)
-	var base_fcap: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
 		"name": String(lm.get("name", "中关村写字楼")),
@@ -1358,9 +1382,9 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"deposit": deposit,
 		"leased_turn": state.turn_index,
 		"staff_capacity": int(lm.get("staff_capacity", 16)),
-		"store_capacity": 0 if site_city == "sv" else (int(lm.get("store_capacity", 90)) if role == "store" else (hq_store_capacity_for_level(lm, 1) if role == "hq" else 0)),
-		"rd_speed_bonus": 0.0 if site_city == "sv" else ((0.20 if String(lm.get("zone_type", "")) == "rd_office" else 0.16) if role == "lab" else 0.0),
-		"factory_capacity": 0 if site_city == "sv" else (maxi(420, base_fcap) if role == "factory" else 0),
+		"store_capacity": 0 if site_city == "sv" else (store_capacity_for_level(lm, 1) if role == "store" else (hq_store_capacity_for_level(lm, 1) if role == "hq" else 0)),
+		"rd_speed_bonus": 0.0 if site_city == "sv" else (lab_rd_bonus_for_level(lm, 1) if role == "lab" else 0.0),
+		"factory_capacity": 0 if site_city == "sv" else (factory_capacity_for_level(lm, 1) if role == "factory" else 0),
 	}
 	state.owned_sites.append(site)
 	if role == "factory":
@@ -1437,11 +1461,11 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			if buy_city != "sv":
 				var ex_r: String = String(existing.get("role", "hq"))
 				if ex_r == "store" or ex_r == "hq":
-					existing["store_capacity"] = int(existing.get("store_capacity", 65)) + maxi(13, int(round(effective_upgrade_base_cap(lm, ex_r) * 0.25))) if ex_r == "store" else hq_store_capacity_for_level(lm, 2)
+					existing["store_capacity"] = store_capacity_for_level(lm, 2) if ex_r == "store" else hq_store_capacity_for_level(lm, 2, bool(existing.get("is_vacant_plot", false)))
 				elif ex_r == "lab":
-					existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
+					existing["rd_speed_bonus"] = lab_rd_bonus_for_level(lm, 2)
 				elif ex_r == "factory":
-					existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
+					existing["factory_capacity"] = factory_capacity_for_level(lm, 2)
 		var buy_rep_k1: String = "buy:%d" % landmark_id
 		if not state.leased_rep_awarded.has(buy_rep_k1):
 			state.leased_rep_awarded[buy_rep_k1] = true
@@ -1453,8 +1477,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
 		var rep_txt1: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
 		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d%s%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), rep_txt1, evicted_msg], "site": existing}
-	# 租后买断与直接买断都按 Lv.2 的绝对容量落位，不继承租赁路径差。
-	var base_fc: int = int(lm.get("factory_capacity", 0))
+	# 租后买断与直接买断都按 Lv.2 的绝对容量落位，不继承租赁路径差（总部/门店/研发/工厂同理）。
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
 		"name": String(lm.get("name", "中关村大楼")),
@@ -1469,9 +1492,9 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"level": 2,
 		"monthly_rent": 0,
 		"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
-		"store_capacity": 0 if buy_city == "sv" else (int(lm.get("store_capacity", 120)) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0)),
-		"rd_speed_bonus": 0.0 if buy_city == "sv" else (0.25 if eff_role == "lab" else 0.0),
-		"factory_capacity": 0 if buy_city == "sv" else (maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0),
+		"store_capacity": 0 if buy_city == "sv" else (store_capacity_for_level(lm, 2) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0)),
+		"rd_speed_bonus": 0.0 if buy_city == "sv" else (lab_rd_bonus_for_level(lm, 2) if eff_role == "lab" else 0.0),
+		"factory_capacity": 0 if buy_city == "sv" else (factory_capacity_for_level(lm, 2) if eff_role == "factory" else 0),
 	}
 	state.owned_sites.append(site)
 	if buy_city != "sv":
@@ -1675,7 +1698,6 @@ static func settle_monthly_construction(state: GameState, data: DataLoader, even
 		var lm: Dictionary = data.landmarks_by_id.get(lid, {})
 		var eff_role: String = String(s.get("target_role", "hq"))
 		var built_name: String = String(s.get("target_name", "%s·大厦" % String(lm.get("name", "自建地标"))))
-		var base_fc: int = int(lm.get("factory_capacity", 0))
 		var s_city: String = String(s.get("city", lm.get("city", "zgc")))
 		s["city"] = s_city
 		s["name"] = built_name
@@ -1686,9 +1708,9 @@ static func settle_monthly_construction(state: GameState, data: DataLoader, even
 		s["level"] = 2
 		s["monthly_rent"] = 0
 		s["staff_capacity"] = int(lm.get("staff_capacity", 90)) + 10
-		s["store_capacity"] = 0 if s_city == "sv" else (int(lm.get("store_capacity", 220)) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2, true) if eff_role == "hq" else 0))
-		s["rd_speed_bonus"] = 0.0 if s_city == "sv" else (0.28 if eff_role == "lab" else 0.0)
-		s["factory_capacity"] = 0 if s_city == "sv" else (maxi(640, base_fc) if eff_role == "factory" else 0)
+		s["store_capacity"] = 0 if s_city == "sv" else (store_capacity_for_level(lm, 2) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2, true) if eff_role == "hq" else 0))
+		s["rd_speed_bonus"] = 0.0 if s_city == "sv" else (lab_rd_bonus_for_level(lm, 2) if eff_role == "lab" else 0.0)
+		s["factory_capacity"] = 0 if s_city == "sv" else (factory_capacity_for_level(lm, 2) if eff_role == "factory" else 0)
 		if not s.has("tenants"):
 			s["tenants"] = []
 		var rep_add: int = int(s.get("build_rep_gain", 6))
@@ -1747,7 +1769,7 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	var is_owned_zgc_up: bool = String(site.get("mode", "")) == "owned" and String(site.get("city", lm.get("city", "zgc"))) != "sv"
 	var t_slots_before: int = max_tenant_slots(lm, cur_lvl) if is_owned_zgc_up else 0
 	state.cash -= cost
-	# 总部升级的绝对容量在上方统一计算；现金流程保持原有序列。
+	# 总部/门店/研发/工厂升级的绝对容量都走 helpers 统一公式；现金流程保持原有序列。
 	state.record_ledger("investing_out", cost)
 	if site.get("mode") == "owned" and int(site.get("buy_cost", 0)) > 0:
 		site["buy_cost"] = int(site.buy_cost) + cost
@@ -1756,12 +1778,12 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	var is_sv_up: bool = String(site.get("city", lm.get("city", "zgc"))) == "sv"
 	if not is_sv_up:
 		if role == "store" or role == "hq":
-			var base_cap: float = effective_upgrade_base_cap(lm, role)
-			site["store_capacity"] = hq_store_capacity_for_level(lm, cur_lvl + 1) if role == "hq" else int(site.get("store_capacity", 65)) + maxi(1, int(round(base_cap * 0.25)))
+			# is_vacant_plot 在自建竣工后仍保留为“自建楼宇”标记，必须传给公式，避免扩建反而降容。
+			site["store_capacity"] = hq_store_capacity_for_level(lm, cur_lvl + 1, bool(site.get("is_vacant_plot", false))) if role == "hq" else store_capacity_for_level(lm, cur_lvl + 1)
 		if role == "lab":
-			site["rd_speed_bonus"] = float(site.get("rd_speed_bonus", 0.16)) + 0.12
+			site["rd_speed_bonus"] = lab_rd_bonus_for_level(lm, cur_lvl + 1)
 		if role == "factory":
-			site["factory_capacity"] = int(site.get("factory_capacity", 360)) + 260
+			site["factory_capacity"] = factory_capacity_for_level(lm, cur_lvl + 1)
 	if String(site.get("mode", "rent")) == "rent":
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
 	state.add_reputation(2)
@@ -1970,11 +1992,9 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	var lvl: int = maxi(2, int(site.get("level", 2)))
 	site["role"] = new_role
 	var is_sv_rep: bool = String(site.get("city", lm.get("city", "zgc"))) == "sv"
-	var base_site_cap: float = effective_upgrade_base_cap(lm, new_role)
-	site["store_capacity"] = 0 if is_sv_rep else (int(round(base_site_cap * (1.0 + float(lvl - 2) * 0.25))) if new_role == "store" else (hq_store_capacity_for_level(lm, lvl, bool(site.get("is_vacant_plot", false))) if new_role == "hq" else 0))
-	site["rd_speed_bonus"] = 0.0 if is_sv_rep else ((0.25 + float(lvl - 2) * 0.12) if new_role == "lab" else 0.0)
-	var base_fc: int = int(lm.get("factory_capacity", 480))
-	site["factory_capacity"] = 0 if is_sv_rep else ((maxi(560, int(round(float(base_fc) * 1.25))) + (lvl - 2) * 260) if new_role == "factory" else 0)
+	site["store_capacity"] = 0 if is_sv_rep else (store_capacity_for_level(lm, lvl) if new_role == "store" else (hq_store_capacity_for_level(lm, lvl, bool(site.get("is_vacant_plot", false))) if new_role == "hq" else 0))
+	site["rd_speed_bonus"] = 0.0 if is_sv_rep else (lab_rd_bonus_for_level(lm, lvl) if new_role == "lab" else 0.0)
+	site["factory_capacity"] = 0 if is_sv_rep else (factory_capacity_for_level(lm, lvl) if new_role == "factory" else 0)
 	if new_role != "store" and new_role != "hq":
 		site.erase("manager_talent_id")
 	if new_role == "factory":
@@ -2531,14 +2551,14 @@ static func total_factory_capacity(state: GameState) -> int:
 		cap += int(s.get("factory_capacity", 0))
 	if cap <= 0:
 		return 0
-	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * (1.25 if state.doctrine == "industrial" else 1.0)
+	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * float(ProgressionSim.era_and_strategy_bonuses(state).get("factory_cap_mult", 1.0))
 	# 工厂已接近既有产能契约，按 G1 前置检查保留独立自动化扩容曲线。
 	return int(round(float(cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
 static func site_factory_capacity(state: GameState, base_cap: int) -> int:
-	# 单座工厂的实际月产能：与 total_factory_capacity 同一公式（年代扩产曲线 × 风口区加成），供逐厂展示用
-	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * (1.25 if state.doctrine == "industrial" else 1.0)
+	# 单座工厂的实际月产能：与 total_factory_capacity 同一公式（年代扩产曲线 × 风口区加成 × 战略流派倍率），供逐厂展示用
+	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0)) * float(ProgressionSim.era_and_strategy_bonuses(state).get("factory_cap_mult", 1.0))
 	return int(round(float(base_cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 

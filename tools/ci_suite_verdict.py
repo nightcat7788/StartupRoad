@@ -27,8 +27,10 @@ TR13 类缺陷。
 2. **断言类失败**（exit 非 0 且套件在已知失败基线里）：
    交给 check_probe_ratchet.py 判定 —— 失败条数不超基线且无基线外新失败 ⇒
    KNOWN_FAIL（放行 + 计数），否则 FAIL。
-3. **其它一切失败** ⇒ FAIL。
-4. 退出码 0 且无崩溃类问题 ⇒ PASS。
+3. **陈旧白名单**：退出码 0 但 known_probe_failures.json 仍登记非零旧失败 ⇒
+   STALE_BASELINE（阻断，必须按「修好一条移除一条」清空条目）。
+4. **其它一切失败** ⇒ FAIL。
+5. 退出码 0 且无崩溃类问题 ⇒ PASS。
 
 判定失败时以退出码 1 退出；KNOWN_FAIL 与 PASS 以 0 退出。
 """
@@ -60,10 +62,34 @@ SENTINEL = "[SUITE_COMPLETE]"
 RESULTS_RE = re.compile(r"passed=(\d+)")
 
 
+BASELINE_FILE = REPO_ROOT / "godot_v2" / "core" / "_arch" / "known_probe_failures.json"
+
+
 def _load_ratchet():
     """定位已知失败棘轮脚本（唯一实现，不在此处复制其判定逻辑）。"""
     path = REPO_ROOT / "tools" / "check_probe_ratchet.py"
     return path if path.is_file() else None
+
+
+def _baseline_failed_count(suite: str) -> int:
+    """读取本套件仍挂着的旧失败数；任何异常都按 0（不扩大白名单权限）。"""
+    try:
+        data = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return 0
+    entry = data.get(suite)
+    if entry is None:
+        # 与 check_probe_ratchet 的 runner Name ↔ 脚本名映射保持一致。
+        for key, alias in (data.get("_runner_name_map", {}) or {}).items():
+            if alias == suite or key == suite:
+                entry = data.get(key)
+                break
+    if not isinstance(entry, dict):
+        return 0
+    try:
+        return max(0, int(entry.get("failed_count", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def count_assertions(text: str) -> int:
@@ -107,8 +133,15 @@ def main() -> int:
     if has_leak:
         return emit("FAIL", f"输出含 {LEAK_MARKER} —— Godot 实例泄漏")
 
-    # ---- 2. 退出码 0 ⇒ 通过 ----
+    # ---- 2. 陈旧白名单 / 退出码 0 ----
     if args.exit_code == 0:
+        stale_n = _baseline_failed_count(args.suite)
+        if stale_n > 0:
+            return emit(
+                "STALE_BASELINE",
+                f"{args.suite} 已全绿，但白名单仍登记 {stale_n} 条旧失败；"
+                "请按棘轮规则清空 known_probe_failures.json，避免回退被永久放行",
+            )
         return emit("PASS", "退出码 0 且无崩溃类问题")
 
     # ---- 3. 退出码非 0 ⇒ 断言类失败，委托已知失败棘轮判定 ----
@@ -123,11 +156,14 @@ def main() -> int:
     env = dict(os.environ)
     env["PROBE_NAME"] = args.suite
     env["PROBE_OUT"] = text
+    # Windows 中文区域默认 GBK，强制子进程与读取都走 UTF-8，避免失败原因丢失。
+    env["PYTHONUTF8"] = "1"
     try:
         proc = subprocess.run(
             [sys.executable, str(ratchet)],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             env=env,
             cwd=str(REPO_ROOT),
         )

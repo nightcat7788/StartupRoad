@@ -12,6 +12,12 @@ var _veh_arr_cspd: PackedFloat32Array = PackedFloat32Array()
 var _veh_arr_hl: PackedFloat32Array = PackedFloat32Array()
 var _veh_arr_hw: PackedFloat32Array = PackedFloat32Array()
 var _veh_arr_lim: PackedFloat32Array = PackedFloat32Array()
+var _veh_hide_era: int = -1
+var _veh_hide_count: int = -1
+# 低画质档的背景交通时间分片：只在 low 档以 30Hz 更新车辆与行人，减少弱设备上的每帧 GDScript 提交。
+# 中/高画质保持原有逐帧更新；累计 delta 保证低速/位置轨迹与逐帧一致。
+var _sim_quality_tier: String = "high"
+var _traffic_dt_accum: float = 0.0
 
 static var _SC_BODY: Basis = Basis.from_scale(Vector3(0.76, 1.04, 0.42))
 static var _SC_HEAD: Basis = Basis.from_scale(Vector3(0.58, 0.64, 0.56))
@@ -586,6 +592,24 @@ func _build_airship() -> void:
 	_tbs(_airship, Vector3(0.42, 0.42, 0.42), Vector3(0.0, -4.25, 0.3), _mat_beacon_red, false)
 	_fx_root.add_child(_airship)
 
+func _step_background_traffic(delta: float, anim_time: float) -> void:
+	# 低画质档只把背景交通降到 30Hz；用累计 delta 保持速度、位置和首发人流轨迹不变。
+	# 中/高画质仍逐帧更新。
+	var traffic_dt: float = delta
+	if _sim_quality_tier == "low":
+		_traffic_dt_accum += delta
+		if _traffic_dt_accum < (1.0 / 30.0):
+			traffic_dt = -1.0
+		else:
+			traffic_dt = _traffic_dt_accum
+			_traffic_dt_accum = 0.0
+	if traffic_dt < 0.0:
+		return
+	_step_vehicles(traffic_dt)
+	_step_pedestrians(traffic_dt)
+	_step_launch_crowd_and_fx(traffic_dt, anim_time)
+
+
 func _step_vehicles(delta: float) -> void:
 	if _veh_body_mm == null:
 		return
@@ -596,13 +620,17 @@ func _step_vehicles(delta: float) -> void:
 	var dt_s: float = clampf(delta, 0.0, 0.06)
 	var v_cnt: int = _vehicles.size()
 	# O(N) 预提取类型化标量快照（复用实例级缓冲数组，零每帧分配）
-	var is_era0: bool = (_map_era() == 0)
+	# 年代隐藏标记只在跨年代或车辆数变化时重算，避免每帧重复写同一份布尔数组。
+	var era_now: int = _map_era()
+	if era_now != _veh_hide_era or _veh_hide_count != v_cnt:
+		_veh_hide_era = era_now
+		_veh_hide_count = v_cnt
+		if _veh_arr_hide.size() != v_cnt:
+			_veh_arr_hide.resize(v_cnt)
+		for kh in range(v_cnt):
+			var vkh: Dictionary = _vehicles[kh]
+			_veh_arr_hide[kh] = 1 if (era_now == 0 and (int(vkh["idx"]) % 2 == 1) and (int(vkh["bus_idx"]) < 0)) else 0
 	var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -200.0, 0.0))
-	if _veh_arr_hide.size() != v_cnt:
-		_veh_arr_hide.resize(v_cnt)
-	for kh in range(v_cnt):
-		var vkh: Dictionary = _vehicles[kh]
-		_veh_arr_hide[kh] = 1 if (is_era0 and (int(vkh["idx"]) % 2 == 1) and (int(vkh["bus_idx"]) < 0)) else 0
 	if dt_s > 0.0 and v_cnt > 0:
 		if _veh_arr_ns.size() != v_cnt:
 			_veh_arr_ns.resize(v_cnt)

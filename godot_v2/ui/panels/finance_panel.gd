@@ -675,7 +675,8 @@ static func _render_site_detail(right_vbox: VBoxContainer, f_site: Dictionary, c
 	var is_max_f: bool = f_lv >= 5
 	var up_cost: int = EstateSim.current_upgrade_cost(state, f_lv, f_lm, "factory")
 	var up_cap_now: int = EstateSim.site_factory_capacity(state, f_cap)
-	var up_cap_next: int = EstateSim.site_factory_capacity(state, f_cap + 260)
+	# 预览与实际扩建共用绝对公式，不能假设每级固定 +260（直接买断/自建/租赁升级曲线不同）。
+	var up_cap_next: int = EstateSim.site_factory_capacity(state, EstateSim.factory_capacity_for_level(f_lm, f_lv + 1))
 
 	var up_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_RAISED, false, 12, 10)
 	right_vbox.add_child(up_card)

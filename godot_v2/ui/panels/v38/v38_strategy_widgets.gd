@@ -428,3 +428,17 @@ static func _pulse_panel_flash(target: Control, duration: float) -> void:
 	target.modulate = Color(1.06, 1.06, 1.02, 1.0)
 	var tw: Tween = target.create_tween()
 	tw.tween_property(target, "modulate", Color.WHITE, dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+static func render_doctrine_card(body: VBoxContainer, state: GameState) -> void:
+	# 战略流派长期修正卡片：从 ProgressionSim.doctrine_summary 读取，避免 UI 另写数值。
+	var ds: Dictionary = ProgressionSim.doctrine_summary(state)
+	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE)
+	body.add_child(card)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	card.add_child(vb)
+	vb.add_child(UiWidgets.make_section_header(String(ds.get("title", "战略流派")), "长期生效：影响硬件成本、销量、产能、门店容量、IPO/研发/分红；身世亲和会放大部分加成"))
+	for ln_v in ds.get("lines", []):
+		var lb: Label = UiWidgets.make_label("• " + String(ln_v), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(lb)

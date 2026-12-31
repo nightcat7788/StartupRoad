@@ -1168,11 +1168,13 @@ static func fmt_money(val: int) -> String:
 	return "%s¥%s" % [sign_s, out]
 
 
-static func fmt_compact_money(val: int) -> String:
+static func fmt_compact_money(val: int, keep_unit_with_amount: bool = false) -> String:
 	var sign_s: String = "−" if val < 0 else ""
 	var a: float = float(absi(val))
+	# 金额与中文单位之间可选不换行空格，防止自动换行把「万/亿」单独丢到下一行。
+	var us: String = String.chr(0xA0) if keep_unit_with_amount else ""
 	if a >= 100000000.0:
-		return "%s¥%.2f亿" % [sign_s, a / 100000000.0]
+		return "%s¥%.2f%s亿" % [sign_s, a / 100000000.0, us]
 	if a >= 100000.0:
-		return "%s¥%.1f万" % [sign_s, a / 10000.0]
+		return "%s¥%.1f%s万" % [sign_s, a / 10000.0, us]
 	return fmt_money(val)

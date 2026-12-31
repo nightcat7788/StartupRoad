@@ -14,16 +14,18 @@
     "probe_frames": 206,
     "layout_checks": 29,
     "layout_violations": 0,
-    "wall_ms": 24264
+    "wall_ms": 24264,
+    "steady_city_frame_ms": 17.22
   },
   "budgets": {
     "max_3d_multimesh_batches": 80,
     "max_labels_draws_in_probe": 32,
     "max_office_static_redraws": 4,
     "max_layout_violations": 0,
+    "max_city_steady_frame_ms": 25.0,
     "min_automated_assertions": 16000,
-    "_note_min_assertions": "2026-12-29 从 2225 归位。此前 CI 只跑 9 套/4200 断言(24.9%)，下限 2225 允许净损失 14612 条断言(86.8%)仍判通过——「删测试不被发现」的结构性漏洞。CI 现已补全 25 套(本地实测 17211 断言)，下限取 16000 留约 3.3% 余量。★ 本注记曾停留在「20 套/16837」，是 check_ci_suite_parity.py 那次锚点漂移(16837→17065)漏改的副本；任何代码都不读 _note_* 字段，故漂移不会报红——只能靠 review 发现。改套件数或断言锚点时必须同步本注记。★ 余量已从 6.2% 降到 3.3%(预算 16000 − 下限 15489 = 511 条；锚点还能再涨 568 条到 17779 才触线)：再接入约 2 套同量级套件就会触到「预算 < floor(锚点×0.9)」红线，届时必须上调本预算，不得下调锚点。",
-    "min_ci_suites": 25,
-    "_note_min_ci_suites": "2026-12-29 新增：套件数量下界。check_ci_suite_parity.py 的全部价值在于「提取到的东西是真的」——若 ci.yml 与 run_all_tests.ps1 的写法同时变化，正则可能两边都提取到同一个非空子集 ⇒ 集合相等成立 ⇒ 恒真通过。空集已有 `if not ci_set` 防护，本字段补上「非空子集」这一档。套件集合变化时只需改这里的数字，不必改守卫代码。2026-12-29 由 24 改 25（接入 B3 现金契约套件 cash_contract_test）。"
+    "_note_min_assertions": "2026-12-29 从 2225 归位，防止删减测试后仍假绿。2026-12-31 当前 CI 与本地均为 26 套，实测 17362 条断言；预算 16000 − floor(17362×0.9)=375，余量约 2.4%。锚点到 17779 时 floor(锚点×0.9)=16001 会触线，届时必须上调预算，不得下调锚点。本轮 commercial_vertical_test 由 51 增至 74，新增非阻断现场、弹窗保护、存读档、真实封测、自研余货回收、挑战单位、短剧本里程碑奖励、末月连盈落档、实际海外经营节点与初始倒计时验证。",
+    "min_ci_suites": 26,
+    "_note_min_ci_suites": "2026-12-29 新增：套件数量下界。check_ci_suite_parity.py 的全部价值在于「提取到的东西是真的」——若 ci.yml 与 run_all_tests.ps1 的写法同时变化，正则可能两边都提取到同一个非空子集 ⇒ 集合相等成立 ⇒ 恒真通过。空集已有 `if not ci_set` 防护，本字段补上「非空子集」这一档。套件集合变化时只需改这里的数字，不必改守卫代码。2026-12-29 由 24 改 25（接入 B3 现金契约套件 cash_contract_test）。；2026-12-31 由 25 改 26（接入商业现场与时代挑战 commercial_vertical_test）。"
   }
 }

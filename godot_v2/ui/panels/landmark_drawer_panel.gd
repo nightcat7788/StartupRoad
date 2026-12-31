@@ -461,7 +461,8 @@ static func render(
 		var up_slot_g: int = EstateSim.effective_slot_gain(state, 2 if site_role == "store" else (1 if site_role == "hq" else 0), up_city_d)
 		var up_t_gain: int = maxi(0, EstateSim.max_tenant_slots(lm, cur_lv + 1) - EstateSim.max_tenant_slots(lm, cur_lv)) if (is_own and not is_sv_lm and cur_lv < 5) else 0
 		var up_t_tag: String = ("招租+%d席 · " % up_t_gain) if up_t_gain > 0 else ("甲级租+4%% · " if (is_own and not is_sv_lm and cur_lv < 5) else "")
-		var up_slot_hint: String = (up_t_tag + ("柜位+%d · " % up_slot_g)) if up_slot_g > 0 else (up_t_tag + ("客流/工位+ · " if (not is_sv_lm and (site_role == "store" or site_role == "hq")) else ("研发+12% · " if (not is_sv_lm and site_role == "lab") else (("产能+%d · " % EstateSim.site_factory_capacity(state, 260)) if (not is_sv_lm and site_role == "factory") else "工位+8 · "))))
+		var up_f_gain: int = maxi(0, EstateSim.factory_capacity_for_level(lm, cur_lv + 1) - int(site.get("factory_capacity", 0))) if site_role == "factory" else 0
+		var up_slot_hint: String = (up_t_tag + ("柜位+%d · " % up_slot_g)) if up_slot_g > 0 else (up_t_tag + ("客流/工位+ · " if (not is_sv_lm and (site_role == "store" or site_role == "hq")) else ("研发+12% · " if (not is_sv_lm and site_role == "lab") else (("产能+%d · " % EstateSim.site_factory_capacity(state, up_f_gain)) if (not is_sv_lm and site_role == "factory") else "工位+8 · "))))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "升级 Lv.%d（%s%s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_compact_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))

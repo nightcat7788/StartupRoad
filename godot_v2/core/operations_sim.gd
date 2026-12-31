@@ -1914,6 +1914,19 @@ static func early_release_project(
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
+static func hardware_launch_cost_mult(state: GameState, cat_id: int, launch_reuse_disc: float = 0.0) -> float:
+	# 首发硬件成本系数唯一口径：战略流派折扣 ×（1 − 硅谷接力/组件复用降本 − Noah 芯片折扣）
+	# 下限 0.50，再乘 2018–2023 供应链压力。立项预估与首发结算必须调用同一函数，
+	# 否则「单台毛利」会和实际首发 unit_cost 不一致。
+	if state == null:
+		return 1.0
+	var hw_doc: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("hw_cost_mult", 1.0))
+	var sv_hw_d: float = clampf(launch_reuse_disc, 0.0, 0.16)
+	var noah_chip_d: float = float(TalentSim.team_sv_perks(state).get("compute_chip_cost_disc", 0.0)) if (state.year >= 2020 and cat_id in [16, 20]) else 0.0
+	var sc_press: Dictionary = DomesticSimExt.supply_chain_pressure(state, cat_id)
+	return maxf(0.50, hw_doc * (1.0 - sv_hw_d - noah_chip_d)) * float(sc_press.get("cost_mult", 1.0))
+
+
 static func _launch_unit_cost(year: int, cat: Dictionary, price: int, route: Dictionary, hw_mult: float) -> int:
 	# 量产测试与交付成本在 1990 年后逐年增加，2015 年起封顶 +25%。已发行产品沿用原成本。
 	var production := 1.0 + clampf(float(year - 1990) * 0.01, 0.0, 0.25)
@@ -2005,7 +2018,10 @@ static func project_launch_forecast(
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
 	var anchor_p_fc: float = EstateSim.category_anchor_price(cat, state.year)
 	var est_price: int = maxi(280, int(round(anchor_p_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
-	var hw_m_fc: float = float(strat_fc.get("hw_cost_mult", 1.0)) if kind == "hardware" else 1.0
+	# 与首发结算同公式：含供应链压力、0.50 下限、硅谷蓝图/组件复用硬件降本（只读预览，不消耗蓝图）。
+	var reuse_fc: Dictionary = cross_category_reuse_preview(state, category_id) if (kind == "hardware" and next_ver == 1) else {}
+	var sv_fc: Dictionary = SiliconValleySim.ready_blueprint_for_category(state, category_id) if kind == "hardware" else {}
+	var hw_m_fc: float = hardware_launch_cost_mult(state, category_id, float(sv_fc.get("hw_cost_discount", 0.0)) + float(reuse_fc.get("hw_disc", 0.0))) if kind == "hardware" else 1.0
 	var est_cost: int = _launch_unit_cost(state.year, cat, est_price, rt_d, hw_m_fc)
 	var est_margin: int = maxi(0, est_price - est_cost)
 
@@ -2463,10 +2479,7 @@ static func _finalize_product(
 	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
 	var sell_price: int = maxi(280, int(round(anchor_p * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
 	var is_saas_fin: bool = String(proj.get("business_model", "buyout")) == "saas"
-	var sv_hw_d: float = clampf(float(proj.get("sv_hw_disc", 0.0)) + float(proj.get("reuse_hw_disc", 0.0)), 0.0, 0.16)
-	var sc_press: Dictionary = DomesticSimExt.supply_chain_pressure(state, cat_id) if kind == "hardware" else {"cost_mult": 1.0}
-	var noah_chip_d: float = float(TalentSim.team_sv_perks(state).get("compute_chip_cost_disc", 0.0)) if (kind == "hardware" and state.year >= 2020 and cat_id in [16, 20]) else 0.0
-	var hw_cost_m_fin: float = maxf(0.50, float(strat_fin.get("hw_cost_mult", 1.0)) * (1.0 - sv_hw_d - noah_chip_d)) * float(sc_press.get("cost_mult", 1.0)) if kind == "hardware" else 1.0
+	var hw_cost_m_fin: float = hardware_launch_cost_mult(state, cat_id, float(proj.get("sv_hw_disc", 0.0)) + float(proj.get("reuse_hw_disc", 0.0))) if kind == "hardware" else 1.0
 	var unit_cost: int = maxi(10, int(round(float(sell_price) * 0.02))) if is_saas_fin else _launch_unit_cost(state.year, cat, sell_price, rt_def_q, hw_cost_m_fin)
 	var init_scale: float = maxf(1.0, EstateSim.era_market_scale(state.year) * 0.75)
 	var raw_init_stock: int = int(round(float(70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)) * init_scale))

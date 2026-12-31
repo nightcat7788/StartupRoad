@@ -53,7 +53,7 @@ static func summary(state: GameState) -> String:
 	var count := int(rec.get("sold", 0))
 	var gross := int(rec.get("gross", 0))
 	var vendors: Dictionary = rec.get("vendors", {})
-	var text := "%s · 盈利出货 %d 台 · %d 家原厂 · 毛利 %s" % [LEVELS[level].title, count, vendors.size(), ThemeFactory.fmt_compact_money(gross)]
+	var text := "%s · 盈利出货 %d 台 · %d 家原厂 · 毛利 %s" % [LEVELS[level].title, count, vendors.size(), ThemeFactory.fmt_compact_money(gross, true)]
 	if level > 0:
 		text += "。补货多返 %d%%，续约费再省 %d%%，独家签约费减 %d%%" % [level, level * 5, level * 10]
 	if level + 1 < LEVELS.size():
@@ -61,6 +61,6 @@ static func summary(state: GameState) -> String:
 		var goals := PackedStringArray()
 		if count < next.units: goals.append("%d 台" % (next.units - count))
 		if vendors.size() < next.vendors: goals.append("%d 家原厂" % (next.vendors - vendors.size()))
-		if gross < next.gross: goals.append("毛利 %s" % ThemeFactory.fmt_compact_money(next.gross - gross))
+		if gross < next.gross: goals.append("毛利 %s" % ThemeFactory.fmt_compact_money(next.gross - gross, true))
 		text += "。距%s还差%s" % [next.title, "、".join(goals)]
 	return text

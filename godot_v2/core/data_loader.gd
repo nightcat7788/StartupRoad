@@ -33,6 +33,8 @@ var sv_landmark_meta: Dictionary = {}
 var overseas_companies: Array = []
 var sv_talents: Array = []
 var domestic_tenders: Array = []
+var commercial_events: Array = []
+var commercial_scenarios: Array = []
 var load_errors: Array[String] = []
 
 const ORIGIN_VENDOR_RULES: Dictionary = {
@@ -193,6 +195,15 @@ static func load_all(base_dir: String = "res://data") -> DataLoader:
 	if FileAccess.file_exists(dt_path):
 		var dt_json: Dictionary = _read_json(dt_path, loader.load_errors)
 		loader.domestic_tenders = dt_json.get("tenders", [])
+
+	var ce_path: String = base_dir.path_join("commercial_events.json")
+	if FileAccess.file_exists(ce_path):
+		var ce_json: Dictionary = _read_json(ce_path, loader.load_errors)
+		loader.commercial_events = ce_json.get("events", [])
+	var cs_path: String = base_dir.path_join("commercial_scenarios.json")
+	if FileAccess.file_exists(cs_path):
+		var cs_json: Dictionary = _read_json(cs_path, loader.load_errors)
+		loader.commercial_scenarios = cs_json.get("scenarios", [])
 	return loader
 
 

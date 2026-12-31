@@ -193,6 +193,7 @@ static func render(
 		return
 
 	V38StrategyWidgets.render_mandate_strip(body, state, data, on_notify, false)
+	V38StrategyWidgets.render_doctrine_card(body, state)
 	ContractView.overview(body, state, on_tab, on_notify)
 	_render_financial_overview_tab(body, era_rep, rk, my_rank, state, data, on_tab, on_notify, on_open_panel, ev_now)
 

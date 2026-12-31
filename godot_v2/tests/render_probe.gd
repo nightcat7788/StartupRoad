@@ -9,7 +9,10 @@ var _perf_gate_ok: bool = true
 var _era_shot_active: bool = false
 var _era_shot_elapsed: float = 0.0
 var _era_shot_saved: bool = false
-const EXPECTED_SHOTS := 30
+var _commercial_started: bool = false
+var _challenge_started: bool = false
+var _finish_requested: bool = false
+const EXPECTED_SHOTS := 32
 var _saved_shots: Dictionary = {}
 
 
@@ -28,6 +31,7 @@ func _save_shot(fname: String) -> void:
 		push_error("Could not save render probe image " + fname)
 		return
 	_saved_shots[fname] = true
+	print("[SHOT_SAVED] ", fname, " frame=", _frame, " count=", _saved_shots.size())
 
 
 func _find_button_by_substr(root_node: Node, substr: String) -> Button:
@@ -178,6 +182,37 @@ func _measure_scene(tag: String, expected: Vector2i, city: CityMapView, capture:
 	if capture:
 		_verify_display(root.get_texture().get_size() == Vector2(expected), tag + " native framebuffer")
 		_save_shot(tag + ".png")
+
+
+func _measure_steady_perf() -> void:
+	# 在真实渲染上下文中采样稳态帧耗时（不做截图回读，避免把 GPU readback 误算成游戏帧成本）。
+	var city: CityMapView = _main.get("_city_view") as CityMapView
+	if city == null:
+		return
+	if not city.is_visible_in_tree():
+		_main.call("_switch_main_view", "city")
+		await _wait_frames(4)
+	var times: Array[int] = []
+	var start := Time.get_ticks_usec()
+	var prev := start
+	for i in 72:
+		await process_frame
+		var now := Time.get_ticks_usec()
+		times.append(now - prev)
+		prev = now
+	times.sort()
+	var p95_ms: float = float(times[mini(times.size() - 1, int(floor(float(times.size()) * 0.95)))]) / 1000.0
+	var budget_ms: float = 25.0
+	if FileAccess.file_exists("res://perf-baseline.json"):
+		var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
+		if pb_v is Dictionary:
+			budget_ms = float(((pb_v as Dictionary).get("budgets", {}) as Dictionary).get("max_city_steady_frame_ms", 25.0))
+	print("[PERF_STEADY] p95_ms=%.2f budget_ms=%.1f" % [p95_ms, budget_ms])
+	if p95_ms > budget_ms:
+		_perf_gate_ok = false
+		printerr("[PERF_GATE_FAIL] city_steady_frame_ms=%.2f>%.1f" % [p95_ms, budget_ms])
+	else:
+		print("[PERF_STEADY_OK] p95_ms=%.2f<=%.1f" % [p95_ms, budget_ms])
 
 
 func _phone_touch(index: int, pos: Vector2, down: bool, canceled := false) -> void:
@@ -1155,30 +1190,71 @@ func _process(_delta: float) -> bool:
 		if (_era_shot_elapsed >= 0.72 and cards_ready) or _era_shot_elapsed >= 4.8 or cel_done:
 			_era_shot_saved = true
 			_save_shot("25_era_transition_cutscene.png")
-			var vp_final: Vector2 = _viewport_size()
-			# P0-5：逻辑视口必须等于设计基准，否则截图与布局结论不可比（此前会静默跑在 1457×820 上）
-			if FileAccess.file_exists("res://perf-baseline.json"):
-				var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
-				if pb_v is Dictionary:
-					var res_s: String = String((pb_v as Dictionary).get("resolution", "1366x820"))
-					var res_parts: PackedStringArray = res_s.split("x")
-					if res_parts.size() == 2:
-						var want_w: float = float(res_parts[0])
-						var want_h: float = float(res_parts[1])
-						if absf(vp_final.x - want_w) > 0.5 or absf(vp_final.y - want_h) > 0.5:
-							var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
-							_layout_violations.append(vmsg)
-							printerr("[LAYOUT_VIOLATION] " + vmsg)
-			if _saved_shots.size() != EXPECTED_SHOTS:
-				printerr("[FAIL] Saved %d of %d distinct screenshots" % [_saved_shots.size(), EXPECTED_SHOTS])
-				quit(1)
-				return true
-			if _layout_violations.is_empty() and _perf_gate_ok:
-				print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
-				print("[PASS] Captured all %d real OpenGL screenshots cleanly." % _saved_shots.size())
-			else:
-				printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(_perf_gate_ok)])
-				printerr("[FAIL] Render probe failed layout or perf baseline gate.")
-			quit(0 if (_layout_violations.is_empty() and _perf_gate_ok) else 1)
-			return true
+			return false
+	elif _era_shot_saved and not _commercial_started:
+		_commercial_started = true
+		call_deferred("_capture_commercial_scene")
+	elif _saved_shots.has("26_commercial_scene.png") and not _challenge_started:
+		_challenge_started = true
+		call_deferred("_capture_challenge_select")
+	elif _saved_shots.has("27_challenge_select.png") and not _finish_requested:
+		# 等新增面板与启动页都完成截图后，再采样稳态性能并退出。
+		_finish_requested = true
+		call_deferred("_finish_steady_and_quit")
 	return false
+
+
+func _capture_commercial_scene() -> void:
+	# 挑战目标与待处理现场同时出现；先清掉探针前段的主线测试弹窗。
+	var st_c: GameState = _main.get("state") as GameState
+	st_c.scenario_id = "commercial_supply"
+	st_c.pending_era_event = {}
+	st_c.pending_npc_event = {}
+	st_c.story_flags["commercial_pending"] = CommercialSim.build_commercial_event(st_c, _main.get("data") as DataLoader)
+	_main.call("_open_ui_panel", "commercial")
+	await _wait_frames(3)
+	_save_shot("26_commercial_scene.png")
+
+
+func _capture_challenge_select() -> void:
+	# 三个时代挑战的启动选择页。
+	_main.get("_panels").close_panel(true)
+	_main.get("_start_screen").visible = true
+	_main.call("_select_scenario", "commercial_supply")
+	_main.call("_set_start_wizard_step", 1)
+	await _wait_frames(3)
+	_save_shot("27_challenge_select.png")
+	_main.get("_start_screen").visible = false
+
+
+func _finish_steady_and_quit() -> void:
+	await _measure_steady_perf()
+	# Godot 4.3 实机兼容回归：爆款停顿必须恢复全局倍速，否则后续面板动画会全部慢放。
+	_main.call("_trigger_blockbuster_hitstop")
+	await _wait_frames(30)
+	_verify_display(is_equal_approx(Engine.time_scale, 1.0), "blockbuster hitstop restores Engine.time_scale to 1.0")
+	var vp_final: Vector2 = _viewport_size()
+	# P0-5：逻辑视口必须等于设计基准，否则截图与布局结论不可比（此前会静默跑在 1457×820 上）
+	if FileAccess.file_exists("res://perf-baseline.json"):
+		var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
+		if pb_v is Dictionary:
+			var res_s: String = String((pb_v as Dictionary).get("resolution", "1366x820"))
+			var res_parts: PackedStringArray = res_s.split("x")
+			if res_parts.size() == 2:
+				var want_w: float = float(res_parts[0])
+				var want_h: float = float(res_parts[1])
+				if absf(vp_final.x - want_w) > 0.5 or absf(vp_final.y - want_h) > 0.5:
+					var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
+					_layout_violations.append(vmsg)
+					printerr("[LAYOUT_VIOLATION] " + vmsg)
+	if _saved_shots.size() != EXPECTED_SHOTS:
+		printerr("[FAIL] Saved %d of %d distinct screenshots" % [_saved_shots.size(), EXPECTED_SHOTS])
+		quit(1)
+		return
+	if _layout_violations.is_empty() and _perf_gate_ok:
+		print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
+		print("[PASS] Captured all %d real OpenGL screenshots cleanly." % _saved_shots.size())
+	else:
+		printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(_perf_gate_ok)])
+		printerr("[FAIL] Render probe failed layout or perf baseline gate.")
+	quit(0 if (_layout_violations.is_empty() and _perf_gate_ok) else 1)

@@ -854,7 +854,7 @@ static func settle_stock_results(state: GameState, moves: Dictionary, events: Ar
 			"amount": dividend_total,
 			"text": "年末持股分红到账 ¥%d！" % dividend_total,
 		})
-	# A2-a：资本运作流派上市后每年 12 月若当年净利为正，强制派发 10.5% 净利现金分红
+	# A2-a：资本运作流派上市后每年 12 月若当年净利为正，按 capital_mandatory_div_rate 强制派发现金分红
 	if state.ipo_completed and state.listing_venue != "privatized" and state.month == 12:
 		var strat_div: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
 		var mand_div_on: bool = bool(strat_div.get("capital_mandatory_div", false))
@@ -862,7 +862,8 @@ static func settle_stock_results(state: GameState, moves: Dictionary, events: Ar
 			var doc_div: Variant = state.get("doctrine")
 			if doc_div != null and String(doc_div) == "capital":
 				mand_div_on = true
-		if mand_div_on:
+		var mand_div_rate: float = float(strat_div.get("capital_mandatory_div_rate", 0.105)) if mand_div_on else 0.0
+		if mand_div_on and mand_div_rate > 0.0:
 			var yr_prefix: String = "%d年" % state.year
 			var annual_net: int = player_operating_profit(state)
 			for h_raw in state.history:
@@ -871,7 +872,7 @@ static func settle_stock_results(state: GameState, moves: Dictionary, events: Ar
 				if same_year:
 					annual_net += int(h_d.get("gross_profit", 0)) + int(h_d.get("other_operating_rev", 0)) - int(h_d.get("fixed_cost", 0)) - int(h_d.get("operating_expense", 0)) - int(h_d.get("equipment_depreciation", 0))
 			if annual_net > 0:
-				var mand_div: int = mini(maxi(0, state.cash), int(round(float(annual_net) * 0.105)))
+				var mand_div: int = mini(maxi(0, state.cash), int(round(float(annual_net) * mand_div_rate)))
 				if mand_div > 0:
 					state.cash -= mand_div
 					state.record_ledger("financing_out", mand_div)
@@ -880,8 +881,8 @@ static func settle_stock_results(state: GameState, moves: Dictionary, events: Ar
 						"room": "finance",
 						"title": "资本流派强制年度分红",
 						"amount": -mand_div,
-						"text": "作为资本运作路线上市公司，按 %d 年度经营净利（%s）的 10.5%% 向公众股东强制派发现金分红 %s。" % [
-							state.year, ThemeFactory.fmt_compact_money(annual_net), ThemeFactory.fmt_compact_money(mand_div)
+						"text": "作为资本运作路线上市公司，按 %d 年度经营净利（%s）的 %s%% 向公众股东强制派发现金分红 %s。" % [
+							state.year, ThemeFactory.fmt_compact_money(annual_net), str(snappedf(mand_div_rate * 100.0, 0.1)), ThemeFactory.fmt_compact_money(mand_div)
 						],
 					})
 	settle_annual_ipo_guidance(state, events)

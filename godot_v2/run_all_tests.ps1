@@ -283,6 +283,7 @@ $suites = @(
     @{ Name = 'v400_empire_test'; Script = 'res://tests/v400_empire_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'v400_map_test'; Script = 'res://tests/v400_map_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'v400_product_test'; Script = 'res://tests/v400_product_test.gd'; Timeout = $TimeoutSec },
+    @{ Name = 'commercial_vertical_test'; Script = 'res://tests/commercial_vertical_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'grade_distribution'; Script = 'res://tests/grade_distribution_probe.gd'; Timeout = [Math]::Max($TimeoutSec, 180) },
     @{ Name = 'dominance_probe';   Script = 'res://tests/dominance_probe.gd';   Timeout = [Math]::Max($TimeoutSec, 120) },
     @{ Name = 'route_divergence_probe'; Script = 'res://tests/route_divergence_probe.gd'; Timeout = [Math]::Max($TimeoutSec, 120) },
@@ -304,6 +305,8 @@ $totalPassed = 0
 # Verdict rules (identical in CI and locally):
 #   - Crash class (timeout / missing sentinel / script error / object leak)
 #     always blocks; the ratchet has no authority to wave it through.
+#   - STALE_BASELINE (exit 0 while the suite's known-failure baseline is still
+#     non-empty) always blocks: fixed probes must be removed from the allowlist.
 #   - Assertion class (non-zero exit and the suite is in the known-failure
 #     baseline) is delegated to the ratchet: registered legacy economy debt
 #     warns but does not block; any NEW failure blocks.

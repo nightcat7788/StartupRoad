@@ -868,7 +868,6 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			var lm: Dictionary = data.landmarks_by_id[lid]
 			var allowed: Array = EstateSim.allowed_roles_for_landmark(lm)
 			var eff_role: String = String(allowed[0]) if not allowed.is_empty() else "hq"
-			var base_fc: int = int(lm.get("factory_capacity", 0))
 			var inherited_tenants: Array = []
 			var max_in_s: int = EstateSim.max_tenant_slots(lm, 2)
 			for co_inh in remain_co:
@@ -896,9 +895,9 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"monthly_rent": 0,
 				"tenants": inherited_tenants,
 				"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
-				"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (EstateSim.hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0),
-				"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
-				"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
+				"store_capacity": EstateSim.store_capacity_for_level(lm, 2) if eff_role == "store" else (EstateSim.hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0),
+				"rd_speed_bonus": EstateSim.lab_rd_bonus_for_level(lm, 2) if eff_role == "lab" else 0.0,
+				"factory_capacity": EstateSim.factory_capacity_for_level(lm, 2) if eff_role == "factory" else 0,
 			})
 			state.record_owned_landmark(lid)
 			transferred_sites.append(String(lm.get("name", "写字楼")))

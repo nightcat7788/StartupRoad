@@ -829,6 +829,7 @@ func _refresh_panel_content() -> void:
 				func() -> void: open_panel("hall_of_fame", 1)
 			)
 			_dock_modal_action("EndingActions")
+		"commercial": _set_modal_header("商业现场", "每月经营决策与时代挑战", "advance"); CommercialPanel.render(_modal_body, state, data, open_panel, close_panel)
 		"report":
 			if _report_tab == 5:
 				_set_modal_header("经营复盘", "展开月度明细，核对利润和现金的差额。", "report")
